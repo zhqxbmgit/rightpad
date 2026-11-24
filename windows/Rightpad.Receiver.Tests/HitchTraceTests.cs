@@ -132,7 +132,7 @@ internal static class HitchTraceTests
         Equal(HitchStatus.Failure, trace.Snapshot().Records[3].Status, "SendInput failure");
     }
 
-    private static string TestRoot() => Path.Combine(HitchTraceExport.DefaultRoot(), "tests-" + Guid.NewGuid().ToString("N"));
+    private static string TestRoot() => Path.Combine(Path.GetTempPath(), "rightpad-hitch-tests-" + Guid.NewGuid().ToString("N"));
     private static void Export()
     {
         long now = 0;

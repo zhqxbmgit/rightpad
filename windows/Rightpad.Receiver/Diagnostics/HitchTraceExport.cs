@@ -10,6 +10,10 @@ internal sealed record HitchExportResult(string? Directory, string? Error);
 internal static class HitchTraceExport
 {
     internal readonly record struct Interval(string Series, long From, long To, double Milliseconds);
+    internal sealed record MotionSegment(
+        int Index, long RuntimeRun, HitchMotionKind Motion, ushort PeriodMs, ushort CadenceHz,
+        long FirstOrdinal, long LastOrdinal, long FirstQpc, long LastQpc,
+        long TickCount, long OutputCount, long MissedTicks, double[] TickIntervalsMs);
 
     internal static string DefaultRoot()
     {
@@ -30,11 +34,11 @@ internal static class HitchTraceExport
             Directory.CreateDirectory(directory);
             using (var csv = Writer(Path.Combine(directory, "trace.csv")))
             {
-                csv.WriteLine("ordinal,kind,recordedQpc,atQpc,endQpc,androidTimestampNs,runtimeRun,senderRun,session,sequence,event,status,sampleCount,sampleIndex,dx,dy,queueDepth,deadlineQpc,generation,missedTicks");
+                csv.WriteLine("ordinal,kind,recordedQpc,atQpc,endQpc,androidTimestampNs,runtimeRun,senderRun,session,sequence,event,status,sampleCount,sampleIndex,dx,dy,queueDepth,deadlineQpc,generation,missedTicks,motionState,periodMs,cadenceHz");
                 for (int i = 0; i < snapshot.Count; i++)
                 {
                     var r = snapshot.Records[i];
-                    csv.WriteLine(FormattableString.Invariant($"{snapshot.FirstOrdinal + i},{r.Kind},{r.RecordedAt},{r.At},{r.End},{r.AndroidNs},{r.RuntimeRun},{r.SenderRun},{r.Session},{r.Sequence},{r.Event},{r.Status},{r.SampleCount},{r.SampleIndex},{r.Dx},{r.Dy},{r.QueueDepth},{r.Deadline},{r.Generation},{r.Missed}"));
+                    csv.WriteLine(FormattableString.Invariant($"{snapshot.FirstOrdinal + i},{r.Kind},{r.RecordedAt},{r.At},{r.End},{r.AndroidNs},{r.RuntimeRun},{r.SenderRun},{r.Session},{r.Sequence},{r.Event},{r.Status},{r.SampleCount},{r.SampleIndex},{r.Dx},{r.Dy},{r.QueueDepth},{r.Deadline},{r.Generation},{r.Missed},{r.Motion},{r.PeriodMs},{r.CadenceHz}"));
                 }
             }
             var intervals = Intervals(snapshot);
@@ -106,6 +110,29 @@ internal static class HitchTraceExport
         b.AppendLine("Windows series do not cross Runtime runs. Idle/contact gaps ARE included; native submit occurs only for nonzero dx/dy. Gaps are observations, not root-cause findings.");
         b.AppendLine("PlayoutTick atQpc is actual observation, deadlineQpc is scheduled deadline; Output includes zero deltas. NativeSubmit atQpc/endQpc bracket the managed native adapter call, not game consumption or individual HID reports.");
         b.AppendLine("Snapshot ordinal is append order. recordedQpc defines retention; atQpc defines Windows intervals. Native status is API success/failure. Event 0 and unused fields mean not applicable; Invalid datagram identity fields are untrusted raw header bytes when present.");
+        b.AppendLine("MotionConfig, Tick and Output rows carry motionState, periodMs and cadenceHz for the active motion snapshot that ran them.");
+        var segments = MotionSegments(s);
+        if (segments.Count == 0)
+        {
+            b.AppendLine(s.CurrentMotion.Motion == HitchMotionKind.Unspecified
+                ? "Active motion cadence: Unspecified"
+                : FormattableString.Invariant($"Active motion cadence (no motion events in retained window): {FormatMotion(s.CurrentMotion.Motion, s.CurrentMotion.PeriodMs, s.CurrentMotion.CadenceHz)} (runtimeRun={s.CurrentMotion.RuntimeRun})"));
+        }
+        else
+        {
+            b.AppendLine(segments.Count == 1
+                ? $"Active motion cadence: {FormatMotion(segments[0].Motion, segments[0].PeriodMs, segments[0].CadenceHz)}"
+                : FormattableString.Invariant($"Mixed motion cadences in snapshot: {segments.Count} segments (switched during retained window)"));
+            b.AppendLine("Motion cadence segments:");
+            foreach (var seg in segments)
+            {
+                double spanMs = Math.Max(0, (seg.LastQpc - seg.FirstQpc) * 1000.0 / s.Frequency);
+                string tickStats = seg.TickIntervalsMs.Length == 0
+                    ? "p50=N/A p95=N/A p99=N/A max=N/A"
+                    : FormattableString.Invariant($"p50={Percentile(seg.TickIntervalsMs, .50):R} p95={Percentile(seg.TickIntervalsMs, .95):R} p99={Percentile(seg.TickIntervalsMs, .99):R} max={seg.TickIntervalsMs[^1]:R}");
+                b.AppendLine(FormattableString.Invariant($"  segment[{seg.Index}] runtimeRun={seg.RuntimeRun} motion={FormatMotion(seg.Motion, seg.PeriodMs, seg.CadenceHz)} ordinals={seg.FirstOrdinal}..{seg.LastOrdinal} qpc={seg.FirstQpc}..{seg.LastQpc} durationMs={spanMs:R} ticks={seg.TickCount} outputs={seg.OutputCount} missedTicks={seg.MissedTicks} tickIntervalMs=({tickStats})"));
+            }
+        }
         foreach (string series in new[] { "AndroidSample", "WindowsUdpReceive", "PlayoutTick", "MotionOutputOpportunity", "NativeSubmit" })
         {
             double[] values = intervals.Where(v => v.Series == series).Select(v => v.Milliseconds).Order().ToArray();
@@ -118,6 +145,75 @@ internal static class HitchTraceExport
         b.AppendLine("\nPercentiles: nearest rank. All intervals >5ms and threshold flags are listed in gaps.csv with trace ordinals.");
         return b.ToString();
     }
+
+    internal static List<MotionSegment> MotionSegments(HitchSnapshot s)
+    {
+        var result = new List<MotionSegment>();
+        bool open = false;
+        long runtimeRun = 0, firstOrdinal = 0, lastOrdinal = 0, firstQpc = 0, lastQpc = 0;
+        long ticks = 0, outputs = 0, missed = 0;
+        long? prevTickAt = null;
+        HitchMotionKind motion = HitchMotionKind.Unspecified;
+        ushort periodMs = 0, cadenceHz = 0;
+        var tickIntervals = new List<double>();
+        void Flush()
+        {
+            if (!open) return;
+            tickIntervals.Sort();
+            result.Add(new(result.Count, runtimeRun, motion, periodMs, cadenceHz,
+                firstOrdinal, lastOrdinal, firstQpc, lastQpc, ticks, outputs, missed, [.. tickIntervals]));
+            tickIntervals.Clear();
+            open = false;
+        }
+        for (int i = 0; i < s.Count; i++)
+        {
+            var r = s.Records[i];
+            if (r.Motion == HitchMotionKind.Unspecified) continue;
+            long ordinal = s.FirstOrdinal + i;
+            if (!open || runtimeRun != r.RuntimeRun || motion != r.Motion || periodMs != r.PeriodMs || cadenceHz != r.CadenceHz)
+            {
+                Flush();
+                open = true;
+                runtimeRun = r.RuntimeRun;
+                motion = r.Motion;
+                periodMs = r.PeriodMs;
+                cadenceHz = r.CadenceHz;
+                firstOrdinal = lastOrdinal = ordinal;
+                firstQpc = lastQpc = r.At;
+                ticks = outputs = missed = 0;
+                prevTickAt = null;
+            }
+            else
+            {
+                lastOrdinal = ordinal;
+                if (r.At > lastQpc) lastQpc = r.At;
+            }
+            if (r.Kind == HitchKind.Tick)
+            {
+                ticks++;
+                missed += r.Missed;
+                if (prevTickAt is long previous && r.At >= previous)
+                    tickIntervals.Add((r.At - previous) * 1000.0 / s.Frequency);
+                prevTickAt = r.At;
+            }
+            else if (r.Kind == HitchKind.Output)
+            {
+                outputs++;
+            }
+        }
+        Flush();
+        return result;
+    }
+
+    internal static string FormatMotion(HitchMotionKind motion, ushort periodMs, ushort cadenceHz) => motion switch
+    {
+        HitchMotionKind.Cz1_250Hz => "C-Z1 250 Hz (4 ms)",
+        HitchMotionKind.Cz1_500Hz => "C-Z1 500 Hz (2 ms)",
+        HitchMotionKind.Mr1 => "M-R1 1000 Hz (1 ms)",
+        HitchMotionKind.Mf1 => "M-F1 1000 Hz (1 ms)",
+        HitchMotionKind.Other => FormattableString.Invariant($"Other {cadenceHz} Hz ({periodMs} ms)"),
+        _ => "Unspecified"
+    };
 
     private static double Percentile(double[] sorted, double fraction) => sorted[Math.Max(0, (int)Math.Ceiling(sorted.Length * fraction) - 1)];
 }

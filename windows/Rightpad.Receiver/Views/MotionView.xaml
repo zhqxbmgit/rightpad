@@ -20,7 +20,45 @@
     </StackPanel></Border>
     <Border Style="{StaticResource Card}" DataContext="{Binding Settings.Cz1}" Margin="0,12,0,0"><StackPanel MaxWidth="720" HorizontalAlignment="Left">
       <TextBlock Text="C-Z1 模式参数" Style="{StaticResource SectionTitle}"/>
-      <TextBlock Text="固定参数；M 模式下也可准备。counts 为 Receiver 逻辑位移单位。" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,8"/>
+      <TextBlock Text="C-Z1 输出档位（点击立即请求切换，无需 Save；仅当前进程有效，重开默认 250 Hz，不写入 settings.json）" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,8"/>
+      <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanSelectCadence}" Margin="0,0,0,8">
+        <Button Content="250 Hz" Click="SelectCz1Cadence250" AutomationProperties.AutomationId="SelectCz1Cadence250" MinWidth="132" MinHeight="38" Padding="18,8" FontSize="15" FontWeight="SemiBold" Margin="0,0,12,0">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsActive250Hz}" Value="True">
+                  <Setter Property="Background" Value="{StaticResource BlueBrush}"/>
+                  <Setter Property="BorderBrush" Value="#70A4FF"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPending250Hz}" Value="True">
+                  <Setter Property="BorderBrush" Value="#F0AA91"/>
+                  <Setter Property="BorderThickness" Value="2"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+        <Button Content="500 Hz" Click="SelectCz1Cadence500" AutomationProperties.AutomationId="SelectCz1Cadence500" MinWidth="132" MinHeight="38" Padding="18,8" FontSize="15" FontWeight="SemiBold">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsActive500Hz}" Value="True">
+                  <Setter Property="Background" Value="{StaticResource BlueBrush}"/>
+                  <Setter Property="BorderBrush" Value="#70A4FF"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPending500Hz}" Value="True">
+                  <Setter Property="BorderBrush" Value="#F0AA91"/>
+                  <Setter Property="BorderThickness" Value="2"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+      </StackPanel>
+      <TextBlock Text="{Binding ActiveCadenceText}" AutomationProperties.AutomationId="ActiveCz1Cadence" TextWrapping="Wrap" Margin="0,0,0,2"/>
+      <TextBlock Text="{Binding PendingCadenceText}" AutomationProperties.AutomationId="PendingCz1Cadence" Foreground="#F0AA91" Style="{StaticResource OptionalNotice}" Margin="0,4,0,6"/>
+      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,10"/>
+      <TextBlock Text="固定参数；M 模式下也可准备。counts 为 Receiver 逻辑位移单位。" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"/>
       <local:Cz1ParameterEditor DataContext="{Binding Amax}"/>
       <StackPanel Orientation="Horizontal" Margin="180,2,0,6" IsEnabled="{Binding CanEdit}">
         <Button Content="80000 基线" Click="Cz1Baseline" FontSize="12" Padding="8,4" Margin="0,0,8,0"/>

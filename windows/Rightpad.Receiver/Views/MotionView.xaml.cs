@@ -10,6 +10,16 @@ public partial class MotionView : UserControl
     private void ApplyCz1(object sender, RoutedEventArgs e) => CModel(sender)?.Apply();
     private async void SaveCz1(object sender, RoutedEventArgs e) { if (CModel(sender) is { } c) await c.SaveAsync(); }
     private void RestoreCz1(object sender, RoutedEventArgs e) => CModel(sender)?.RestoreDefaults();
+    private void SelectCz1Cadence250(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel model) model.SelectCz1Cadence(Cz1Cadence.Hz250);
+        else CModel(sender)?.SelectCadence(Cz1Cadence.Hz250);
+    }
+    private void SelectCz1Cadence500(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel model) model.SelectCz1Cadence(Cz1Cadence.Hz500);
+        else CModel(sender)?.SelectCadence(Cz1Cadence.Hz500);
+    }
     private async void SelectDirect(object sender, RoutedEventArgs e)
     {
         if (DataContext is MainViewModel model) await model.SelectTouchModeAsync(TouchMode.M_R1);

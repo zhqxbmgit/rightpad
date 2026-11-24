@@ -9,9 +9,10 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     public ReceiverRuntime Runtime => runtime;
     private bool CinematicActive => Stats.ActiveMotionProfile == "C";
     private bool DirectReconstruction => runtime.ActiveMotionConfiguration.IsDirectReconstruction;
+    private Cz1Cadence ActiveCz1Cadence => runtime.CaptureCz1CadenceState()?.Active ?? Settings?.Cz1.ActiveCadence ?? Cz1Cadences.Default;
     public string MotionQuantizerName => CinematicActive ? "quantizer=Java-compatible rounding" : $"quantizer={MotionModes.QuantizerName(runtime.ActiveMotionMode)}";
-    private string CParametersText => (runtime.CaptureCz1State()?.Active ?? Settings.CommittedSettings.Cz1).Description;
-    public string MotionModeName => CinematicActive ? "C-Z1 / Reconstruction 12 ms / zhq-derived servo / " + CParametersText + " / 4 ms / 250 Hz nominal / true glide" : runtime.ActiveMotionMode switch
+    private string CParametersText => (runtime.CaptureCz1State()?.Active ?? Settings?.CommittedSettings.Cz1 ?? Cz1Parameters.Default).Description;
+    public string MotionModeName => CinematicActive ? $"C-Z1 / Reconstruction 12 ms / zhq-derived servo / {CParametersText} / {Cz1Cadences.StepDescription(ActiveCz1Cadence)} / true glide" : runtime.ActiveMotionMode switch
     {
         MotionMode.M_R1 => MotionModes.Mr1Algorithm,
         MotionMode.RESAMPLED_250HZ_BOXCAR_4MS => "RESAMPLED_250HZ / BOXCAR 4 ms / quantizer=Q0I",
@@ -27,7 +28,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     {
         get
         {
-            if (CinematicActive) return "C-Z1: fixed zhq-derived servo, " + CParametersText + ". 4 ms / 250 Hz nominal dynamics, Java-compatible rounding and true glide after the UP playout marker. C parameter changes wait for an idle chain; Sensitivity applies after Save.";
+            if (CinematicActive) return $"C-Z1: fixed zhq-derived servo, {CParametersText}. {Cz1Cadences.StepDescription(ActiveCz1Cadence)} ({Cz1Cadences.SnapDescription(ActiveCz1Cadence)}), Java-compatible rounding and true glide after the UP playout marker. Cadence and C parameter changes wait for an idle chain; Sensitivity applies after Save.";
             MotionConfiguration configuration = runtime.ActiveMotionConfiguration;
             return runtime.ActiveMotionMode switch
             {
@@ -65,6 +66,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     }
     private bool busy;
     private bool running;
+    private bool starting;
     private bool canToggle = true;
     private bool isRestarting;
     private string restartError = "";
@@ -73,7 +75,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     public string RestartError => restartError;
     public int? ActiveTauMs => DirectReconstruction ? null : runtime.CaptureActiveRuntimeSnapshot()?.Motion.FiniteCriticalTauMs;
     public int? ActiveSupportMs => DirectReconstruction ? null : runtime.CaptureActiveRuntimeSnapshot()?.Motion.FiniteCriticalSupportMs;
-    public string ActiveMotionText => CinematicActive ? "Active C-Z1: Reconstruction 12 ms · zhq-derived servo · " + CParametersText + " · 4 ms / 250 Hz nominal · Java-compatible rounding · true glide" : ActiveTauMs is int tau
+    public string ActiveMotionText => CinematicActive ? $"Active C-Z1: Reconstruction 12 ms · zhq-derived servo · {CParametersText} · {Cz1Cadences.StepDescription(ActiveCz1Cadence)} · Java-compatible rounding · true glide" : ActiveTauMs is int tau
         ? $"Active: Tau {tau} ms · Support {ActiveSupportMs} ms" : DirectReconstruction && running ? "Active: " + MotionModes.Mr1Algorithm + " · Tau N/A · Support N/A" : "Active: Receiver stopped";
     public bool RestartRequired => running && !DirectReconstruction && (ActiveTauMs != Settings.CommittedSettings.SmoothingTauMs ||
         ActiveSupportMs != Settings.CommittedSettings.SmoothingSupportMs);
@@ -83,9 +85,9 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     public string ModeStatus => runtime.ModeStatus;
     public StartupViewModel Startup { get; } = startup;
     public RuntimeStatsViewModel Stats { get; } = new();
-    public string ActionText => running ? "Stop Receiver" : "Start Receiver";
+    public string ActionText => running ? "Stop Receiver" : starting ? "Cancel Startup" : "Start Receiver";
     public bool CanToggle => canToggle;
-    public bool IsStopped => !running;
+    public bool IsStopped => !running && !starting;
     public bool CanSelectTouchMode => runtime.UsesLocalTouchMode && !Settings.IsSaving && !busy && !IsRestarting;
     public string SelectedTouchModeText => "Selected：" + TouchModes.Label(Settings.CommittedSettings.TouchMode);
     private string activeTouchModeText = "Active：Receiver stopped", pendingTouchModeText = "";
@@ -100,6 +102,11 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         try { return await Settings.SelectTouchModeAsync(mode); }
         finally { Refresh(); }
     }
+    public void SelectCz1Cadence(Cz1Cadence cadence)
+    {
+        Settings.Cz1.SelectCadence(cadence);
+        Refresh();
+    }
     public void Refresh()
     {
         var snapshot = runtime.CaptureSnapshot();
@@ -109,12 +116,14 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         Set(ref pendingTouchModeText, snapshot.PendingTouchMode is { } pending
             ? "Pending：" + TouchModes.Label(pending) + "（等待当前运动完成）" : "", nameof(PendingTouchModeText));
         bool wasRunning = running;
+        bool wasStarting = starting;
         running = snapshot.RuntimeState == ReceiverState.Running;
-        if (running != wasRunning) { Changed(nameof(ActionText)); Changed(nameof(IsStopped)); }
-        Set(ref canToggle, !busy && Stats.RuntimeState is not ("Starting" or "Stopping"), nameof(CanToggle));
+        starting = snapshot.RuntimeState == ReceiverState.Starting;
+        if (running != wasRunning || starting != wasStarting) { Changed(nameof(ActionText)); Changed(nameof(IsStopped)); }
+        Set(ref canToggle, !busy && snapshot.RuntimeState != ReceiverState.Stopping, nameof(CanToggle));
         Settings.RefreshNotice();
         Changed(nameof(ModeStatus));
-        Settings.Cz1.Refresh(runtime.CaptureCz1State());
+        Settings.Cz1.Refresh(runtime.CaptureCz1State(), runtime.CaptureCz1CadenceState());
         foreach (string name in new[] { nameof(ActiveTauMs), nameof(ActiveSupportMs), nameof(ActiveMotionText),
             nameof(RestartRequired), nameof(CanRestart),
             nameof(IsRestarting), nameof(RestartText), nameof(RestartError), nameof(MotionExplanation),
@@ -133,7 +142,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         busy = true; Refresh();
         try
         {
-            if (running) await runtime.StopAsync(); else await runtime.StartAsync();
+            if (running || starting) await runtime.StopAsync(); else await runtime.StartAsync();
         }
         finally { busy = false; Refresh(); }
     }

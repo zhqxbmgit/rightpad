@@ -8,6 +8,10 @@
 
 ## 推荐入口
 
+Windows 11 x64 自包含试装包的构建与离线验证入口见 [Windows 安装器](WINDOWS_INSTALLER.md)。
+
+Receiver 和 Windows 测试现在面向 .NET 10，`global.json` 固定 SDK 10.0.404。若使用便携 SDK，将其目录加到当前构建进程的 `PATH` 后调用 `BuildWindows` / `TestWindows`。新任务的外部产物使用 `net10.0-windows`；仓库旧运行目录和独立启动器仍沿用下文的 `net8.0-windows` 路径。
+
 Windows PowerShell 5.1 可用。任何终端工作目录均可使用绝对入口：
 
 ```powershell
@@ -58,7 +62,7 @@ Set-Location C:\rightpad\android
 
 | 产物 | 默认路径（根目录下） |
 |---|---|
-| Windows 输出 | `builds\windows\<任务或local>\<项目>\bin\<配置>\net8.0-windows\` |
+| Windows 输出 | `builds\windows\<任务或local>\<项目>\bin\<配置>\net10.0-windows\` |
 | .NET 中间文件、NuGet 项目 assets | `builds\windows\<任务或local>\<项目>\obj\<配置>\`，SDK 继续分 TFM/RID |
 | 原生输出/中间文件 | `builds\native\<任务或local>\<配置>\bin` / `obj` |
 | 原生固定依赖源码 | `builds\native\dependencies\libvirtualhid`；固定版本校验，多个轮次共用只读源 |

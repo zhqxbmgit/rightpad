@@ -2,8 +2,13 @@ using System.Diagnostics;
 
 namespace Rightpad.Receiver;
 
-internal enum HitchKind : byte { Receive, Sample, Tick, Output, NativeSubmit }
+internal enum HitchKind : byte { Receive, Sample, Tick, Output, NativeSubmit, MotionConfig }
 internal enum HitchStatus : byte { None, Accepted, Invalid, RetiredRun, UnknownRun, Duplicate, Old, Success, Failure }
+internal enum HitchMotionKind : byte { Unspecified = 0, Mr1 = 1, Mf1 = 2, Cz1_250Hz = 3, Cz1_500Hz = 4, Other = 5 }
+
+internal readonly record struct HitchMotionState(
+    long RuntimeRun = 0, HitchMotionKind Motion = HitchMotionKind.Unspecified,
+    ushort PeriodMs = 0, ushort CadenceHz = 0);
 
 // Scalars only: no strings, object references, formatting or allocation per record.
 internal readonly record struct HitchRecord(
@@ -11,10 +16,12 @@ internal readonly record struct HitchRecord(
     ulong SenderRun = 0, uint Session = 0, uint Sequence = 0, TouchEventType Event = 0,
     HitchStatus Status = HitchStatus.None, int SampleCount = 0, int SampleIndex = 0,
     int Dx = 0, int Dy = 0, int QueueDepth = 0, long Deadline = 0, long Generation = 0,
-    long Missed = 0, long RecordedAt = 0);
+    long Missed = 0, long RecordedAt = 0,
+    HitchMotionKind Motion = HitchMotionKind.Unspecified, ushort PeriodMs = 0, ushort CadenceHz = 0);
 
 internal sealed record HitchSnapshot(HitchRecord[] Records, int Count, long FirstOrdinal,
-    long FrozenAt, long Frequency, int Capacity, long Overwritten, DateTimeOffset FrozenUtc);
+    long FrozenAt, long Frequency, int Capacity, long Overwritten, DateTimeOffset FrozenUtc,
+    HitchMotionState CurrentMotion = default);
 
 internal sealed class HitchTraceRecorder
 {
@@ -26,16 +33,18 @@ internal sealed class HitchTraceRecorder
     private readonly Func<long> now;
     private readonly long frequency;
     private long written;
+    private HitchMotionState currentMotion;
     private Capture? capture;
     private int exporting;
     public int Capacity => ring.Length;
 
-    internal sealed class Capture(HitchRecord[] records, long first, int count, long at, DateTimeOffset utc)
+    internal sealed class Capture(HitchRecord[] records, long first, int count, long at, DateTimeOffset utc, HitchMotionState currentMotion)
     {
         public readonly HitchRecord[] Records = records;
         public readonly long First = first, At = at;
         public readonly int Count = count;
         public readonly DateTimeOffset Utc = utc;
+        public readonly HitchMotionState CurrentMotion = currentMotion;
         public int Copied;
     }
 
@@ -50,16 +59,31 @@ internal sealed class HitchTraceRecorder
 
     public void Write(in HitchRecord record)
     {
+        lock (gate) WriteLocked(record);
+    }
+
+    public void RecordMotionConfig(long runtimeRun, HitchMotionKind motion, ushort periodMs, ushort cadenceHz, long? at = null)
+    {
+        var state = new HitchMotionState(runtimeRun, motion, periodMs, cadenceHz);
         lock (gate)
         {
-            // A manual snapshot owns the old value even if its export thread is descheduled.
-            // Preserve at most one overwritten slot; the writer never copies a whole trace.
-            var c = capture;
-            if (c is not null && c.Copied < c.Count && written - ring.Length == c.First + c.Copied)
-                CopyNext(c);
-            ring[(int)(written % ring.Length)] = record with { RecordedAt = now() };
-            written++;
+            if (state == currentMotion) return;
+            currentMotion = state;
+            long timestamp = at ?? now();
+            WriteLocked(new(HitchKind.MotionConfig, timestamp, RuntimeRun: runtimeRun,
+                Motion: motion, PeriodMs: periodMs, CadenceHz: cadenceHz));
         }
+    }
+
+    private void WriteLocked(in HitchRecord record)
+    {
+        // A manual snapshot owns the old value even if its export thread is descheduled.
+        // Preserve at most one overwritten slot; the writer never copies a whole trace.
+        var c = capture;
+        if (c is not null && c.Copied < c.Count && written - ring.Length == c.First + c.Copied)
+            CopyNext(c);
+        ring[(int)(written % ring.Length)] = record with { RecordedAt = now() };
+        written++;
     }
 
     public void Packet(TouchPacket packet, long receivedAt, long runtimeRun, HitchStatus status)
@@ -81,7 +105,7 @@ internal sealed class HitchTraceRecorder
         {
             if (capture is not null) throw new InvalidOperationException("Hitch snapshot already in progress.");
             int count = (int)Math.Min(written, ring.Length);
-            return capture = new(records, written - count, count, now(), DateTimeOffset.UtcNow);
+            return capture = new(records, written - count, count, now(), DateTimeOffset.UtcNow, currentMotion);
         }
     }
 
@@ -113,7 +137,7 @@ internal sealed class HitchTraceRecorder
             Array.Copy(c.Records, first, c.Records, 0, count);
             Array.Clear(c.Records, count, c.Records.Length - count);
             return new(c.Records, count, c.First + first, c.At, frequency, ring.Length,
-                Math.Max(0, c.First), c.Utc);
+                Math.Max(0, c.First), c.Utc, c.CurrentMotion);
         }
         finally { lock (gate) { if (ReferenceEquals(capture, c)) capture = null; } }
     }

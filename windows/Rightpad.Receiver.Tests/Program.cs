@@ -4,6 +4,11 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--cz1-cadence-parity")
+        {
+            try { Cz1CadenceSwitchTests.CompareHistoricalReplay(args[1], args[2]); return 0; }
+            catch (Exception exception) { Console.Error.WriteLine($"FAIL cz1 cadence parity: {exception}"); return 1; }
+        }
         if (args.Length == 2 && args[0] == "--sampling-replay")
         {
             try { SamplingReplayExperiment.Run(args[1]); return 0; }
@@ -54,6 +59,8 @@ internal static class Program
         [
             ("I/O diagnostics exception tree and reporting isolation", Sync(RuntimeFailureDiagnosticsTests.ExceptionTree)),
             ("I/O diagnostics receive failure before cleanup", RuntimeFailureDiagnosticsTests.ReceiveFailure),
+            ("UDP deadline keeps pending receive and accepts next packet", RuntimeFailureDiagnosticsTests.DeadlineKeepsReceivePending),
+            ("I/O diagnostics unrequested receive abort remains a fault", RuntimeFailureDiagnosticsTests.UnrequestedReceiveAbort),
             ("I/O diagnostics normal cancellation remains non-error", RuntimeFailureDiagnosticsTests.NormalCancellation),
             ("I/O diagnostics first task before coordinated shutdown", RuntimeFailureDiagnosticsTests.TaskExitEvidence),
             ("I/O diagnostics original error survives secondary cleanup evidence", RuntimeFailureDiagnosticsTests.CleanupDoesNotEraseEvidence),
@@ -65,6 +72,7 @@ internal static class Program
             .. RemoteLayoutWindowTests.Cases,
             .. RemoteLayoutTests.Cases,
             .. Cz1ParameterTests.Cases,
+            .. Cz1CadenceSwitchTests.Cases,
             .. ReceiverTouchModeTests.Cases,
             .. MotionUiCleanupTests.Cases,
             .. NormalGuiStartupTests.Cases,
@@ -87,6 +95,7 @@ internal static class Program
             .. LRConfigTests.Cases,
             .. VirtualGamepadTests.Cases,
             .. GamepadStartupRecoveryTests.Cases,
+            .. MouseStartupRecoveryTests.Cases,
             .. ResampledMotionTests.Cases.Select(test => (test.Name, Sync(test.Run))),
             .. BoxcarMotionTests.Cases.Select(test => (test.Name, Sync(test.Run))),
             .. FiniteCriticalMotionTests.Cases.Select(test => (test.Name, Sync(test.Run))),
@@ -329,6 +338,7 @@ internal static class Program
         if (gamepadOnly) tests = [.. VirtualGamepadTests.Cases, .. GamepadStartupRecoveryTests.Cases];
         if (guiStartupOnly) tests =
         [
+            .. MouseStartupRecoveryTests.Cases,
             .. NormalGuiStartupTests.Cases,
             ("GUI default / explicit dev entries", Sync(SettingsTests.Entry)),
             ("normal GUI M-R1 and explicit historical overrides", Sync(SettingsTests.ProductMotion)),
@@ -336,7 +346,7 @@ internal static class Program
             ("ordinary and explicit launcher arguments", LauncherTests.Arguments)
         ];
         if (receiverModeOnly) tests = [.. ReceiverTouchModeTests.Cases];
-        if (cz1Only) tests = [.. Cz1ParameterTests.Cases];
+        if (cz1Only) tests = [.. Cz1ParameterTests.Cases, .. Cz1CadenceSwitchTests.Cases];
         if (modeGestureOnly) tests = [.. ModeGestureTests.Cases];
         if (modeMenuOnly) tests = [.. ModeMenuTests.Cases];
         if (artifactPathsOnly) tests = tests.Where(test => test.Name is

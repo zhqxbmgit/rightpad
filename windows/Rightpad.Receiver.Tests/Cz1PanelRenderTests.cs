@@ -48,6 +48,11 @@ internal static class Cz1PanelRenderTests
                         var box = Descendants(editor).OfType<TextBox>().Single();
                         Check(box.ActualWidth>=110,"precise keyboard input has sufficient width");
                     }
+                    var cadenceButtons = Descendants(view).OfType<Button>()
+                        .Where(b => b.Content as string is "250 Hz" or "500 Hz").ToArray();
+                    Equal(2, cadenceButtons.Length, "both 250 Hz and 500 Hz buttons rendered");
+                    foreach (var button in cadenceButtons)
+                        Check(button.Visibility == Visibility.Visible && button.ActualWidth >= 120 && button.ActualHeight >= 36, "cadence button is easy to click");
                     Check(settings.Cz1.Fields.Select(f=>f.Text).Contains(advanced?"NaN":"120000"),"real field draft rendered");
                     var bitmap = new RenderTargetBitmap(610,(int)Math.Ceiling(view.ActualHeight),96,96,PixelFormats.Pbgra32);
                     bitmap.Render(view);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));

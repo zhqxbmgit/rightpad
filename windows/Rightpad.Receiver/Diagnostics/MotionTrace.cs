@@ -28,7 +28,8 @@ internal sealed class MotionTrace : IDisposable
     private MotionConfiguration configuration;
     private MotionProfile activeProfile;
     private Cz1Parameters activeCz1 = Cz1Parameters.Default;
-    private readonly List<(long Qpc, MotionProfile Profile, Cz1Parameters Cz1)> profileSegments = [];
+    private Cz1Cadence activeCz1Cadence = Cz1Cadences.Default;
+    private readonly List<(long Qpc, MotionProfile Profile, Cz1Parameters Cz1, Cz1Cadence Cadence)> profileSegments = [];
     private long runtimeRunId;
     private long start, allocationStart;
     private TimeSpan cpuStart;
@@ -45,7 +46,7 @@ internal sealed class MotionTrace : IDisposable
         Directory.CreateDirectory(directory);
         events = new MotionTraceEvent[capacity];
         ResetAccounting();
-        profileSegments.Add((start, MotionProfile.Normal, Cz1Parameters.Default));
+        profileSegments.Add((start, MotionProfile.Normal, Cz1Parameters.Default, Cz1Cadences.Default));
         requests = new(_ => { if (File.Exists(Path.Combine(directory, "freeze.request"))) Freeze(); }, null, 1000, 1000);
     }
 
@@ -67,19 +68,21 @@ internal sealed class MotionTrace : IDisposable
             overwritten = 0;
             ResetAccounting();
             activeCz1 = Cz1Parameters.Default;
-            profileSegments.Add((start, MotionProfile.Normal, activeCz1));
+            activeCz1Cadence = Cz1Cadences.Default;
+            profileSegments.Add((start, MotionProfile.Normal, activeCz1, activeCz1Cadence));
         }
     }
 
-    public void Profile(MotionProfile profile, Cz1Parameters? parameters = null)
+    public void Profile(MotionProfile profile, Cz1Parameters? parameters = null, Cz1Cadence cadence = Cz1Cadences.Default)
     {
         lock (gate)
         {
             var next = parameters ?? Cz1Parameters.Default;
-            if (frozen || (activeProfile == profile && (profile != MotionProfile.Cinematic || activeCz1 == next))) return;
+            if (frozen || (activeProfile == profile && (profile != MotionProfile.Cinematic || (activeCz1 == next && activeCz1Cadence == cadence)))) return;
             activeProfile = profile;
             activeCz1 = next;
-            profileSegments.Add((Stopwatch.GetTimestamp(), profile, next));
+            activeCz1Cadence = cadence;
+            profileSegments.Add((Stopwatch.GetTimestamp(), profile, next, cadence));
         }
     }
 
@@ -92,8 +95,8 @@ internal sealed class MotionTrace : IDisposable
         gcStart[1] = GC.CollectionCount(1);
         gcStart[2] = GC.CollectionCount(2);
     }
-    private static string CAlgorithm(Cz1Parameters p) => FormattableString.Invariant(
-        $"zhq-derived servo / Amax {p.MaxAcceleration:G} / Vmax {p.MaxVelocity:G} / true glide");
+    private static string CAlgorithm(Cz1Parameters p, Cz1Cadence cadence) => FormattableString.Invariant(
+        $"zhq-derived servo / Amax {p.MaxAcceleration:G} / Vmax {p.MaxVelocity:G} / {Cz1Cadences.StepDescription(cadence)} / true glide");
 
     public void Write(MotionEventKind kind, long at = 0, long reference = 0, ulong run = 0,
         uint session = 0, uint sequence = 0, ulong android = 0, double x = 0, double y = 0,
@@ -140,14 +143,17 @@ internal sealed class MotionTrace : IDisposable
             long exportedRuntimeRunId = runtimeRunId, exportedStart = start;
             bool cinematic = activeProfile == MotionProfile.Cinematic;
             var exportedCz1 = activeCz1;
+            var exportedCadence = activeCz1Cadence;
             bool mr1 = exportedConfiguration.IsDirectReconstruction;
             bool mf1 = exportedConfiguration.IsFiniteCritical && exportedConfiguration.IsEarnedSettle && exportedConfiguration.PeriodMs == 1;
             var segments = profileSegments.Select(p => new
             {
                 p.Qpc, Profile = p.Profile.ToString(),
-                Algorithm = p.Profile == MotionProfile.Cinematic ? CAlgorithm(p.Cz1) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
+                Algorithm = p.Profile == MotionProfile.Cinematic ? CAlgorithm(p.Cz1, p.Cadence) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
                 Cz1 = p.Profile == MotionProfile.Cinematic ? p.Cz1 : null,
-                PeriodMs = p.Profile == MotionProfile.Cinematic ? 4 : exportedConfiguration.PeriodMs,
+                Cz1Cadence = p.Profile == MotionProfile.Cinematic ? Cz1Cadences.Label(p.Cadence) : null,
+                PeriodMs = p.Profile == MotionProfile.Cinematic ? Cz1Cadences.PeriodMs(p.Cadence) : exportedConfiguration.PeriodMs,
+                CadenceHz = p.Profile == MotionProfile.Cinematic ? Cz1Cadences.Hz(p.Cadence) : 1000 / Math.Max(1, exportedConfiguration.PeriodMs),
                 PlayoutDelayMs = p.Profile == MotionProfile.Cinematic ? 12 : MotionModes.ReconstructionDelayMs(exportedMode),
                 Quantizer = p.Profile == MotionProfile.Cinematic ? "Java-compatible rounding" : MotionModes.QuantizerName(exportedMode)
             }).ToArray();
@@ -166,11 +172,14 @@ internal sealed class MotionTrace : IDisposable
                     Mode = cinematic ? "C-Z1" : mr1 ? "M-R1" : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(), RuntimeRunId = exportedRuntimeRunId,
                     Frequency = Stopwatch.Frequency, StartQpc = exportedStart, EndQpc = end,
                     ActiveProfile = cinematic ? "C" : "M", ProfileSegments = segments,
-                    Algorithm = cinematic ? CAlgorithm(exportedCz1) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
+                    Algorithm = cinematic ? CAlgorithm(exportedCz1, exportedCadence) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
                     Cz1 = cinematic ? exportedCz1 : null,
+                    Cz1Cadence = cinematic ? Cz1Cadences.Label(exportedCadence) : null,
                     Quantizer = cinematic ? "Java-compatible rounding" : MotionModes.QuantizerName(exportedMode),
                     Events = length, Overwritten = overwritten, AllocatedBytes = allocated, ProcessCpuMs = cpuMs,
-                    PeriodMs = cinematic ? 4 : MotionModes.PeriodMs(exportedMode), PlayoutDelayMs = cinematic ? 12 : MotionModes.ReconstructionDelayMs(exportedMode),
+                    PeriodMs = cinematic ? Cz1Cadences.PeriodMs(exportedCadence) : MotionModes.PeriodMs(exportedMode),
+                    CadenceHz = cinematic ? Cz1Cadences.Hz(exportedCadence) : 1000 / Math.Max(1, MotionModes.PeriodMs(exportedMode)),
+                    PlayoutDelayMs = cinematic ? 12 : MotionModes.ReconstructionDelayMs(exportedMode),
                     BoxcarWindowMs = MotionModes.BoxcarWindowMs(exportedMode), Pid = Environment.ProcessId,
                     GcCollections = collections, LogicalProcessors = Environment.ProcessorCount,
                     TauMs = cinematic ? exportedCz1.TauMs : mr1 ? (double?)null : exportedConfiguration.FiniteCriticalTauMs,

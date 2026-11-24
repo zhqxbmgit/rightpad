@@ -1,16 +1,59 @@
 # rightpad 新对话完整交接：用户操作条件、开发习惯与当前项目状态
 
+整理日期 **2026-11-25，Asia/Shanghai**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
+
+> **操作条件**　LeftPad 和 rightpad 是一套左右手配合使用的组合。左手用一部手机操作 LeftPad，单指可单击、双击和按住，无法滑动。右手用另一部竖屏手机单指操作 rightpad。计划让两个 Receiver 在同一台 Windows 电脑、同一局域网同时运行，两部手机各连对应的 Receiver。涉及切断当前输入时，先核对当轮可用的备用操作和独立恢复入口。[操作方式](#21-实际操作方式)
+
+> **协作范围**　交接文档提供背景，具体行动按用户当轮要求。历史授权仅适用于对应任务。用户说“写提示词”时交付可复制提示词和执行建议。
+
+- **rightpad 当前正式组合**　小米 14 原版 rightpad + 仓库正式 `.NET 8` Receiver，已实测 **Windows 重启后登录自启、C-Z1 默认 250 Hz、手机自动重连**。11 月 24 日 23:34 复核时在用 **500 Hz**，正式设置保存 **C-Z1／C12、Tau 20 ms、灵敏度 10／10**。r4 试用已收尾，候选归档留存。见[第 8 节](#8-当前正式版本与现场快照)。
+- **保留 C-Z1 档位切换**　用户于 11 月 24 日明确要求保留 250／500 Hz 手动切换，等以后明确不再需要时再删除。当前默认启动为 250 Hz。隔离回放、画图 A/B/A、真人游戏 A/B 及后续高报点轨迹为对比依据，其他 Motion 优化仍暂停。见[实验结果](#2026-11-24-c-z1-实验结果与暂停决定)。
+- **换机与手机决定**　Windows 安装器负责 Receiver、随包运行时和两条防火墙规则。兼容 Virtual HID 驱动、Broker 和机器许可由用户提前准备。**Android 正式 APK 暂缓，用户不需要布局备份或导入功能，换新手机可从默认布局开始。** [安装说明](WINDOWS_INSTALLER.md) · [第 12 节](#12-迁移讨论换电脑重装-windows换手机)
+- **源码与备份**　11 月 25 日的源码交付汇总 11 月 6 日及 11 月 8 日的 Receiver 修复、Windows 安装器、.NET 10 迁移、C-Z1 档位切换及双手机操作条件。具体提交以 `main` 上的 Git 历史为准。两轮安装器构建快照和 11 月 5 日项目备份见[第 8.2 节](#82-git-与项目备份)。
+
+下方按日期保留历史交付事实。实际操作前重新核对现场 PID、文件和设置。
+
+## 2026-11-24 C-Z1 实验结果与暂停决定
+
+用户希望单指在竖屏小范围内操作时，各速度下的相对鼠标移动都更连续、平滑、均匀、稳定，镜头接近摇杆运镜的视觉连贯性。自然斜向往返即可取样，沿每趟自身方向分析，无需刻意画水平线。使用现有小米 14。真实画图和游戏操作由用户完成，H1 由用户亲自点击 **Diagnostics → Freeze Hitch Trace** 保存。
+
+### 250 Hz 与 500 Hz
+
+- **当前使用方式**　在 **Motion → C-Z1 模式参数**点击 **250 Hz** 或 **500 Hz**。点击即请求切换，当前接触、待播释放和滑行结束后生效，无需 Save。所选档位仅对当前进程有效，重开默认 250 Hz。
+- **隔离回放**　第一轮将 C-Z1 的 MotionClock 机会与积分步长从 4 ms 改为 2 ms，保留 C12 和参数。第二轮隔离候选让输入目标至少连续约 4 ms 未变时才允许低速吸附，用于控制缩短步长后慢移中过早归零的副作用。第二轮复核覆盖 16 个相同输入用例，各自重复导出 33 份文件一致。真人 A/B 使用第二轮 500 Hz 候选。两轮候选均保存在实验目录。[首轮验证](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261123-c500-offline-r1/verification.json) · [三路离线对比](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261123-c500-offline-r2/three-way.json)
+- **画图 A/B/A**　250／500／250 Hz 的自然斜划中，B 的普通速度 6.94 ms 窗位移波动较低，16／32 ms 窗结果落在两次 A 之间。无合格的极慢配对，快速只有一组，自然手势之间也存在差异。[画图对比](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261124-c500-paint-ab-r1/paint-comparison.csv)
+- **真人游戏 A/B**　500 Hz 在部分短窗指标上较好。微调只有两组配对、普通扫视七组、快速无合格配对；H1 测到的是 Receiver 输出，实际游戏逐帧镜头变化未测。用户对普通扫视、快速短划后的停点和反向均反馈 **“暂时分不出来”**。当前实测不足以支持日常切换到 500 Hz。[游戏对比](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261124-c500-game-ab-r1/game-comparison.csv)
+- **此前两轮 A/B 的恢复**　两次 A/B 均恢复仓库原版和原设置，手机重连。用户确认移动、单击、双击拖动和抬手释放正常。每轮两条获授权的临时 UDP 50001 规则均已清理，临时保护任务已注销。[画图恢复](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261124-c500-paint-ab-r1/postcheck.json) · [游戏恢复](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261124-c500-game-ab-r1/postcheck.json)
+
+### 小米 14 原始触点与 250 Hz H1
+
+13:21:12 +08:00 冻结的 H1 中，最长一段按住往返约 **15.405 秒**，手机内核与 Receiver 的 **1,831 个样本时间戳逐一匹配**。MOVE 间隔中位数 **4.227 ms**。样本晚于各自播放时刻 **0**，MotionClock **3,854** 次输出机会、漏拍 **0**，原生提交 **2,405** 次、失败 **0**、耗时 P99 **0.207 ms**。这些数据描述当次采样和 Receiver 路径，不能推算触控 IC 扫描率、绝对单向延迟或游戏实际帧输出。[原始 H1 摘要](C:/rightpad/windows/test-results/hitch/20261124-052112-195-45c1e52f/summary.txt) · [对齐结果](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261124-c250-touch-alignment-r1/alignment.json)
+
+各趟只取中间 60%，按 32 ms 窗评估沿滑动方向的速度波动。极慢一趟的手机报点间隔有 **31／207** 超过 20 ms，普通五趟 **0／470**，快速一趟 **0／31**。原始轨迹到实际鼠标输出的波动分别为 **77.5% → 53.9%**、**32.6% → 20.9%**、**13.4% → 6.6%**。极慢档有一处手机报点相隔 **87.9 ms**，C12 可用轨迹约 **75.2 ms** 没有下一点覆盖。长间隔已出现在手机内核，未独立测量手指实际运动，无法区分短暂停手和微小位移未及时形成报点。[对齐图](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261124-c250-touch-alignment-r1/touch-alignment.png)
+
+**暂停时保留的讨论**　计数密度 A/B 尚未执行，可在未来按用户要求用较高 Receiver 增益配合较低游戏鼠标灵敏度，校准实际转角后验证。固定 C16／C20 只做过离线估算，极慢中段超过 20 ms 的重建空档从 C12 的 **15 处**估算降至 **10／7 处**，最长仍约 **71／67 ms**。本次交接时这些方向均已暂停。[重建空档数据](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261124-c250-touch-alignment-r1/coverage-gaps.csv)
+
+## 2026-11-08 Virtual HID 开机创建失败：部署记录
+
+**23:12 部署完成。** 用户明确确认后，`20261108-vhid-startup-deploy-r2` 使用新计划和独立 guard，复用同一保护工具的 r1 隔离验证。Guard PID 4376 完成真实预检并发出 ready，确认同一 nonce 的 armed 后才停止旧 PID 19856。新 Receiver PID 9408／RunId 1 于 23:09:14.965 启动，手机自然心跳重连。部署侧观察 62.528 秒／19 次，guard 再观察 62.087 秒／25 次后于 23:11:23.069 放行。Guard 与宿主自行退出，临时任务已注销，未触发回退。正式 8 个文件匹配候选，设置与备份逐字节一致。该轮验证了普通启动和连接健康，后续开机观察见第 8 节。[交付报告](VHID_STARTUP_RECOVERY_20261108.md)
+
+**23:06 首次尝试的历史记录。** `20261108-vhid-startup-deploy-r1` 的模拟正常发布与控制进程丢失后的独立回退均通过。真实 guard 已 ready，自动审批在 Deploy 执行前要求明确授权正式切换。该轮在 armed 前结束 guard 并注销临时任务，旧正式实例保持运行。之后用户明确确认，才使用 r2 新计划执行部署。[首次尝试收尾记录](C:/rightpad-artifacts/test-results/20261108-vhid-startup-deploy-r1/evidence/cancelled-before-arm.json)
+
+用户报告开机自启 Error。11:14:59 Windows Kernel-PnP 219 记录 `ROOT\LIBVIRTUALHID\0000` 的 WUDFRd 初始化失败；11:15:31 Receiver PID19856／Run1 因鼠标驱动节点不存在拒绝 SendInput 回退，未监听 UDP。底层触发原因仍属推断。新增普通 Start 的精确错误有限重试：2秒间隔、120秒截止、额外尝试上限60，等待时无UDP监听，UI可取消，Stop加入create并销毁取消候选；其他错误和设置Restart保持原处理。正式原生桥接、设置、Android均未改。
+
+隔离 Release 0 警告／0 错误，启动专项 21/21，完整 Windows fake／回环 829/829。首轮两项导出测试因写产品诊断路径被沙箱拒绝，改用测试临时目录后重跑通过。8 个候选文件和日志归档在 `C:\rightpad-artifacts\test-results\20261108-vhid-startup-retry-r2`。11 月 8 日 18:38 的部署前快照仍为旧 DLL `73C97D0D…`，PID 19856／RunId 2，当晚 23:09 已由上述正式部署替换。[完整回归](C:/rightpad-artifacts/test-results/20261108-vhid-startup-retry-r2/evidence/windows-tests.log)
+
 ## 2026-11-04 高采样率实际链路时序检查
 
 已完成本人真实单指采集及既有 HitchTrace 对齐分析，见 [实测报告](SAMPLING_TIMING_EXPERIMENT_20261104.md)。有效完整接触 24.196312 秒／4671 样本，MOVE 中位间隔 4.195 ms；内核重叠前 12.746960 秒的 2491 个报告全部按原始时间戳在 Receiver 精确匹配。非 DOWN 样本相对固定 M8 映射播放点迟到 0，最小余量 7.619 ms；原生提交 18471 次、失败 0，耗时 P99 0.163 ms。长报告间隔仍存在；47 个大于 20 ms 的 Tick 间隔全部与缺少后续样本覆盖重叠，不能直接称为线程卡顿。不能由未同步时钟推导绝对单向延迟，也未区分人手暂停／手机报告策略。没有改 Motion 参数或生产代码／部署。工具箱恢复原 OFF，正式 rightpad 前台连接，Receiver PID10716／Runtime1及文件／设置不变，guard 完整恢复核对后退出0、临时任务注销。任务产物 `C:\rightpad-artifacts\test-results\20261104-sampling-timing-r1`；前两次无输入或错过60秒快照窗口的记录保留排除，详见报告。
 
-## 2026-11-03 Receiver I/O 中止异常取证（当前状态优先）
+## 2026-11-03 Receiver I/O 中止异常取证（历史）
 
-**用户后续决定：放弃这次测试，之后准备换手机。** 本轮断连取证测试／后续复现排查到此结束，不自动继续、复现或改造。该决定未明确要求卸除已经部署的取证代码或回退 Receiver，因此本讨论助手保留当前已部署版本及恢复包，没有再次操作运行实例。异常根因仍未确认，不能把结束测试记成修复或真人验收通过。换手机的具体设备、迁移、安装与重新测量等待用户后续要求；未授权制作迁移包或操作新设备。
+**11 月 3 日取证轮次的后续决定**　用户当时停止该轮复现测试，之后准备换手机。取证版本与恢复包保留。11 月 6 日用户针对自动熄屏后断连重新要求处理，已另行确认并部署 UDP 接收等待修复，见第 8.1 节。旧取证时点的根因判断和换机范围按当时记录理解。
 
 用户报告再次断连并明确要求继续。原 Receiver PID **19808**／Runtime RunId **1** 于 **18:38:14.6663310 +08:00** 记录“由于线程退出或应用程序请求，已中止 I/O 操作。”；同 PID 后续已恢复到 RunId 2，该恢复不是本讨论代理触发。故障前仍在接收输入，原日志缺少堆栈及错误码，**根因仍未确认**，不能归因于 Wi-Fi、驱动、Moonlight 或已证实的取消竞态。此前“问题继续搁置”仅为旧任务状态，本轮已获明确继续授权。
 
-已完成并正式发布**最小异常取证版本**：保留异常类型、原生/Socket 错误码、完整异常树与堆栈、接收/发现操作、取消状态、首次观察到完成的任务及清理前原异常。不吞错、不自动重试或重启，不改变 Motion、协议、输出、参数范围或正常取消行为。C 500 Hz 仍只是讨论方案，未实施。Release 0 错误/0 警告，Windows fake/回环完整 **813/813**，含五项新取证测试。
+已完成并正式发布**最小异常取证版本**：保留异常类型、原生/Socket 错误码、完整异常树与堆栈、接收/发现操作、取消状态、首次观察到完成的任务及清理前原异常。不吞错、不自动重试或重启，不改变 Motion、协议、输出、参数范围或正常取消行为。C 500 Hz 在该轮仍处于讨论阶段，后续隔离实验见 11 月 24 日记录。Release 0 错误/0 警告，Windows fake/回环完整 **813/813**，含五项新取证测试。
 
 正式 Receiver 新 PID **30360**／创建 **23:08:05.0231386 +08:00**／Runtime RunId **1**，通过既有独立启动器运行，Session 1／Medium／Default。DLL SHA-256 **`EA8F079779F4494A9C675CA93EF3B18185FD13C00C6B9228B3143E8134B83D87`**；Sender **`D9D2A85B962AD219`** 自然接纳并 Connected。settings SHA-256 **`C9A8C991E8E0353CA668813F437562E7754D9F6F7D041C8AA347136F716E076E`** 前后相同；原生桥接哈希仍 `21A5556A…`。这些是本轮时点身份，不自动当作未来现场值。
 
@@ -18,25 +61,25 @@
 
 本轮完整说明：[IO_ABORT_DIAGNOSTICS_DELIVERY_20261103.md](IO_ABORT_DIAGNOSTICS_DELIVERY_20261103.md)。原始故障冻结在 `C:\rightpad-artifacts\test-results\20261103-io-abort-recovery-r1\evidence\flight-recorder.previous.log`；独立故障片段、回归/保护/部署记录在 `C:\rightpad-artifacts\test-results\20261103-io-abort-diagnostics-r2\evidence`；恢复包为同任务 `recovery\backup-20261103-191352-192`。先前取证时“日志停写/故障记录缺失”的中间判断已撤回。
 
-## 2026-10-30 交接补充与本轮仓库交付
+## 2026-10-30 固定区域、反馈修正与仓库交付（历史）
 
-本节及下方 2026-10-30 反馈修正说明优先于后续历史时点。用户本轮明确要求更新交接文档，并将当前项目提交、普通推送到既有 `origin/main`；授权限于本次源码／测试／文档／配套工具交付，不授权重新构建、部署、重启或修复运行问题。范围和验证边界见 [Git 交付记录](GIT_DELIVERY_20261030.md)。各开发报告中的“未执行 Git”保留为当轮历史事实，不与本次单独授权冲突。
+用户当时授权更新交接文档，并将该轮源码、测试、文档和配套工具提交、普通推送到既有 `origin/main`。各开发报告中的“未执行 Git”属于各自轮次。11 月 5 日之后的 Git 状态见第 8.2 节。[10 月 30 日 Git 交付记录](GIT_DELIVERY_20261030.md)
 
 **当前产品基线是固定三区域，禁止退回先前的相对 DOWN 设计。** 原地是原 Mode 矩形，一档紧接其右侧，二档紧接一档；两个设置值分别是独立区域宽度，不是相对落指的累计阈值，不要求二档宽于一档。没有斜向识别、回差、延迟确认或计时升档。旧对话中的相对距离演示仅是历史讨论，不能作为当前实现规范。只有原 Mode 内 DOWN 接纳；延伸区直接落指仍走原路由，Mode 接纳后保持所有权。
 
 **当前反馈按每个 MOVE 的起点／最终区域变化提示。** 二档退回一档、后续反复跨档、回原地后重入均可再提示；同档移动、历史往返后最终同档、最终原地、任何永久无效及 UP 静默。全部历史样本仍顺序处理，不能为了合并反馈丢掉 entered／永久 invalid 事实。正常 UP 执行一次最终动作；入档后回原地 UP 取消，不补发原地，完整范围外永久取消。反馈只代表本地接纳／预选，不代表电脑成功。
 
-**最新只读复核时点为 2026-10-30 17:54:34 +08:00。** Receiver PID 20292／创建 11:23:35.456177 +08:00／Runtime RunId 1 仍为原实例，Running／Connected，Sender `55A60B1A1466E087`，LastError 为空，鼠标／手柄失败均为 0。正式 Receiver DLL 为 `8D5C9F4D8362D5E28E012EABA70DC80363417E35C8285D7BA5FB5C5E730DD4E5`；Android 新 APK 为 `EEC4D19C1B7ED24BCAAFBA36A7EAD52C5EA24E6508E5EDFA9CEEB935DFD33A2C`。这些身份和健康数据仅是该时点，不能套用于未来现场。
+**2026-10-30 17:54:34 +08:00 复核记录。** Receiver PID 20292／创建 11:23:35.456177 +08:00／Runtime RunId 1 仍为原实例，Running／Connected，Sender `55A60B1A1466E087`，LastError 为空，鼠标／手柄失败均为 0。正式 Receiver DLL 为 `8D5C9F4D8362D5E28E012EABA70DC80363417E35C8285D7BA5FB5C5E730DD4E5`；Android 新 APK 为 `EEC4D19C1B7ED24BCAAFBA36A7EAD52C5EA24E6508E5EDFA9CEEB935DFD33A2C`。这些身份和健康数据仅是该时点，不能套用于未来现场。
 
-最近读取的正式配置已由用户启用手势用途，原地 **Q**／一档 **W**／二档 **E**，宽度 **22.5／20 dp**；settings SHA-256 为 `665E494B2229CCAD3C0F2A2820BCDBB3C355BA8BB2A633F91242C28F063F5F6F`。不要按旧报告改回单键、Toggle 或 8／10 dp。713 字节布局保留证据在反馈交付轮次；本讨论助手的复核没有重新访问手机。两份 APK 的 ZIP 条目共 6 项，独立解压哈希比较仅 classes2.dex 改变，其余内容相同；包体尺寸下降不是删去资源或重建依赖的依据。
+10 月 30 日当时读取的正式配置启用了手势用途，原地 **Q**／一档 **W**／二档 **E**，宽度 **22.5／20 dp**，settings SHA-256 为 `665E494B2229CCAD3C0F2A2820BCDBB3C355BA8BB2A633F91242C28F063F5F6F`。当前启用用途见第 8 节。713 字节布局保留证据在反馈交付轮次。两份 APK 的 ZIP 条目共 6 项，独立解压哈希比较仅 classes2.dex 改变，其余内容相同。
 
 两轮工程交付已只读复核可接受：Windows 808/808 来自固定区域交付；Android 最新生产核心 346／生产 View 夹具 508 来自反馈修正。反馈轮次仅更新 Android，保留 Receiver 实例。固定区域首轮发生过保护工具误判并实际自动回退，独立审计恢复后才重新交付；反馈轮次没有实际回退。不能把两轮记录混写，也不能把自动化、Connected 或振动请求视为真人盲操／游戏验收。
 
-**I/O 中止问题继续搁置，等待用户重新明确要求。** 已有两次旧 Receiver 实例的同类错误：2026-10-26 可定位 runtime_error 于 00:27:42.875；2026-10-29 仅可从快照推算最后输入约 19:07:25.697，保留日志从 19:48:07 已为 Error，不能编造精确故障时刻。两次底层根因均未确认，不能认定 Wi-Fi、驱动或某种取消竞态；后续 Connected 不证明已修复。原始证据分别保留于 `C:\rightpad-artifacts\test-results\20261026-receiver-disconnect-readonly-r1\evidence` 和 `C:\rightpad-artifacts\test-results\20261029-receiver-disconnect-readonly-r1\evidence`。用户说“先不管，等我完成任务”后，本讨论助手没有执行恢复／重启／修复；本轮推送也不恢复该项工作。
+**10 月 30 日时 I/O 中止问题处于搁置。** 已有两次旧 Receiver 实例的同类错误：2026-10-26 可定位 runtime_error 于 00:27:42.875；2026-10-29 仅可从快照推算最后输入约 19:07:25.697，保留日志从 19:48:07 已为 Error，不能编造精确故障时刻。两次底层根因均未确认，不能认定 Wi-Fi、驱动或某种取消竞态；后续 Connected 不证明已修复。原始证据分别保留于 `C:\rightpad-artifacts\test-results\20261026-receiver-disconnect-readonly-r1\evidence` 和 `C:\rightpad-artifacts\test-results\20261029-receiver-disconnect-readonly-r1\evidence`。11 月 6 日的修复范围见第 8.1 节。
 
 外部 APK、正式设置、手机布局、日志、完整恢复包和运行目录继续留在本地产物根目录；源码仓库包含契约、交付记录、测试和专用恢复工具源码。无关 `pelican-bicycle.html` 原样保持本地未跟踪，不提交。本轮 Git 交付不产生新的真人验收结论。
 
-**2026-10-30 Mode 档位反馈修正（当前状态优先）**：任务 `20261030-mode-region-feedback-r1`，Android 生产 `ModeFixedRegions` 已从整次接触每档一次，改为每个 MOVE 完整处理历史后比较事件前／最终区域；二档退一档、后续反复切换、回原地后重入均可请求短振。同档／历史往返最终同档、最终原地、永久无效、UP 静默。原 PRESS、固定几何、entered／invalid、Save 快照、所有权、协议和 Receiver 输出不变。完整 Android 主机入口通过，固定区域 **346**、生产 View 分派夹具 **508** 检查；assembleDebug/lintDebug 通过（0 错误／14 既有警告）。详情及正式更新证据见 [本轮交付报告](MODE_REGION_FEEDBACK_DELIVERY_20261030.md)。
+**2026-10-30 Mode 档位反馈修正**：任务 `20261030-mode-region-feedback-r1`，Android 生产 `ModeFixedRegions` 已从整次接触每档一次，改为每个 MOVE 完整处理历史后比较事件前／最终区域；二档退一档、后续反复切换、回原地后重入均可请求短振。同档／历史往返最终同档、最终原地、永久无效、UP 静默。原 PRESS、固定几何、entered／invalid、Save 快照、所有权、协议和 Receiver 输出不变。完整 Android 主机入口通过，固定区域 **346**、生产 View 分派夹具 **508** 检查；assembleDebug/lintDebug 通过（0 错误／14 既有警告）。详情及正式更新证据见 [本轮交付报告](MODE_REGION_FEEDBACK_DELIVERY_20261030.md)。
 
 本轮仅更新 Android，不构建／部署／重启 Receiver。现场 Receiver 为 PID **20292**／创建 **2026-10-30 11:23:35.456177 +08:00**／Runtime RunId **1**；启动器旧记录已陈旧，按真实进程、端口、上下文和快照核对，没有修改记录来掩盖现场。实际正式设置已由用户改为手势用途，宽度 **22.5／20 dp**，原地 Q／一档 W／二档 E；本轮原样保留。手机布局仍 **713 字节**、SHA-256 `C82C99AF…`，前后逐字节核对相同。新 APK `EEC4D19C…`；恢复包及独立 guard 在 `C:\rightpad-artifacts\test-results\20261030-mode-region-feedback-r1`。**已正式更新并自然重连**：Android PID **8119**、Sender **55A60B1A1466E087**；独立 guard **8788** 在完整真实预检／同一 armed 确认后保护安装，**60.684 秒／22 次**连续健康观察后自行退出，任务结果 0，临时任务已注销，无实际回退。没有 Git 写入、ADB 触摸或生产输入注入。实际短振、边界附近是否频繁以及游戏体验仍由用户正常使用确认；I/O 中止问题继续搁置。
 
@@ -44,18 +87,7 @@
 
 本轮已正式更新两端：Receiver PID **19780**／Runtime RunId **1**／创建 **23:36:31.1978982 +08:00**；Android PID **18924**、Sender **E82B8B25C291BE40** 自然接纳。正式 DLL `8D5C9F4D…`、APK `D49E04B3…`，完整哈希见交付报告。Windows **808/808**、Android 新区域 **294**／生产 View **109** 检查、APK/lint 通过（14 既有警告）。第二个独立 guard PID **29916** 完整预检、同一 armed 确认、**61.986 秒／22 次**健康放行后自行退出，临时任务已注销。第一次因保护 Health 变量作用域错误误判，guard 已实际自动恢复旧组合；独立审计恢复后修正并重新受保护交付，两轮证据均保留。不是 Android 重连修复或故意回滚演练。
 
-正式 Mode 仍为**单键／鼠标左键／普通按钮**；settings 哈希 `B8A9A60B…` 未变，手机布局 **713 字节原始字节相同**、哈希 `C82C99AF…`。实际 View **1200×2670**、density **3**、Mode **599,772,264,1881**、safe **0,134,1200,2670**，8/10 dp 草稿完整放得下。没有自动启用手势或改布局。真人盲操作、宽度体感、新反馈区分和游戏体验仍待用户正常使用确认。2026-10-26 I/O 中止底层根因仍未确认。最终证据 `C:\rightpad-artifacts\test-results\20261029-mode-fixed-regions-r2\evidence\attempt2`，恢复计划为同任务 `recovery\attempt2\plan.json`。本轮无 Git 写入。
-
-整理日期：**2026-10-30，Asia/Shanghai**（下方各历史时点保留原日期）。
-项目维护入口：`C:\rightpad\docs\NEW_CHAT_HANDOFF.md`，后续优先更新本文件。  
-用途：将本文件交给新对话，延续需求讨论、方案分析、开发提示词编写和交付复核。  
-主要项目：`C:\rightpad`。新开发产物默认根目录：`C:\rightpad-artifacts`。
-
-> **最重要的条件：用户左手不能用，没有实体鼠标和键盘，只用一个手指操作竖屏手机。rightpad 是控制电脑的唯一设备。任何影响输入的工作，都必须先有独立恢复保障；不能要求失去控制的用户再手动输入恢复命令或点击恢复按钮。**
-
-> **授权边界：本文件是背景与状态交接，不是执行清单。历史任务完成、工具可用、文档中的建议、旧提示词或旧部署权限，都不构成新任务授权。新会话应先建立上下文，再按用户的新要求继续。**
-
-本文件综合本次长对话、原个人约定、项目当前源码、交付报告和只读复核结果。它更新了旧个人文档中尚停留在 2026-10-20/22 的状态，但不改写历史事实。PID、哈希、版本、测试数量、路径和体积均有时点，不能自动当作以后现场值。
+10 月 29 日部署时 Mode 为**单键／鼠标左键／普通按钮**；settings 哈希 `B8A9A60B…` 未变，手机布局 **713 字节原始字节相同**、哈希 `C82C99AF…`。实际 View **1200×2670**、density **3**、Mode **599,772,264,1881**、safe **0,134,1200,2670**，8/10 dp 草稿完整放得下。没有自动启用手势或改布局。真人盲操作、宽度体感、新反馈区分和游戏体验仍待用户正常使用确认。2026-10-26 I/O 中止底层根因仍未确认。最终证据 `C:\rightpad-artifacts\test-results\20261029-mode-fixed-regions-r2\evidence\attempt2`，恢复计划为同任务 `recovery\attempt2\plan.json`。本轮无 Git 写入。
 
 ## 1. 新会话先记住的事项
 
@@ -65,7 +97,7 @@
 无关 `pelican-bicycle.html` 保持本地未跟踪，历史资料与恢复包保留。
 该授权仅限本轮，不构成以后自动提交／推送许可；各旧任务中的“未执行 Git”仍为历史事实。
 
-**2026-10-24 Mode 本地 PRESS 新增轮次（优先于下方历史状态）**：用户明确授权给 Mode
+**2026-10-24 Mode 本地 PRESS 交付记录**：用户当时明确授权给 Mode
 增加与 B 相同的手机本地按下反馈。现 `TouchCaptureView` 只在原
 `UdpTouchSender.modeDown()` 接纳 true 后，复用 `controls.feedback` 发出一次
 PRESS／STRONG_ONE_SHOT（API 26+：10 ms／255；旧策略分支 legacy 10 ms，minSdk 仍 34）。
@@ -96,7 +128,7 @@ guard 确认后才安装。保护只恢复 Android，绝不重启 Receiver。已
 完整旧 APK、原布局、候选与恢复脚本均保留在该任务目录。没有执行真实回滚；
 Mode 振动体感、正常操作及真人游戏仍由用户验收，不把调用日志当作与 B 体感一致证明。
 
-**2026-10-24 22:43 后的最新状态（优先于下方历史时点）**：用户实际体验后认为
+**2026-10-24 22:43 电脑声音移除记录**：用户实际体验后认为
 “声音反馈不实用”，明确决定放弃并彻底移除。当前源码和正式运行包已删除电脑声音
 设施、接线、配置类型、界面、音效与专属测试；不是关闭开关或默认静音，没有替代反馈。
 不要再把声音列为待接入／待优化／默认开启功能。
@@ -124,16 +156,16 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 未执行真实回滚，未做真人游戏验收；本轮部署后的实际操作体验仍由用户确认。
 本轮授权不构成以后部署许可。
 
-1. 本讨论会话主要做需求讨论、方案分析、写提示词和只读复核；实施、构建、测试和部署交给另行授权的 Codex 或 DeepSeek 开发会话。
+1. 需求讨论、方案分析、写提示词和只读复核按用户当轮范围处理。用户明确交付实施、验证或部署时，由获授权的会话执行。
 2. 用户说“写提示词”时，交付可复制提示词；**当前讨论助手不要自行实施**。
 3. **每次写开发提示词，同时告诉用户建议使用什么执行者、模式、推理强度和速度。** 模式建议是针对任务的判断，不是永久固定偏好，也不自动扩大权限。
 4. 用户自己做实际使用和游戏验收。不要擅自启动、操作或截图游戏，不要要求用户提前开游戏供代理操作。
 5. 保留正式设置、手机布局、已接受手感、既有未提交/未跟踪工作、历史证据和恢复资料。
 6. 用户最新明确取舍是：**只修明显影响使用的问题**。不要把 AI 审计报告整体变成整改任务。
-7. 最新三项输入可靠性修复已经实现、构建、回归并部署到两端，本会话只读复核认为工程交付可以接受。**不要把它们重新列成未开发任务。**
-8. 最新三项修复仍待真人双击拖动、实际取消释放及游戏体验验收；不能把自动化或被动日志观察写成全面真人通过。
+7. 2026-10-23 的三项输入可靠性修复已经实现、构建、回归并部署到两端。**不要把它们重新列成未开发任务。**
+8. 该轮真人双击拖动、实际取消释放及游戏体验按用户反馈记载，自动化或被动日志观察只支持相应的工程结论。
 9. 新产物默认外置已经完成；异常 JSON 已处理；五批历史归档已经完成。没有新的清理或迁移授权。
-10. 最近讨论到换电脑、重装系统和换手机。确认需要迁移准备，但**尚未授权制作迁移包、安装器、改签名、迁移设备或重装系统**。
+10. Windows 安装器 0.1.0.1 和 0.1.0.2 已交付，用户在本机完成覆盖试装。Android 正式签名和 APK 发布暂缓。换机布局备份功能已从计划移除，Windows 设置导入导出仍停留在讨论。授权和验收均按各轮范围记录。
 11. 2026-10-23 Mode 单键鼠标键轮次：P1 完成源码/构建/回归/候选/旧版备份/独立保护
     预检与演练；P2 修正保护缺陷后**已正式部署**（新实例 PID 10808，Receiver DLL
     `ADF44E…`，原生桥接 `21A555…`）。用户现已明确确认鼠标单键绑定通过；
@@ -143,9 +175,10 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 ### 2.1 实际操作方式
 
-- 左手不能使用；不能把双手协作当作前提。
-- 没有实体鼠标、键盘或另一套手柄用于接管。
-- 只用一个手指，在竖屏手机很小的舒适范围内操作。
+- **左手操作 LeftPad。** 左手在自己的手机上只用一根手指，能单击、双击和按住，无法滑动。LeftPad 的操作设计以这三种动作为基础。
+- **右手操作 rightpad。** 右手在另一部竖屏手机上只用一根手指，在很小的舒适范围内操作，负责鼠标移动、视角控制及 rightpad 的其他现有输入。
+- **两套输入配合使用。** 两个 Receiver 计划在同一台 Windows 电脑、同一局域网内同时运行，每部手机连接对应的 Receiver，供左右手同时操作。LeftPad 的径向菜单与 rightpad 的 Ring 每次只打开一个。两端同时运行及具体游戏体验由用户实测验收。
+- 日常操作不以实体鼠标、键盘或手柄为前提。本机可暂用其他方式操作，新电脑也有其他操作方式，切换时按当轮核对其可用性。
 - 通常看电脑，不看手机；需要适合盲操作的稳定位置与动作含义。
 - rightpad 同时承担日常桌面控制和游戏输入，主要用于支持手柄的 Steam 游戏。
 - 用户关心小幅移动控制视角、微调、转向、停止、长时间舒适度，以及单指条件下完成不同动作。
@@ -202,9 +235,9 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 用户已明确“实际测试我自己来”。最近任务没有授权代理操作游戏、ADB 触摸注入或合成生产鼠标/键盘/手柄输入。
 
-优先用 fake 输出、隔离端口和回环通信验证故障。用户自然使用产生的日志可以在授权范围内只读分析，但不能冒充代理完成的真人验收。不要要求用户用第二根手指或故意让唯一控制设备失控来复现缺陷。
+优先用 fake 输出、隔离端口和回环通信验证故障。用户自然使用产生的日志用于只读分析，真人验收按用户实际反馈记录。故障复现不要求用户用第二根手指或切断正在使用的输入链路。
 
-## 4. 唯一输入通道的恢复要求
+## 4. 可能中断输入时的恢复要求
 
 ### 4.1 影响输入前先准备
 
@@ -227,13 +260,13 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 | 部署后独立检查健康并退出 | 健康放行分支成功 |
 | 真正替换旧版、启动并恢复操作 | 对应场景的真实恢复成功 |
 
-不要求故意破坏唯一输入设备补证据。没有执行真实回滚，就保留限制，不能在后来的报告中倒写成已验证。
+真实回滚只按实测记录。故障夹具和健康放行各有独立证据，可在正常控制链路之外验证恢复决策。
 
 ### 4.3 运行实例与控制恢复
 
 - 持久 Receiver 应通过批准的独立启动方式运行，避免继承 agent shell 的终止生命周期。
 - 核对实际 PID、创建时间、EXE 路径、DLL 哈希、当前用户、与 explorer 对应的交互 Session、Medium 权限和 Default 桌面。
-- 停止旧实例后核对退出及 UDP 50000 释放；不能只看启动命令成功。
+- 停止旧实例后核对退出及 UDP 50000／50001 释放，再核对新实例和监听归属。
 - EXE apphost 哈希可能不随 C# 代码改变，必须核对 Receiver DLL。
 - Connected、进程存在、窗口响应、零输出失败均不能单独证明用户已恢复实际控制。
 - 涉及的正式设置、布局及临时绑定应恢复；临时观察器和保护任务按本轮范围收尾，恢复包保留。
@@ -246,19 +279,21 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 | 主项目源码 | `C:\rightpad` |
 | 当前推荐开发入口 | `C:\rightpad\tools\Invoke-Development.ps1` |
 | 外部产物根配置 | `C:\rightpad\artifact-root.txt`，当前默认 `C:\rightpad-artifacts` |
-| 正式 Windows 程序 | `C:\rightpad\windows\Rightpad.Receiver\bin\Release\net8.0-windows` |
-| 独立启动器 | `C:\rightpad\windows\tools\RightpadReceiverTask.ps1` |
+| Windows 安装版入口 | 安装完成后为 `C:\Program Files\rightpad Receiver\app\Rightpad.Receiver.exe`，从开始菜单打开 **rightpad Receiver** |
+| 当前运行的仓库正式 Windows 包（含切档） | `C:\rightpad\windows\Rightpad.Receiver\bin\Release\net8.0-windows\Rightpad.Receiver.exe` |
+| 仓库版独立启动器 | `C:\rightpad\windows\tools\RightpadReceiverTask.ps1`，目标为同一 .NET 8 目录 |
+| Windows 安装包构建入口 | `C:\rightpad\tools\Build-WindowsInstaller.ps1`，产物与重建步骤见 [Windows 安装说明](WINDOWS_INSTALLER.md) |
 | 正式 Windows 设置 | `%LOCALAPPDATA%\rightpad\settings.json`；当前用户为 `C:\Users\zhq\AppData\Local\rightpad\settings.json` |
 | Receiver 发现身份 | `%LOCALAPPDATA%\rightpad\receiver-id`，不是驱动许可 |
 | 手机包名 | `com.rightpad.capture` |
 | 手机主界面 | `com.rightpad.capture/.MainActivity` |
 | 手机布局 | App 私有 `files/screen-controls.properties` |
-| 本地对照项目 | `C:\leftpad`，仅作参考，不自动修改 |
-| leftpad GitHub 参考 | <https://github.com/zhqxbmgit/leftpad.git> |
+| 左手配套项目 | `C:\leftpad`，与 rightpad 组成双手机输入，源码单独维护 |
+| LeftPad GitHub 仓库 | <https://github.com/zhqxbmgit/leftpad.git> |
 
-leftpad 的本地具体 commit/版本没有在本交接整理中重新核对，不要编造版本。用户指出 DeepSeek 不方便访问 GitHub，因此对照任务优先直接看 `C:\leftpad`。
+核对 LeftPad 的实现时优先查看 `C:\leftpad`，版本以当轮分支和提交为准。用户指出 DeepSeek 不方便访问 GitHub。[LeftPad 连接说明](C:/leftpad/README.txt)
 
-Windows 日常运行需要匹配的 **.NET 8 Desktop Runtime**、兼容的 libvirtualhid 驱动/Broker 和有效机器许可。运行已编译版本不需要 Codex、开发 SDK、JDK 或 CMake。
+Windows 0.1.0.2 安装包随包提供 **.NET 10 Desktop 10.0.15**。目标电脑需由用户提前准备兼容的 libvirtualhid 驱动/Broker 和有效机器许可。仓库旧 .NET 8 包回退时使用其原有 Desktop Runtime。当前 Windows 源码目标是 `net10.0-windows`，构建基线由 `global.json` 固定到 SDK `10.0.404`。
 
 当前工程以 Windows 11 x64 为目标。生产鼠标后端是 libvirtualhid Virtual HID Mouse；SendInput 仅为显式开发/诊断覆盖，不是生产自动降级。不能擅自升级驱动、Broker、许可组件或改变后端。
 
@@ -271,7 +306,7 @@ Windows 日常运行需要匹配的 **.NET 8 Desktop Runtime**、兼容的 libvi
 - Android 采集原始触摸、历史样本和时间戳并传输。
 - Receiver 拥有普通鼠标 Gesture、Motion、设置和输出。
 - 正常 GUI 默认 M-R1：固定 M8 重建、直接重建位置、Q0-C、1 ms 输出机会、重建完成释放，无 glide。1 ms 是输出机会，不是任意负载下硬实时 1000 Hz 保证。
-- C-Z1 是批准的独立选择，保留固定 C12/既有 servo 与 true glide。
+- C-Z1 是批准的独立选择，日常运行保留固定 C12、4 ms 输出机会、既有 servo 与 true glide。
 - M-R1 的位置整形不使用保存的 Tau/Support；正式灵敏度按既有规则生效。
 - Receiver 本地 M/C 选择与手机 Mode 按钮用途独立。
 - 当前是可信局域网个人设备系统，不主动扩展认证、配对、PIN、账号、HMAC 等体系；现有报文格式、来源/run 关联与防卡住措施仍应保留。
@@ -290,10 +325,11 @@ Windows 日常运行需要匹配的 **.NET 8 Desktop Runtime**、兼容的 libvi
 
 ### 6.3 Mode 单键与 Ring 菜单
 
-- Mode 原单键用途保留键盘/手柄绑定、普通按钮和切换保持；手机静态 M 标签不代表实际用途或 Receiver M/C。
-- 菜单只保留固定完整 Ring，六向顺序为上、右上、右下、下、左下、左上。
+- Mode 单键用途支持键盘、手柄和鼠标左／右／中键，保留普通按钮和切换按住。手机静态 M 标签与 Receiver 本地 M/C 分别对应不同功能。
+- Mode 还支持固定三区域手势。原地、一档、二档在正常 UP 时提交对应动作，二档可绑定打开／关闭 Ring。档位反馈按每个 MOVE 的起点与最终区域判断。[固定区域契约](MODE_FIXED_REGIONS.md)
+- 菜单使用透明中心的六向 Ring，槽位顺序为上、右上、右下、下、左下、左上。菜单大小 50%～100%，每次调 5 个百分点。仅保存尺寸时，下次打开使用新尺寸，两种菜单入口共用该设置。[Ring 契约](MODE_SHORTCUT_MENU.md)
 - 六向独立大按钮/Islands 已删除，旧外观值兼容为 Ring。
-- 有效 Mode DOWN 打开，再次有效 Mode DOWN 手动关闭。
+- 快捷菜单用途在有效 Mode DOWN 打开，固定区域用途由绑定 Ring 的二档正常 UP 打开。菜单已打开时，有效 Mode DOWN 手动关闭。
 - 使用真实 Windows 系统光标；打开不跳光标，打开位置是固定锚点。
 - 包含边界的中央 12 DIP 为中性区，无外圈上限，装饰间隙不阻断方向选择。
 - 菜单打开时，已接纳移动只进入原 Motion → 量化 → Virtual HID 路径一次。**用户接受游戏收到导航位移。**
@@ -303,7 +339,7 @@ Windows 日常运行需要匹配的 **.NET 8 Desktop Runtime**、兼容的 libvi
 - 中央区域：无动作、无确认、不关闭。
 - 一次打开最多接纳一个有效槽位选择，已绑定和未绑定共用限制；没有原来的串行动作队列。
 - 反馈为尽力而为，不等手机确认执行才关闭，不因失败重放按键。
-- Mode 按钮接触本身没有新增点击确认；槽位动作后的确认是已批准例外，不能与按钮接触混为一谈。
+- Mode DOWN 接纳后可在手机发出本地 PRESS。槽位动作后的普通点击确认是独立事件，含义和发送路径各自保留。
 - 隐藏或受 ClipCursor 约束的系统光标不是菜单可用性否决条件；实际读取失败、显示区域/DPI 改变、租约及原生命周期故障仍会安全关闭并隔离旧输入。
 - 不调用 SetCursorPos/ShowCursor/ClipCursor 制造私有导航，不加入游戏 Hook、注入或强制解除游戏约束。
 - 菜单显示真实光标位置的白色主体、黑色轮廓箭头；箭头只读显示，不是另一套位置状态。
@@ -317,7 +353,7 @@ Windows 日常运行需要匹配的 **.NET 8 Desktop Runtime**、兼容的 libvi
 
 这是具体版本、具体游戏的真人反馈，不等于所有游戏、独占全屏、反作弊或所有 DPI/多显示器都已验收。不要沿用“箭头问题仍完全未解决”的旧状态，也不能说全部游戏已经流畅。
 
-## 7. 最新完成：2026-10-23 三项输入可靠性修复
+## 7. 2026-10-23 三项输入可靠性修复（历史交付）
 
 状态：**实现、隔离构建、适用回归、独立恢复保护下的两端部署完成；本讨论会话已只读复核，工程交付可接受。真人操作体验仍待用户日常确认。**
 
@@ -376,8 +412,8 @@ Windows 日常运行需要匹配的 **.NET 8 Desktop Runtime**、兼容的 libvi
 
 ## 7A. 2026-10-23 Mode 单键鼠标键：**已部署（P2）**
 
-状态：**实现、Release 构建、全量回归、原生隔离构建、旧版备份、独立保护预检/决策、
-部署演练与正式部署均已完成；真人验收尚未进行。** P2 已停止旧实例（PID 24940）并
+P2 交付时已完成实现、Release 构建、全量回归、原生隔离构建、旧版备份、独立保护预检、
+部署演练与正式部署。P2 已停止当时的旧实例（PID 24940）并
 由批准启动器启动新实例（PID 10808，Receiver DLL `ADF44E…`、原生桥接 `21A555…`）。
 正式 `settings.json` 与手机布局未被改动。
 
@@ -414,75 +450,128 @@ guard 健康放行后注销本轮 guard 任务；未触发回滚。真实桌面�
 - 部署脚本：`…\recovery\DeployRound.ps1`（默认 DryRun；`-StartGuard` 自启保护）
 - 本轮 guard 任务已注销；`Rightpad Receiver Dev` 仍在运行。
 
-真人验收仍由用户完成：`build/test 通过`、`健康放行` 都不等于用户已恢复实际控制。
+用户后来明确确认鼠标单键绑定通过。真人验收记录以该反馈的具体范围为准。
 
-## 8. 最新已知运行版本快照
+## 8. 当前正式版本与现场快照
 
-**以下为 2026-10-23 P2 部署后的时点信息。新会话如获准调查现场，应重新核对，不按旧 PID 操作。**
+### 2026-11-24 整机重启与当前现场
 
-| 项目 | 最新已知值 |
+- **登录自启已验证**　Windows `Kernel-General` 事件 12（RecordId **48832**）记录 **22:28:20 +08:00** 启动。**22:28:58**，`explorer.exe` 在 Session 1 启动正式路径下的 Receiver（PID **18976**），命令行与该用户的 HKCU 登录自启项一致。该 PID 首个保留快照显示 **C-Z1 4 ms／250 Hz**，**22:29:01** 已记录 `Running / Connected`，鼠标输出失败 **0**。本次开机另有一条 Virtual HID 的 `Kernel-PnP` 219 警告（22:28:23，RecordId **48861**，`0xC0000365`），约 35 秒后 Receiver 正常启动。事件与连接快照可确认本次启动成功，具体是否走过启动重试分支以该 PID 的取证日志为准。
+- **23:34 只读复核**　正式 PID **18976** 持有 UDP **50000／50001**，EXE、托管 DLL 和 Virtual HID DLL 的 SHA-256 与下方 r3 部署快照逐项一致。Receiver 日志为 `Running / Connected`、**C-Z1 2 ms／500 Hz**、Tau **20 ms**、鼠标输出失败 **0**。当前正式 `settings.json` **1,740 字节**，SHA-256 `FE434737208D5D5477007BF81684B07E97F2AE7ADC28693550ABD04DF784403A`。逐字段对比部署前设置备份，只有 `cz1.tauMs` 从 **30** 改为 **20**。设置文件保存的是 Tau，档位仍按进程内选择生效。日志在 `%LOCALAPPDATA%\rightpad\diagnostics\flight-recorder.log` 及其轮转文件 `flight-recorder.previous.log`。
+
+### 2026-11-24 正式 .NET 8 切档版部署快照
+
+**21:45 验收与收尾完成。** 已基于 2026-11-08 仓库正式 `.NET 8` 基线（含 11 月 6 日 UDP 接收等待修复与 11 月 8 日 Virtual HID 启动重试，不带入 `.NET 10` 或安装器工作树改动）仅叠入 C-Z1 250／500 Hz 手动切换与 H1／Diagnostics 同步，完成隔离 `.NET 8` Release 构建（0 警告／0 错误）、PE／SxS 清单离线启动校验、16 例历史离线对照（原版 250 Hz 16/16 与第二轮 500 Hz 16/16 逐行一致）及完整 Windows fake／回环回归 **843/843**。[最终候选清单](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r3/evidence/candidate.json) · [完整回归](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r3/evidence/windows-tests.log) · [历史对照](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r3/evidence/historical-parity.log)
+
+| 项目 | **2026-11-24 21:45:01 +08:00** 核对结果 |
 |---|---|
-| Receiver PID | **10808** |
-| 创建时间 | 2026-10-23 20:05:42.048854（Asia/Shanghai；UTC 12:05:42.0488541Z） |
-| Session / 权限 / 桌面 | Session 1 / Medium / Default |
-| 监听 | `0.0.0.0:50000`；部署后复核归属 PID 10808，唯一正式实例 |
-| 运行状态 | Running / Connected |
-| 部署后健康快照 | 2026-10-23 20:07:12 +08:00；MouseOutputFailures=0、GamepadFailures=0、LastError=null |
-| Android sender run | `6547286BB9DA19ED`，时点身份，不是固定配置；停止前 Connected，新实例自然重连 |
-| Runtime RunId | 1，仅该进程内身份 |
-| Receiver 日志 | `C:\rightpad-artifacts\receiver-runtime\20261023-200542-001-32448\receiver.log` |
+| 正式 EXE 路径 | `C:\rightpad\windows\Rightpad.Receiver\bin\Release\net8.0-windows\Rightpad.Receiver.exe`（裸路径启动，无 `--dev-*` 参数） |
+| 当前进程 | PID **18144**，21:44:55 +08:00 重开创建，Session 3／Medium（`S-1-16-8192`）／`Default` 桌面 |
+| Receiver DLL SHA-256 | `CDF01B0F4168E3221CC01E0CE6AE1A88F83C42C16BD7A00CF4B4F59DA1E27CE2` |
+| Receiver EXE SHA-256 | `73C607B4CC828FD0B375F26447DADCA80B8946F280AF46426BE5ADD641AC63E3` |
+| 原生 Virtual HID DLL | `21A5556AF12F0FBF17085E23E59A4F97EBCBA883D6FFD8E5851EF5DD88E0F721`（沿用原件） |
+| UDP 与连接 | `0.0.0.0:50000`、`0.0.0.0:50001` 归属 PID **18144**；`Running / Connected`（`senderRunId = 43AC23834FBAD131`）；`libvirtualhid` 与 Xbox 360 手柄正常，鼠标输出失败 **0**，`LastError=null` |
+| 切档与默认行为 | 默认启动 **`C-Z1 · Reconstruction 12 ms · ... · 4 ms / 250 Hz nominal`**；在 **Motion → C-Z1 模式参数**点 **250 Hz**／**500 Hz** 即提出请求无需 Save，忙时等待接触／待播释放／滑行结束，仅当前进程有效不写 `settings.json`；重开恢复 **250 Hz**（已由 PID 2152 切至 `2 ms / 500 Hz nominal` 后重开为 PID 18144 实测验证） |
+| 正式 settings.json | 1,740 字节，SHA-256 `E2482CC2134C87D6D0AE4F7711DD3CB747ADE5FB6A8CDBFA736CD663D0ACCB90`（全程零改写，保留灵敏度 10/10、Tau 30 ms、Amax 160000 及全部按键设置） |
+| Windows 登录自启项 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\rightpad Receiver` = `"C:\rightpad\windows\Rightpad.Receiver\bin\Release\net8.0-windows\Rightpad.Receiver.exe"`（部署时核对，22:28 整机重启后实测见上方） |
+| 防火墙与试用清理 | 保留正式永久规则 `rightpad UDP 50000` 与 `Rightpad-Discovery-UDP50001-Private-Phone-20261010`；`r4` 临时规则 `Rightpad-Cz1Cadence-Trial-20261124-r1-Discovery` 已清理（`remaining=false`），旧辅助进程已退出，临时任务 `Rightpad-Cz1Cadence-Trial-20261124-r1` 与 `Rightpad-FormalNet8-Deploy-20261124-r2` 均已注销（剩余临时任务 0） |
+| 回滚包与 r4 归档 | 正式回滚包（8 个 2026-11-08 原正式 `.NET 8` 文件，DLL `478653F2…` 及 `settings-original.json`）：[backup-formal-net8](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r3/recovery/backup-formal-net8)；`r4` `.NET 10` 候选与试用记录归档于 `C:\rightpad-artifacts\test-results\20261124-cz1-cadence-toggle-r4` 及 `20261124-cz1-cadence-toggle-trial-r1`，不再作为日常入口 |
 
-上一实例 PID 24940（DLL `F844594D…`、原生 `56829F9E…`）已于 2026-10-23 20:05:32
-（UTC 12:05:32）正常关闭优先后按身份核对终止；其完整运行包保留为 hold，见 §7A。
+**本轮部署留痕（含首轮真实回退）**　首轮正式部署（`20261124-formal-net8-cz1-cadence-r2`）因 PowerShell `>` 重定向使 `app.manifest` 写成 UTF-16 LE，触发 Windows 并行配置错误；独立部署 Guard（PID 32224）在 1 秒内自动回退恢复了 2026-11-08 原正式 `.NET 8` 包（PID 22096，`478653F2…`）并确认小米 14 重连，同时旧 `r4` 临时 UDP 50001 规则自动清除。随后改用原始字节提取纯 UTF-8 `app.manifest` 重建 `r3` 并加做部署前 PE／SxS 冒烟验证，由独立部署 Guard `r2`（PID 22540）完成受保护替换（PID 2152）。用户亲自用小米 14 验收通过（含 250／500 Hz 切换、Diagnostics 显示、移动、单击、双击拖动与抬手释放），随后执行重开默认 250 Hz 核对（新 PID 18144）并放行清理。[首轮自动回退记录](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r2/recovery/rolled-back.json) · [r3 部署记录](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r3/recovery/deployed.json) · [重开验证记录](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r3/recovery/restarted.json) · [放行记录](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r3/recovery/released.json)
 
-版本 SHA-256：
+### 2026-11-24 仓库原版（2026-11-08 基线）恢复快照
 
-| 文件/数据 | SHA-256 |
+下表保留画图和游戏 A/B 收尾后、部署本轮切档版之前的原 `.NET 8` 基线记录（完整 8 文件回滚包见上方 `backup-formal-net8`）。
+
+| 项目 | 2026-11-24 核对结果 |
 |---|---|
-| 当前 Receiver DLL（P2 部署） | `ADF44E359068C9B916408DC6EF7A224605AD01F658DE96C5C7717B468E7E180C` |
-| 当前 Receiver EXE | `B444947422873175F8B45A9206A9D870FC2853696FBB10496EE4417C546E33CE` |
-| 当前 VirtualHid DLL（P2 部署） | `21A5556AF12F0FBF17085E23E59A4F97EBCBA883D6FFD8E5851EF5DD88E0F721` |
-| 当前 Android APK | `493808D6852CC55EA624EDFB80095222B9C9085CE74D51FA29433CB916F4A898` |
-| 正式 settings | `C3E4B9CBE21246FD004BC55DDEA360C32B88D5D13CA9F5AE20D36B7F69B4C7F1` |
-| 手机正式布局 | `0560DEA68780DDFF60249429A1EAB669CAF685E0719F2E4F61C38AB724F3A0CC` |
-| 上一运行版 Receiver DLL（PID 24940，保留为 hold） | `F844594D8C9D12F15178C096804222F1FF16BEF6F261B35F4FB121C9A779D521` |
-| 上一运行版 VirtualHid DLL（保留为备份/hold） | `56829F9EC344C1C7F0C5C35C8F8BBE59AF4936ACB6ADC2B32D8931D77343BE5E` |
-| 本轮备份旧 APK | `F47BC9E45680D0DF4E21AAC99FA2722C30C0CE1D5F010BB5E22133CFC8A277BA` |
-| 可靠性轮次备份旧 Receiver DLL | `C3ACC098EBB5A6DE92684E1685505E9C6EDA627F851FB5579B4EC13917F0A88C` |
+| Receiver | PID **29664**，13:06:01 +08:00 创建，路径见第 5 节。Receiver DLL SHA-256 `478653F2DF4CD6993D5E4E25AF75CB15DAD316E5905A9B225CC11571E1CD409C` |
+| 手机与连接 | 小米 14 原版 `com.rightpad.capture`。触点采集结束复核为 **Connected**，同一 Receiver 和 sender。临时原始触点记录已结束。[采集收尾](C:/Users/zhq/.codex/visualizations/2026/11/18/01a1edf9-4f7f-7ed0-91db-5d07370f20df/20261124-c250-touch-alignment-r1/postcheck.json) |
+| 已保存的触控 | **C-Z1 250 Hz／C12**，灵敏度 **10／10**，Tau **30 ms**，Damping **1**，Amax **160000**，Vmax **15000**，GlideDeceleration **120000**，PositionThreshold **0.5**，VelocityThreshold **2** |
+| settings.json | SHA-256 `E2482CC2134C87D6D0AE4F7711DD3CB747ADE5FB6A8CDBFA736CD663D0ACCB90`。与触点采集前一致 |
 
-本会话独立读取验证（P1）：正式、候选、隔离构建与测试目录中的 Receiver DLL 哈希相同；
-恢复清单 29 个文件长度及 SHA-256 全部匹配；正式 settings 哈希匹配。手机安装哈希、布局
-及前台状态依据交付证据核对，没有重新运行 ADB。
+### 2026-11-18 安装版与本机升级（历史）
 
-**2026-10-23 P2 部署补充**：上表 PID 10808 / DLL `ADF44E…` / 原生 `21A555…` 是
-**当前正在运行**的版本（2026-10-23 20:05:42 +08:00 启动）。P2 部署由 `DeployRound.ps1
--Mode Deploy -StartGuard` 在同一个无交互脚本内完成：guard ready → armed → 停旧
-（PID 24940）→ 完整包替换 → 批准启动器启动 → Android 自然重连 → 60 s soak（19 次）
-→ release → guard 健康放行 → 注销本轮 guard 任务。旧版完整包保留为
-`C:\rightpad\windows\Rightpad.Receiver\bin\Release\.hold-mode-mouse-buttons-20261023200532643`，
-备份 `recovery\backup-20261023-194403-146` 保留；未触发回滚，未做真人验收。
+用户手动完成了 0.1.0.1 的本机安装和联机，随后从已安装的 0.1.0.1 直接覆盖到 **0.1.0.2**。22:19:29 核对到手机重新 `Connected`，已有实际接收和 Virtual HID 鼠标、Xbox 360 手柄成功输出。升级前后 `settings.json` 的 SHA-256 一致。开始菜单指向安装后的 EXE，程序实际加载同目录的 CoreCLR、hostfxr 和 WPF，关键文件与 0.1.0.2 候选包匹配。
 
-较早报告中的 PID 31900、34628、31232、22204、19128 是历史实例，不能当作当前要停止的进程。旧运行根的 current.json 曾与现场不符；不能为使记录“看起来正确”擅自重启、改写或清理。
+| 项目 | **2026-11-18 22:27:18 +08:00** 只读快照 |
+|---|---|
+| Receiver | **0.1.0.2**，PID **12060**，创建于 **22:17:28.933 +08:00**，Session 1。EXE 为 `C:\Program Files\rightpad Receiver\app\Rightpad.Receiver.exe` |
+| UDP 与连接 | `0.0.0.0:50000` 和 `0.0.0.0:50001` 均归属 PID 12060。Runtime RunId **1**，`Running / Connected`，心跳 **1,136**，连接超时、鼠标输出失败及手柄输出失败均为 **0**，`LastError=null` |
+| 防火墙 | 安装器拥有的本地规则仍为 `50000` 和 `50001` 两条，均绑定安装后的 EXE，UDP 入站、`Private`、`LocalSubnet`。仓库旧版已有的规则仍在。已核对本地规则配置，具体哪条活动规则放行本次连接尚未确认 |
+| Receiver DLL SHA-256 | `3B601552497F81CB6B8E3A4BB02FDDE811D2C8A41D2195E6841D5BB0CE5A8469` |
+| Receiver EXE SHA-256 | `8751C8EFB71ABF56D5355AD779C47FF8647DE838AB7E0323E9A7582368E15A22` |
+| 原生 Virtual HID DLL SHA-256 | `21A5556AF12F0FBF17085E23E59A4F97EBCBA883D6FFD8E5851EF5DD88E0F721` |
+| settings.json | **1,740 字节**，SHA-256 `752047FB654FB6A0435194A1549D67A705AA18FB274C4EC04E9748E56F5FA7E2`。运行 **M-R1**，保存灵敏度 **10／10**。Mode 为**单键／鼠标左键／普通按钮**。Ring **70%**、顶部 **Esc**，手势仍保存 **Q／W／E、22.5／20 dp** |
+| Android | 现有 APK 与安装版自然联机。本轮通过 Receiver 日志核对连接。最近一次独立核对 APK 和布局字节仍是 [10 月 30 日交付](MODE_REGION_FEEDBACK_DELIVERY_20261030.md) |
 
-### 8.1 最新交付入口
+#### 安装包与验证证据
 
-- [三项输入可靠性交付报告](C:/rightpad/docs/INPUT_RELIABILITY_DELIVERY_20261023.md)
-- [Mode 鼠标键交付与部署报告](C:/rightpad/docs/MODE_MOUSE_BUTTONS_DELIVERY_20261023.md)（§7B 实际部署）
-- [鼠标键部署后复核](C:/rightpad-artifacts/test-results/20261023-mode-mouse-buttons/evidence/post-deploy-verification.json)
-- [鼠标键 guard 健康放行](C:/rightpad-artifacts/test-results/20261023-mode-mouse-buttons/evidence/guard-released.json)
-- [鼠标键收尾记录](C:/rightpad-artifacts/test-results/20261023-mode-mouse-buttons/evidence/cleanup.json)
-- [普通 Touch 取消协议](C:/rightpad/docs/TOUCH_CANCELLATION_PROTOCOL.md)
-- [完整证据索引](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/EVIDENCE_INDEX.md)
-- [恢复目录](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/recovery)
-- [原 Windows 程序与设置备份](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/recovery/backup-20261023-175721-867)
-- [本轮最新 APK 候选](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/candidate/android/app-debug.apk)
-- [保护实际健康放行记录](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/evidence/guard-released.json)
+| 候选 | 安装包 SHA-256 与验收范围 |
+|---|---|
+| **0.1.0.2** · .NET 10 Desktop 10.0.15 | `BF2C523E070649B8CB68C09547DE90D746F667227CBEA4CF5C2AF6C5BD5EBF0C`。独立 Release 和匹配载荷的自包含回归各 **829/829**，解包 **484** 个文件核对通过，独立重建 EXE 哈希一致。覆盖与恢复的文件夹具和防火墙内存替身 **26/26**。本机实际覆盖和联机已通过。[Setup](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc2-r3/candidate/Installer/rightpad-Receiver-0.1.0.2-win-x64-Setup.exe) · [验证报告与清单入口](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc2-r3/evidence/VERIFICATION.md) |
+| **0.1.0.1** · .NET 8 Desktop 8.0.34 | `D7D26890EFB7A1C4ECAD0AD0D8416C6C29C0DE526C69BAB38FD3EB9B4E8B348F`。正常和自包含回归各 **829/829**，解包 **475** 个文件核对通过，本机安装、联机已通过。原包保留作升级起点和回退。两轮 Setup 均为未签名的本地试装包。[原始 Setup](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc1-r3/candidate/Installer/rightpad-Receiver-0.1.0.1-win-x64-Setup.exe) · [验证报告](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc1-r3/evidence/VERIFICATION.md) |
 
-注意：恢复目录中的 `android/installed-base.apk` 是更新前的旧 APK，不是当前最新版。专用保护脚本包含本机用户、路径和设备地址，不能当成跨机器通用安装器直接运行。
+**实测边界**　0.1.0.2 在防火墙配置失败时尝试恢复旧应用目录，夹具已验证旧文件逐字节恢复，恢复载荷的启动专项 **21/21**。真实故障回退、干净 Windows 11 x64 首装、安装版卸载与自启清理、换网重连仍待各自实测。升级和回退前从托盘选择 **Exit** 释放两端口，再运行目标版本 Setup。也可使用仓库原正式包回退。流程与恢复入口见 [Windows 安装说明](WINDOWS_INSTALLER.md)。
+
+现场以实际进程、端口和同 PID 的 `%LOCALAPPDATA%\rightpad\diagnostics\flight-recorder.log` 快照为准。11 月 18 日核对时，`C:\rightpad-artifacts\receiver-runtime\current.json` 指向当日 21:37 曾由独立启动器打开的仓库旧版。当天安装版通过开始菜单另行启动。[仓库旧版该次运行日志](C:/rightpad-artifacts/receiver-runtime/20261118-213702-811-13412/receiver.log)
+
+### 2026-11-12 仓库原正式包的历史快照
+
+以下保留 **2026-11-12 17:22:38 +08:00** 的只读核对，用于辨认仓库原正式包及开机重试证据。
+
+| 项目 | 本次核对值 |
+|---|---|
+| Receiver | PID **19876**，创建于 **2026-11-12 11:26:03.434 +08:00**，Session 1，正式 EXE 路径见第 5 节 |
+| 启动来源证据 | 父进程 `explorer.exe` PID 9916。进程命令行和 HKCU `rightpad Receiver` 均指向同一正式 EXE，进程没有 `--dev-log-dir` 参数 |
+| UDP 监听 | `0.0.0.0:50000` 和 `0.0.0.0:50001` 均归属 PID 19876 |
+| 运行状态 | RunId **1**，`Running / Connected`，`LastError=null`，Sender `BD30AE3D0ECF15C5` |
+| 累计计数 | 心跳 **36,166**，连接超时 **1**，鼠标和手柄输出失败 **0**。快照时连接健康，超时原因未调查 |
+| Receiver DLL SHA-256 | `478653F2DF4CD6993D5E4E25AF75CB15DAD316E5905A9B225CC11571E1CD409C` |
+| Receiver EXE SHA-256 | `401302F79ABF875211ACDEF2E33CA7A9EE8E3F7986E6D8E9CD6AAAAD61671514` |
+| 原生 VirtualHid DLL SHA-256 | `21A5556AF12F0FBF17085E23E59A4F97EBCBA883D6FFD8E5851EF5DD88E0F721` |
+| settings.json | **1,740 字节**，SHA-256 `3ECD4D634A7F9C4E642DDBF3505315B47C133BF7BD937C2B2DC09955D8FCEA87`，与 11 月 8 日部署审计一致 |
+| 已保存的触控与 Mode | **M-R1**，灵敏度 **12／12**。Mode 为**单键／鼠标左键／切换按住**。Ring 保存 **70%**，顶部为 **Esc**。手势保存 **Q／W／E、22.5／20 dp**，当前启用的是单键用途 |
+| Android 包与布局 | 最近的交付校验记录为 10 月 30 日，APK SHA-256 `EEC4D19C1B7ED24BCAAFBA36A7EAD52C5EA24E6508E5EDFA9CEEB935DFD33A2C`，布局 713 字节、SHA-256 `C82C99AF3586141919D09757176FBC56BE93EBCE0BABADCFBB0329C03A65933C`。本次只读核对使用 Receiver 心跳，未重新读取手机 APK 或布局 |
+
+本次按候选清单核对了 8 个正式文件的长度及 SHA-256，全部匹配 11 月 8 日启动重试候选。[候选清单](C:/rightpad-artifacts/test-results/20261108-vhid-startup-retry-r2/evidence/candidate.json) · [部署审计](C:/rightpad-artifacts/test-results/20261108-vhid-startup-deploy-r2/evidence/final-audit.json) · [Android 交付证据](MODE_REGION_FEEDBACK_DELIVERY_20261030.md)
+
+**开机验证边界**　Windows System 日志记录 11 月 12 日 **11:25:24** 系统启动（Kernel-General 12，RecordId 45244），**11:25:29** 对 `ROOT\LIBVIRTUALHID\0000` 报 WUDFRd 加载失败（Kernel-PnP 219，RecordId 45281，状态 `0xC0000365`）。约 34 秒后当时的正式 Receiver 启动，同一进程的 RunId 1 在复核时已连接。Flight Recorder 的启动时段已经滚动，无法确认这次是首尝试成功还是实际进入了 `mouse_startup_retry`，也无法从此快照得出首次连接时间。真人操作与复现后重试分支的验证按后续证据记录。
+
+11 月 12 日复核时，独立启动器的 `current.json` 指向 11 月 8 日运行的 PID 9408，对应 [11 月 8 日启动器运行日志](C:/rightpad-artifacts/receiver-runtime/20261108-230914-902-24180/receiver.log)。
+
+### 8.1 近期正式交付记录
+
+| 日期 | 内容与已验证范围 |
+|---|---|
+| 2026-11-24 | 正式 `.NET 8` Receiver 合入 C-Z1 250／500 Hz 手动切换（250 Hz 沿用原版 4 ms 立即吸附，500 Hz 沿用第二轮 2 ms + 4 ms 目标静止吸附；仅当前进程有效、重开默认 250 Hz、不写 `settings.json`；同步 Diagnostics 与 H1 跨切换分段）。基于 11 月 8 日 `.NET 8` 正式基线隔离构建（0 警告／0 错误），PE／SxS 冒烟通过，16 例历史离线对照 250/500 Hz 均 16/16 一致，完整 `.NET 8` fake／回环回归 **843/843**。首轮 `r2` 因清单编码触发独立 Guard 真实自动回退；修正 UTF-8 清单后 `r3` 经独立 Guard 正式部署、用户真机验收通过，并实测重开恢复 250 Hz（PID 18144，DLL `CDF01B0F…`）；旧 `r4` 试用任务与临时规则全部清理。回滚包位于 [backup-formal-net8](C:/rightpad-artifacts/test-results/20261124-formal-net8-cz1-cadence-r3/recovery/backup-formal-net8)。 |
+| 2026-11-08 | Virtual HID 鼠标启动重试。仅匹配驱动节点缺失的特定创建错误，等待间隔 2 秒、截止 120 秒。启动专项 21/21，完整 Windows fake／回环 829/829，正式部署后独立 guard 放行。恢复包位于 `20261108-vhid-startup-deploy-r2\recovery\backup-20261108-230824-571`。[交付报告](VHID_STARTUP_RECOVERY_20261108.md) · [恢复包](C:/rightpad-artifacts/test-results/20261108-vhid-startup-deploy-r2/recovery/backup-20261108-230824-571) |
+| 2026-11-06 | UDP 接收等待修复。此前自动熄屏后记录 `SocketException 995 / OperationAborted`，发生于 `touch_receive`，当时 Run 取消令牌未触发。现在本地计时到点只结束等待，保留同一个未完成 UDP 接收。真正非预期的接收失败仍进入故障路径。完整回归 819/819，正式 DLL `73C97D0D…` 后被 11 月 8 日版替换。用户随后确认可用手机触控板恢复亮屏。[部署记录](C:/rightpad-artifacts/test-results/20261106-udp-receive-deadline-deploy-r1/evidence/cleanup.json) · [回归记录](C:/rightpad-artifacts/test-results/20261106-udp-receive-deadline-deploy-r1/evidence/regression-identity.json) |
+| 2026-11-05 | 透明中心六向 Ring 和 50%～100% 菜单大小。菜单大小首轮切换未获放行并实际恢复旧版，重新部署于 18:40:41 经独立 guard 放行，候选完整回归 817/817。该轮 DLL 为 `028EF2B2…`。[Ring 契约](MODE_SHORTCUT_MENU.md) · [重部署记录](C:/rightpad-artifacts/test-results/20261105-mode-ring-size-redeploy-r1/evidence/cleanup.json) |
+| 2026-11-03 | 最小 I/O 异常取证已部署，记录 Socket 错误码、取消状态及异常树。该轮结论为取证功能交付，之后的故障处理见 11 月 6 日记录。[交付报告](IO_ABORT_DIAGNOSTICS_DELIVERY_20261103.md) |
+| 2026-10-29～30 | Mode 固定三区域及每个 MOVE 的档位切换反馈已交付。[固定区域交付](MODE_FIXED_REGIONS_DELIVERY_20261029.md) · [反馈修正交付](MODE_REGION_FEEDBACK_DELIVERY_20261030.md) |
+| 2026-10-23 | 普通 Touch 取消、反馈监听恢复、heartbeat 发送故障下的 Touch 处理，以及后续的 Mode 单键鼠标绑定已交付。P2 的 PID 10808／DLL `ADF44E…` 及当时的 APK、设置和布局哈希是该轮历史值。[可靠性交付](INPUT_RELIABILITY_DELIVERY_20261023.md) · [鼠标键交付](MODE_MOUSE_BUTTONS_DELIVERY_20261023.md) |
+
+恢复目录中的旧 APK 和旧 Windows 包按各自备份时点使用。脚本依赖本机用户、路径、会话或设备地址，恢复前核对对应交付计划。[10 月 23 日证据索引](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/EVIDENCE_INDEX.md) · [10 月 23 日鼠标键部署后复核](C:/rightpad-artifacts/test-results/20261023-mode-mouse-buttons/evidence/post-deploy-verification.json)
+
+### 8.2 Git 与项目备份
+
+11 月 25 日源码交付的起点为 `7a894f2de7a04166dee175f64392aef87182695f`，该 11 月 5 日提交包含 Ring 大小和 I/O 取证。本次源码快照涵盖其后的 UDP 接收等待修复、Virtual HID 启动重试、Windows 安装器、.NET 10 迁移、C-Z1 250／500 Hz 手动切换及配套测试和文档。旧安装器的实际构建输入分别见 [0.1.0.1 源码快照](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc1-r3/evidence/build-source.zip) 和 [0.1.0.2 源码快照](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc2-r3/evidence/build-source.zip)。恢复具体版本时核对对应源码快照、安装包和本机设置。
+
+.NET 10 SDK 首次运行曾自动创建未受信任的 localhost 开发证书。开发轮次已撤回新增的证书条目，未处理私钥。打包入口在构建期间设置 `DOTNET_GENERATE_ASPNET_CERTIFICATE=false`，结束后恢复原环境值。[证书取证和收尾](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc2/evidence/development-certificate-restoration.json)
+
+11 月 5 日两份项目备份仍可读取，均位于 `C:\Users\zhq\AppData\Local\Temp\rightpad-project-backups`。
+
+| 备份 | 实际内容 |
+|---|---|
+| `rightpad-project-2026-11-05-191109.zip` | 基准为 `499b0f9`，包含基准之后当时的工作树项目文件，包括 Ring 大小和 I/O 取证。427 个项目文件，另有 `BACKUP-HANDOFF.md` 和 SHA-256 清单。范围为源码、测试、工具和交接文档。[ZIP](C:/Users/zhq/AppData/Local/Temp/rightpad-project-backups/rightpad-project-2026-11-05-191109.zip) |
+| `rightpad-history-2026-11-05-192442.bundle` | `refs/heads/main` 与 `HEAD` 均指向 `7a894f2`，包含该提交可达的 Git 历史。工作树中未提交的文件不在 bundle 里。[Git bundle](C:/Users/zhq/AppData/Local/Temp/rightpad-project-backups/rightpad-history-2026-11-05-192442.bundle) |
+
+两份备份的截止时间均为 11 月 5 日，早于后续两次 Receiver 修复、Windows 安装器和 .NET 10 迁移。ZIP 的备份范围还排除了外部运行包、个人设置、手机私有数据、签名密钥和开发环境。11 月 18 日只核对了本机两份文件仍在，移动硬盘或云盘副本未核实。
 
 ## 9. Android 详细录制问题：已修复默认开启，未证明改善手感
 
-2026-10-22 已交付 Android 诊断录制改造，之后本轮可靠性 APK 继续保留它：
+2026-10-22 已交付 Android 诊断录制改造，10 月 23 日可靠性 APK 继续保留该行为。
 
 - 普通启动不创建 CSV、诊断队列或诊断 worker，不输出逐样本及逐包成功详细日志，也不先构造这些字符串。
 - 生命周期、连接、错误和低频日志仍存在；不能说整个项目不记录日志。
@@ -512,14 +601,14 @@ Windows 的 receiver.log、FlightRecorder、手动 Hitch 导出与 Android 详�
 | Android 项目缓存 | `builds\android\gradle-cache` |
 | Android JVM 测试 | `builds\android\<任务或local>\jvm-tests` |
 | 每轮证据/候选/恢复 | `test-results\<任务>\evidence`、`candidate`、`recovery` |
-| 新启动实例日志 | `receiver-runtime\<时间-PID>` |
+| 独立启动器实例日志 | `receiver-runtime\<时间-PID>`，登录启动的裸 EXE 日志核对见第 8 节 |
 | 新手工导出约定 | `exports` 或本轮 evidence |
 
 当前 .NET 实际出现 `obj\Release\Release\net8.0-windows`；这是已核实的冗余路径/文档准确性问题，没有证据显示它影响正常运行。本轮没有授权修它。
 
 正式运行目录、设置和旧资料不因默认外置自动移动。构建生成候选不等于部署；Start 启动正式目录也是既定流程，不是应当偷偷自动部署的缺陷。
 
-HitchTraceExport 的手动导出仍可能写 `C:\rightpad\windows\test-results\hitch`。这是调查和归档中明确保留的当前可写路径，不是外置任务承诺已覆盖却遗漏的项目。不要因此重新判定交付失败或迁走整个目录。
+HitchTraceExport 的手动导出从 EXE 向上查找项目路径，在源码树内使用 `C:\rightpad\windows\test-results\hitch`，找不到项目时回落到 `%LOCALAPPDATA%\rightpad\diagnostics\hitch`。测试夹具的临时目录与产品导出路径分开。
 
 文档：[开发产物流程](C:/rightpad/docs/DEVELOPMENT_ARTIFACTS.md)、[外置交付](C:/rightpad/docs/DEVELOPMENT_ARTIFACTS_DELIVERY_20261022.md)。
 
@@ -573,15 +662,17 @@ HitchTraceExport 的手动导出仍可能写 `C:\rightpad\windows\test-results\h
 - 同身份反馈监听故障不恢复。
 - 心跳失败主动吞掉已出队 Touch。
 
-它们对应第 7 节的最新交付，而不是当前未完成清单。
+这些修复已在第 7 节所列的 10 月 23 日交付中完成。
 
-### 11.2 有依据、但没有新实施授权的候选事项
+### 11.2 10 月审计留下的候选事项
+
+下表保留当时的审计判断。后续如收到具体任务，先对照当前实现、交付记录和新证据。
 
 | 候选 | 已知边界 |
 |---|---|
 | Mode 手柄暂未就绪被当作输出失败锁存 | 在恢复窗口操作手柄绑定可能阻断后续 Mode；应区分未尝试输出的暂不可用与结果不明的真实输出失败，不能全局清掉安全锁存 |
 | 首次 Mode 键盘设备同步创建 | 在输入接收/Mode 锁路径内，有服务异常时阻塞风险；实际 5 秒/10 秒停顿未测，不是已确认正常卡顿根因 |
-| Stop Receiver 界面 | 停止会切断唯一输入，需要单独讨论受保护重启或维护语义；不擅自改按钮含义 |
+| Stop Receiver 界面 | 停止会切断 rightpad 输入，受保护重启或维护语义按单独任务讨论 |
 | 启动器 CloseMainWindow 与托盘隐藏 | 不能保证走正常退出清理；不等于已证明驱动残留按键；本轮部署已如实处理残留终止 |
 | 日志异常隔离 | 同步日志及错误处理再次写日志可能妨碍故障收尾；不等于必须进行整套异步日志重构或已证明卡顿根因 |
 | 后台 Mode CANCEL 持续重发 | 旧路径存在后台收尾问题；不保证系统任何后台状态都精确 50 Hz；不是本轮专门整改项目 |
@@ -602,45 +693,40 @@ HitchTraceExport 的手动导出仍可能写 `C:\rightpad\windows\test-results\h
 - **“Start 不直接启动新 candidate 是缺陷”不成立。** 构建和部署刻意分开。
 - 无测量依据不能将 GetDpiForMonitor、GC 分配、锁竞争或日志写入直接定为当前游戏卡顿根因。
 
-用户目前没有授权以上候选的新修复。优先进入日常真人验收，只有用户提出具体下一项时再写提示词或调查。
+用户于 11 月 24 日要求暂停优化。只有用户提出具体下一项时再展开调查、提示词、候选实现或真人测试。
 
-## 12. 最近讨论：换电脑、重装 Windows、换手机
+## 12. 迁移讨论：换电脑、重装 Windows、换手机
 
-**状态：只完成只读分析与建议，未制作迁移包，未实施迁移或安装。**
-
-结论：可以迁移后继续使用，但当前不是复制项目目录就能在干净环境即用的通用便携包。
+Windows 已有自包含安装包和本机覆盖实测。现用 Android 继续使用原 APK。新机的真实首装和换网重连单独验收。Windows 设置导入导出仍是讨论方案，当前可以手动备份设置文件。
 
 ### 12.1 换电脑/重装系统
 
-- 需要完整当前 Windows 运行包、匹配 .NET 8 Desktop Runtime、兼容驱动/Broker 及有效机器许可。
-- 外部驱动和激活不包含在 rightpad 源码或发布目录内；复制 C:\rightpad 不能代替安装与激活。
-- 现有许可是否可转移、重装后如何恢复或是否需解除旧激活，要核对账户与厂商规则；本会话没有保证，也没有读取/导出许可密钥。
-- `%LOCALAPPDATA%\rightpad\settings.json` 在项目目录外，要单独备份。
-- Start with Windows 在当前用户 HKCU Run 注册表中，不在 settings.json；迁移后需重新登记。
-- 手机和电脑需处于可互通局域网，恢复私有网络下 UDP 50000/50001 入站规则及 50002 反馈可达条件。
+- 用户提前安装兼容的 Virtual HID 驱动/Broker 并激活机器许可。安装器负责 Receiver 和随包 .NET Desktop 运行时，驱动与激活向导已从需求中移除。日常使用从开始菜单启动，源码仓库和 SDK 用于开发。
+- 原有许可在新电脑或重装后能否沿用，以用户账户的激活名额和厂商规则为准。
+- `%LOCALAPPDATA%\rightpad\settings.json` 在项目目录外。需要带走灵敏度、绑定和 Ring 设置时，单独备份该文件。覆盖安装保留原文件。Start with Windows 由当前账户的 Receiver 开关控制，对应 HKCU Run，新系统需要时重新打开。
+- 安装器管理绑定到已安装 EXE 的 UDP `50000`／`50001` 入站规则，仅允许 `Private` 和 `LocalSubnet`。换网时，两端接入可互通的同一可信局域网，新 Windows 网络若为公用则由用户确认后设为专用，安装器规则可沿用。UDP `50002` 的反馈方向为 Windows 到 Android。
 - 自动发现通常无需固定原电脑 IP。新旧 Receiver 同一局域网同时运行时可能选到其中一个，当前没有手动主机选择器。
 - 开发脚本、local.properties 和本轮恢复脚本存在本机路径、用户、会话、设备地址假设，不能原样当跨机安装器。
 - 继续开发还需恢复 SDK/JDK/编译工具及相关路径；只运行现成版不需要完整开发环境。
 
-**重装前必须先安排尚未安装 Receiver/驱动时的控制与恢复方式。不能假定 rightpad 在 BIOS、系统安装或新环境尚未配置阶段已经可用。**
+用户已明确新电脑有其他操作方法。本机切换前按当轮核对实际可用的备用操作与恢复入口。[Windows 安装、覆盖与恢复](WINDOWS_INSTALLER.md)
 
 ### 12.2 换手机
 
 - 当前仅 Android 客户端，没有 iPhone 版本。
 - 当前 `minSdk=34`，即 Android 14；`targetSdk=36`。最低版本满足不代表所有机型、系统限制和触觉体验都已验证。
-- Manifest 设置 allowBackup=false，不能指望系统换机自动恢复手机布局；应单独导出当前私有布局。
-- 布局按宽高比例保存，可在新尺寸重算，但位置、大小与盲操作舒适度需确认。
+- 用户明确不需要保存或迁移布局。换新手机可从默认布局开始，布局导入导出已从计划移除。现用手机的布局由现有 App 正常保存。Manifest 当前为 `allowBackup=false`。
+- **Android 正式签名与发布 APK 继续暂缓。** 原版调试签名 APK 曾与 0.1.0.2 在本机联机，最新运行组合见第 8 节。用户目前继续使用小米 14，暂不考虑换手机和 iPhone 移植。
 - 触摸采样、密度和振动硬件可能不同，相同参数不保证完全相同体感；不因此自动改 Motion 或加补偿。
 
 ### 12.3 容易遗漏的源码与签名
 
-- 当前源码有大量未提交及未跟踪工作，不能只依赖 GitHub 恢复最新版。
+- .NET 10 源码、安装器和先前修复纳入 11 月 25 日源码交付。重建历史安装包时，使用第 8.2 节对应版本的构建输入快照。当前正式 .NET 8 包的路径及独立启动入口见第 5 节。
 - 当前 APK 是 debug 构建，项目没有专门的 signingConfig。换开发电脑/重装后可能生成不同 debug 签名，不能直接覆盖安装到旧手机。
-- 应确认并妥善保存实际使用的签名 keystore；通常在开发用户 `.android\debug.keystore`，实际位置仍需核对。
-- 本对话没有完成签名密钥盘点或备份，不能声称它已包含在恢复包中。证书指纹也不是签名私钥备份。
+- 未来若另获授权发布或换开发电脑后要继续覆盖现装 APK，再核对实际签名和 keystore 的可恢复性。调试 keystore 通常在开发用户 `.android\debug.keystore`，实际位置仍需核对。签名密钥盘点和备份尚未执行。
 - 当前普通用户版本仍为 `0.1 / versionCode 1`，不能只按版本号区分 APK，应使用哈希与签名。
 
-建议过的未来任务是生成“当前可用版本迁移包”：两端匹配程序、正式设置、布局、签名备份清单、依赖版本及迁移预检。**这只是建议，不是已获授权的下一步。** 不需要为日常运行搬走全部历史证据，也没有授权删除原资料。
+最初的完整迁移包仅讨论过。当前实际交付物是第 8 节的 Windows 安装包与构建快照。后续涉及设备、系统重装、签名或 Git 写入时按各轮授权处理。
 
 相关外部核对入口：
 
@@ -651,7 +737,7 @@ HitchTraceExport 的手动导出仍可能写 `C:\rightpad\windows\test-results\h
 ## 13. 证据、测试、Git 与工具约定
 
 - 源码分析、构建、回归、部署、实际加载版本、生产链路、真人游戏和真实回滚分别报告。
-- 765/765、769/769、后续 777 等只属于各历史版本，不能累计或当成当前版本结果；当前最新记录为 785/785。
+- 测试结果按候选版本引用。安装版 0.1.0.2 的 .NET 10 回归及本机升级见第 8 节。11 月 8 日旧正式版的 829/829 和 21/21，以及 10 月 23 日的 785/785，分别属于各自交付。
 - 不因用户问状态或文档整理重新全量构建、测试和部署。
 - 故障回归优先 fake、替换接口、回环和独立端口，避免真实输入。
 - 失败尝试与修正后重测都保留，不能只报成功摘要。
@@ -664,11 +750,9 @@ HitchTraceExport 的手动导出仍可能写 `C:\rightpad\windows\test-results\h
 
 ## 14. 新会话的推荐阅读顺序
 
-1. 本文件的第 1～4 节，确认操作条件与授权边界。
-2. 第 7～8 节及最新交付报告，避免重做三项已经完成的修复。
-3. 根据用户当轮要求读取当前 AGENTS、架构与相关契约，不为补上下文扫描全部历史大文件。
-4. 涉及旧证据时先查归档索引，找新路径，不推断旧目录丢失就是证据被删除。
-5. 用户没有给出具体新实施任务时，停留在讨论、分析或提示词职责内。
+1. 先读本页顶部和第 8 节，了解操作条件、授权边界、已部署版本、工作树和备份。
+2. 根据用户当轮要求，依次读当前 AGENTS、架构、相关产品契约与交付记录。
+3. 涉及旧证据时查历史交付和归档索引，按路径映射定位资料。
 
 核心资料：
 
@@ -680,20 +764,23 @@ HitchTraceExport 的手动导出仍可能写 `C:\rightpad\windows\test-results\h
 | [Motion](C:/rightpad/docs/MOTION_ENGINE.md) | M-R1/C-Z1 与固定算法 |
 | [Receiver 本地 M/C](C:/rightpad/docs/RECEIVER_TOUCH_MODE.md) | 模式选择权威 |
 | [Ring 菜单](C:/rightpad/docs/MODE_SHORTCUT_MENU.md) | 当前菜单交互 |
+| [固定三区域](C:/rightpad/docs/MODE_FIXED_REGIONS.md) | 手势档位、UP 动作与 MOVE 反馈 |
 | [Mode 接触协议](C:/rightpad/docs/MODE_CONTACT_PROTOCOL.md) | 与普通 Touch 取消分开的 Mode 生命周期 |
 | [普通 Touch 取消](C:/rightpad/docs/TOUCH_CANCELLATION_PROTOCOL.md) | 最新 type9/RPTC |
 | [触觉反馈](C:/rightpad/docs/HAPTIC_FEEDBACK_PROTOCOL.md) | 普通点击确认与去重 |
 | [B/X](C:/rightpad/docs/SCREEN_CONTROLS.md) | 已接受的控件行为 |
 | [远程布局协议](C:/rightpad/docs/REMOTE_LAYOUT_PROTOCOL.md) | 草稿/试用/保留/恢复 |
 | [软件绘制真人反馈](C:/rightpad/docs/MODE_MENU_CURSOR_SOFTWARE_FOLLOWUP_20261022.md) | 用户“明显改善”及证据边界 |
-| [最新可靠性交付](C:/rightpad/docs/INPUT_RELIABILITY_DELIVERY_20261023.md) | 本轮工程状态、版本和恢复证明 |
+| [Virtual HID 启动重试交付](C:/rightpad/docs/VHID_STARTUP_RECOVERY_20261108.md) | 仓库原正式包的修复、部署和恢复证据 |
+| [Windows 安装说明](C:/rightpad/docs/WINDOWS_INSTALLER.md) | 0.1.0.2 自包含构建、覆盖升级和失败恢复 |
+| [2026-10-23 可靠性交付](C:/rightpad/docs/INPUT_RELIABILITY_DELIVERY_20261023.md) | 三项已交付修复的历史记录 |
 | [Mode 鼠标键交付（已部署 P2）](C:/rightpad/docs/MODE_MOUSE_BUTTONS_DELIVERY_20261023.md) | 鼠标键契约、验证数字、候选/备份、保护与部署（§7B） |
 | [开发产物流程](C:/rightpad/docs/DEVELOPMENT_ARTIFACTS.md) | 当前构建/测试/备份入口 |
 | [归档统一索引](C:/rightpad-artifacts/test-results/20261023-122435-history-archive-batch5-consolidated/archive-index.md) | 五批迁移及新旧路径映射 |
 
 ## 15. 可直接贴给新对话的开场文字
 
-> 请先阅读我提供的《rightpad 新对话完整交接》。它记录我的真实操作条件、协作方式和截至 2026-10-23 的项目状态，不是实施所有建议的授权。我左手不能用，没有实体鼠标键盘，只用一个手指操作手机；rightpad 是唯一控制设备。本会话继续做需求讨论、方案分析、写开发提示词与只读复核。说“写提示词”时只写提示词，每次同时告诉我建议用什么执行模式和推理强度，实际开发交给我另行授权的会话。三项输入可靠性修复已完成两端部署并只读复核，真人操作和游戏验收仍待我自己确认；不要重复开发。新产物默认外置、异常 JSON 处理和五批归档均已完成，没有新的清理授权。换电脑/重装/换手机目前只讨论到迁移准备，尚未授权制作迁移包。现在先建立上下文，不修改程序、配置或运行环境，之后按我的具体要求继续。
+> 请先完整阅读 `C:\rightpad\docs\NEW_CHAT_HANDOFF.md`，再按我的当轮要求继续。LeftPad 和 rightpad 是一套组合。我左手用一部手机单指操作 LeftPad，可以单击、双击和按住，无法滑动。我右手用另一部竖屏手机单指操作 rightpad。以后两个 Receiver 会在同一台 Windows 电脑、同一局域网内同时运行，两部手机各连对应的 Receiver。两个环形菜单每次只打开一个。涉及中断输入时，先核对当轮的备用操作和独立恢复。先建立上下文，暂不修改程序、配置或运行环境。说“写提示词”时，请给出可复制的提示词及执行者、模式、推理强度和速度建议。日常使用和游戏体验由我验收。
 
 ## 16. 后续维护约定
 
@@ -709,4 +796,4 @@ HitchTraceExport 的手动导出仍可能写 `C:\rightpad\windows\test-results\h
 
 ---
 
-整理说明：本文件已按用户要求放入项目 docs，作为可持续更新的交接文档；原用户约定文档仅新增入口，历史正文保留。此次放置仅涉及这两份 Markdown 文档，未改动程序、配置、设备、运行实例或 Git。后续使用时优先遵守用户新的明确要求。
+本页是持续维护的交接入口。长期用户约定保留在原文档，具体操作以用户当轮要求和当前现场证据为准。

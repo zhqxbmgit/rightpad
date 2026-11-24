@@ -14,13 +14,20 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     MotionMode motionMode = MotionMode.RAW, MotionTrace? motionTrace = null,
     bool useProductMotionSettings = false, Func<IVirtualGamepad>? gamepadFactory = null,
     Func<TimeSpan, CancellationToken, Task>? gamepadStartupDelay = null,
-    Func<long>? gamepadStartupTimestamp = null)
+    Func<long>? gamepadStartupTimestamp = null,
+    Func<TimeSpan, CancellationToken, Task>? mouseStartupDelay = null,
+    Func<long>? mouseStartupTimestamp = null)
 {
+    internal static readonly TimeSpan MouseStartupRetryInterval = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan MouseStartupRetryWindow = TimeSpan.FromSeconds(120);
+    internal const int MouseStartupMaxRecoveryAttempts = 60;
     internal static readonly TimeSpan GamepadStartupRetryInterval = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan GamepadStartupRetryWindow = TimeSpan.FromSeconds(120);
     internal const int GamepadStartupMaxRecoveryAttempts = 60;
     private readonly Func<TimeSpan, CancellationToken, Task> startupDelay = gamepadStartupDelay ?? Task.Delay;
     private readonly Func<long> startupTimestamp = gamepadStartupTimestamp ?? Stopwatch.GetTimestamp;
+    private readonly Func<TimeSpan, CancellationToken, Task> mouseReadinessDelay = mouseStartupDelay ?? Task.Delay;
+    private readonly Func<long> mouseReadinessTimestamp = mouseStartupTimestamp ?? Stopwatch.GetTimestamp;
     private readonly SemaphoreSlim lifecycle = new(1, 1);
     public HitchTraceRecorder HitchTrace { get; } = new();
     private Run? current;
@@ -51,6 +58,12 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         return run is not null && (ReceiverState)Volatile.Read(ref run.State) == ReceiverState.Running &&
             Volatile.Read(ref run.Motion) is ResampledMotion motion ? motion.CaptureCz1State() : null;
     }
+    public (Cz1Cadence Selected, Cz1Cadence Active, bool Pending)? CaptureCz1CadenceState()
+    {
+        var run = Volatile.Read(ref current);
+        return run is not null && (ReceiverState)Volatile.Read(ref run.State) == ReceiverState.Running &&
+            Volatile.Read(ref run.Motion) is ResampledMotion motion ? motion.CaptureCz1CadenceState() : null;
+    }
     public IPEndPoint? LocalEndpoint => Volatile.Read(ref current)?.Receiver?.LocalEndpoint;
     public string ModeStatus => Volatile.Read(ref current)?.Receiver?.Mode?.Status ?? settings.Current.ModeControl.Summary + " · 已停止";
     internal ModeSession? ModeSession => Volatile.Read(ref current)?.Receiver?.Mode;
@@ -66,11 +79,13 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     public Task Completion => Volatile.Read(ref current)?.Task ?? Task.CompletedTask;
     public IPEndPoint? DiscoveryEndpoint => Volatile.Read(ref current)?.Discovery?.LocalEndpoint;
 
-    private sealed class Run(long id, RuntimeSettings initialSettings, MotionConfiguration motionConfiguration)
+    private sealed class Run(long id, RuntimeSettings initialSettings, MotionConfiguration motionConfiguration,
+        bool allowMouseStartupRecovery)
     {
         public readonly long Id = id;
         public readonly RuntimeSettings InitialSettings = initialSettings;
         public readonly MotionConfiguration MotionConfiguration = motionConfiguration;
+        public readonly bool AllowMouseStartupRecovery = allowMouseStartupRecovery;
         public MotionMode MotionMode => MotionConfiguration.Mode;
         public readonly CancellationTokenSource Cancellation = new();
         public readonly TaskCompletionSource<bool> Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -93,6 +108,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         public readonly object TouchModeGate = new();
         public Action? TouchModeChanged;
         public Action? Cz1Changed;
+        public Action? Cz1CadenceChanged;
         public int State = (int)ReceiverState.Starting;
         public string? Error;
         public SensitivitySnapshot? ReportedSensitivity;
@@ -210,6 +226,75 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             ("error", run.GamepadError), ("deviceIdentity", deviceIdentity), ("startupFailures", run.GamepadStartupFailures));
     }
 
+    private bool CanRecoverMouseStartup(Run run) => run.AllowMouseStartupRecovery &&
+        backend == MouseBackend.VirtualHid;
+
+    private async Task<IMouseOutput?> CreateMouseWithStartupRecoveryAsync(Run run)
+    {
+        IMouseOutput Create() => mouseFactory is not null
+            ? mouseFactory()
+            : MouseOutputFactory.Create(backend, flightRecorder, motionTrace, HitchTrace, run.Id);
+
+        try
+        {
+            var created = Create();
+            if (run.Cancellation.IsCancellationRequested) { created.Dispose(); return null; }
+            return created;
+        }
+        catch (NativeVirtualHidMouseException e) when (CanRecoverMouseStartup(run) && e.IsStartupReadinessTransient)
+        {
+            long startedAt = mouseReadinessTimestamp();
+            long failures = 1;
+            int attempt = 0;
+            var lastError = e;
+            MouseStartupEvent(run, "mouse_startup_waiting", attempt, failures, startedAt, lastError.Message);
+
+            // Let StartAsync return and release the lifecycle gate while the UI-visible startup
+            // recovery waits. The run stays Starting, has no UDP listeners, and can be canceled.
+            run.Started.TrySetResult(true);
+            try
+            {
+                while (attempt < MouseStartupMaxRecoveryAttempts)
+                {
+                    var remaining = MouseStartupRetryWindow - Stopwatch.GetElapsedTime(startedAt, mouseReadinessTimestamp());
+                    if (remaining <= TimeSpan.Zero) break;
+                    await mouseReadinessDelay(remaining < MouseStartupRetryInterval ? remaining : MouseStartupRetryInterval,
+                        run.Cancellation.Token).ConfigureAwait(false);
+                    if (run.Cancellation.IsCancellationRequested) return null;
+                    if (Stopwatch.GetElapsedTime(startedAt, mouseReadinessTimestamp()) >= MouseStartupRetryWindow) break;
+
+                    MouseStartupEvent(run, "mouse_startup_retry", ++attempt, failures, startedAt, lastError.Message);
+                    try
+                    {
+                        var recovered = Create();
+                        if (run.Cancellation.IsCancellationRequested) { recovered.Dispose(); return null; }
+                        MouseStartupEvent(run, "mouse_startup_recovered", attempt, failures, startedAt, null, recovered.DeviceIdentity);
+                        return recovered;
+                    }
+                    catch (NativeVirtualHidMouseException retryError) when (retryError.IsStartupReadinessTransient)
+                    {
+                        lastError = retryError;
+                        failures++;
+                    }
+                }
+
+                MouseStartupEvent(run, "mouse_startup_retry_timeout", attempt, failures, startedAt, lastError.Message);
+                throw lastError;
+            }
+            catch (OperationCanceledException) when (run.Cancellation.IsCancellationRequested) { return null; }
+        }
+    }
+
+    private void MouseStartupEvent(Run run, string name, int attempt, long failures, long startedAt,
+        string? error, string? deviceIdentity = null)
+    {
+        double elapsed = Stopwatch.GetElapsedTime(startedAt, mouseReadinessTimestamp()).TotalMilliseconds;
+        output.WriteLine(FormattableString.Invariant(
+            $"{name}: runtimeRunId={run.Id} attempt={attempt} elapsedMs={elapsed:F3} failures={failures} error={error} device={deviceIdentity}"));
+        flightRecorder?.Event(name, ("runtimeRunId", run.Id), ("attempt", attempt), ("elapsedMs", elapsed),
+            ("failures", failures), ("error", error), ("deviceIdentity", deviceIdentity));
+    }
+
     private async Task RecoverStartupGamepadAsync(Run run)
     {
         int attempt = 0;
@@ -296,7 +381,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 try
                 {
                     await StartLockedAsync(recovery ? previous.Settings : target,
-                        recovery ? previous.Motion : ResolveMotionConfiguration(target)).ConfigureAwait(false);
+                        recovery ? previous.Motion : ResolveMotionConfiguration(target), allowMouseStartupRecovery: false).ConfigureAwait(false);
                     if (CaptureSnapshot().RuntimeState == ReceiverState.Running)
                     {
                         if (!recovery) return new(true, false, null);
@@ -318,7 +403,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         finally { lifecycle.Release(); Volatile.Write(ref restarting, 0); }
     }
 
-    private async Task StartLockedAsync(RuntimeSettings? snapshot = null, MotionConfiguration? configuration = null)
+    private async Task StartLockedAsync(RuntimeSettings? snapshot = null, MotionConfiguration? configuration = null,
+        bool allowMouseStartupRecovery = true)
     {
         var previous = current;
         if (previous is not null)
@@ -328,7 +414,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             previous.Cancellation.Dispose();
         }
         RuntimeSettings initial = snapshot ?? settings.Current;
-        var run = new Run(++nextRunId, initial, configuration ?? ResolveMotionConfiguration(initial));
+        var run = new Run(++nextRunId, initial, configuration ?? ResolveMotionConfiguration(initial), allowMouseStartupRecovery);
         Volatile.Write(ref current, run);
         run.Task = Task.Run(() => RunAsync(run));
         await run.Started.Task.ConfigureAwait(false);
@@ -366,7 +452,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             motionTrace?.BeginRuntimeRun(run.Id, motionConfiguration);
             var initial = run.InitialSettings;
             flightRecorder?.Event("runtime_start", ("runtimeRunId", run.Id));
-            mouse = rawMouse ? (mouseFactory is not null ? mouseFactory() : MouseOutputFactory.Create(backend, flightRecorder, motionTrace, HitchTrace, run.Id)) : null;
+            mouse = rawMouse ? await CreateMouseWithStartupRecoveryAsync(run).ConfigureAwait(false) : null;
+            if (rawMouse && mouse is null && run.Cancellation.IsCancellationRequested) return;
             if (rawMouse && mouse is null) throw new InvalidOperationException("Mouse output factory returned no backend.");
             output.WriteLine($"mouse_backend: name={mouse?.BackendName ?? "None (diagnostics)"} device={mouse?.DeviceIdentity ?? "none"}");
             flightRecorder?.Event("mouse_backend", ("runtimeRunId", run.Id), ("mouseBackend", mouse?.BackendName), ("deviceIdentity", mouse?.DeviceIdentity));
@@ -401,6 +488,13 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                     };
                     settings.Cz1Published += run.Cz1Changed;
                     run.Cz1Changed();
+                    run.Cz1CadenceChanged = () =>
+                    {
+                        lock (run.TouchModeGate)
+                            if (run.Cz1CadenceChanged is not null) resampled.RequestCz1Cadence(settings.RequestedCz1Cadence);
+                    };
+                    settings.Cz1CadencePublished += run.Cz1CadenceChanged;
+                    run.Cz1CadenceChanged();
                     if (UsesLocalTouchMode)
                     {
                         run.TouchModeChanged = () =>
@@ -531,6 +625,11 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 settings.Cz1Published -= cz1Changed;
                 lock (run.TouchModeGate) run.Cz1Changed = null;
             }
+            if (run.Cz1CadenceChanged is { } cz1CadenceChanged)
+            {
+                settings.Cz1CadencePublished -= cz1CadenceChanged;
+                lock (run.TouchModeGate) run.Cz1CadenceChanged = null;
+            }
             motionClock?.Dispose();
             if (motionClock?.Failure is { } clockFailure)
             {
@@ -576,7 +675,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         string selectedName = rawMouse ? MouseOutputFactory.Name(backend) : "None (diagnostics)";
         if (run is null) return new(0, ReceiverState.Stopped, MouseBackend: selectedName,
             MotionModeName: ActiveMotionMode.ToString(), SelectedTouchMode: settings.Current.TouchMode,
-            LocalTouchModeEnabled: UsesLocalTouchMode);
+            LocalTouchModeEnabled: UsesLocalTouchMode,
+            SelectedCz1Cadence: settings.RequestedCz1Cadence, ActiveCz1Cadence: settings.RequestedCz1Cadence);
         var state = (ReceiverState)Volatile.Read(ref run.State);
         var live = settings.Sensitivity.Current;
         if (state == ReceiverState.Running && Interlocked.Exchange(ref run.ReportedSensitivity, live) != live)
@@ -627,12 +727,15 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 ActiveTouchMode = active,
                 PendingTouchMode = active is not null && active != selected ? selected : null,
                 LocalTouchModeEnabled = UsesLocalTouchMode,
-                NativeOutputCadence = activeMotion?.NativeOutputCadence ?? "—",
+                NativeOutputCadence = running && kernel.ActivePeriodMs > 0 ? $"{1000 / kernel.ActivePeriodMs} Hz" : activeMotion?.NativeOutputCadence ?? "—",
                 ActiveMotionProfile = kernel.Active,
                 ActiveMotionTauMs = kernel.TauMs,
                 ActiveMotionSupportMs = kernel.SupportMs,
                 ActiveMotionAlgorithm = kernel.Algorithm ?? "—",
-                MotionModeName = kernel.Active == MotionProfile.Cinematic ? kernel.Algorithm + " · 4 ms" : run.MotionConfiguration.IsDirectReconstruction ? MotionModes.Mr1Algorithm : kernel.Algorithm?.StartsWith("M-F1", StringComparison.Ordinal) == true ? "M-F1 / Reconstruction 8 ms / " + snapshot.MotionModeName : snapshot.MotionModeName,
+                SelectedCz1Cadence = running ? kernel.SelectedCz1Cadence : settings.RequestedCz1Cadence,
+                ActiveCz1Cadence = running ? kernel.ActiveCz1Cadence : settings.RequestedCz1Cadence,
+                PendingCz1Cadence = running && kernel.SelectedCz1Cadence != kernel.ActiveCz1Cadence ? kernel.SelectedCz1Cadence : null,
+                MotionModeName = kernel.Active == MotionProfile.Cinematic ? $"{kernel.Algorithm ?? "C-Z1"} · {Cz1Cadences.StepDescription(kernel.ActiveCz1Cadence)}" : run.MotionConfiguration.IsDirectReconstruction ? MotionModes.Mr1Algorithm : kernel.Algorithm?.StartsWith("M-F1", StringComparison.Ordinal) == true ? "M-F1 / Reconstruction 8 ms / " + snapshot.MotionModeName : snapshot.MotionModeName,
                 GamepadBackend = gamepad?.BackendName ?? (run.GamepadError is null ? "Not created" : LibVirtualHidXboxGamepad.Backend),
                 GamepadDeviceIdentity = gamepad?.DeviceIdentity,
                 GamepadAvailable = snapshot.RuntimeState == ReceiverState.Running && !run.GamepadClosed && run.GamepadError is null && gamepad?.Available == true,

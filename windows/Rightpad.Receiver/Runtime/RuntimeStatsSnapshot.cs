@@ -26,4 +26,7 @@ internal sealed record RuntimeStatsSnapshot(long RunId, ReceiverState RuntimeSta
     string ActiveMotionAlgorithm = "—", string NativeOutputCadence = "1000 Hz",
     TouchMode SelectedTouchMode = TouchMode.M_R1, TouchMode? PendingTouchMode = null,
     TouchMode? ActiveTouchMode = null, bool LocalTouchModeEnabled = false,
-    MotionProfile AndroidMotionProfile = MotionProfile.Normal);
+    MotionProfile AndroidMotionProfile = MotionProfile.Normal,
+    Cz1Cadence SelectedCz1Cadence = Cz1Cadence.Hz250,
+    Cz1Cadence ActiveCz1Cadence = Cz1Cadence.Hz250,
+    Cz1Cadence? PendingCz1Cadence = null);

@@ -52,6 +52,71 @@ internal static class RuntimeFailureDiagnosticsTests
         Equal("Shutdown", root.GetProperty("exception").GetProperty("SocketErrorCode").GetString()!, "real socket error captured");
         using var rebound = new UdpClient(receiver.LocalEndpoint);
     }
+
+    public static async Task DeadlineKeepsReceivePending()
+    {
+        using var receiver = new UdpReceiver(new(IPAddress.Loopback, 0), TextWriter.Null,
+            timeout: TimeSpan.FromMilliseconds(30));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var remote = new IPEndPoint(IPAddress.Loopback, 12345);
+        var pending = new TaskCompletionSource<UdpReceiveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var idle = new TaskCompletionSource<UdpReceiveResult>();
+        int calls = 0;
+        UdpReceiveResult Packet(TouchEventType type, uint sequence) =>
+            new(PacketDecoderTests.Encode(type, 1, sequence, new TouchSample(sequence, sequence, 0)), remote);
+        async Task<UdpReceiveResult> Pending(CancellationToken token)
+        {
+            using var registration = token.Register(() =>
+            {
+                if (cancellation.IsCancellationRequested) pending.TrySetCanceled(token);
+                else pending.TrySetException(new SocketException(995));
+            });
+            return await pending.Task;
+        }
+
+        var running = receiver.RunAsync(cancellation.Token, token => Interlocked.Increment(ref calls) switch
+        {
+            1 => ValueTask.FromResult(Packet(TouchEventType.Down, 0)),
+            2 => new(Pending(token)),
+            _ => new(idle.Task.WaitAsync(token))
+        });
+        try
+        {
+            await RuntimeTests.Until(() => receiver.InputTimeouts == 1 || running.IsCompleted);
+            Check(!running.IsCompleted && !pending.Task.IsCompleted,
+                "input deadline neither cancels the pending receive nor faults the loop");
+            Equal(2, Volatile.Read(ref calls), "one receive remains pending across the deadline");
+            pending.SetResult(Packet(TouchEventType.Move, 1));
+            await RuntimeTests.Until(() => receiver.Statistics.AcceptedPackets == 2);
+            Equal((uint?)1, receiver.Statistics.LastSequence, "the original pending receive delivers the next packet");
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await running.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    public static async Task UnrequestedReceiveAbort()
+    {
+        var storage = new Storage();
+        using var recorder = new FlightRecorder(storage);
+        using var receiver = new UdpReceiver(new(IPAddress.Loopback, 0), TextWriter.Null,
+            flightRecorder: recorder, runtimeRun: 19);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var failure = new SocketException(995);
+        var running = receiver.RunAsync(cancellation.Token, _ => ValueTask.FromException<UdpReceiveResult>(failure));
+        try { await running.WaitAsync(TimeSpan.FromSeconds(5)); throw new Exception("unrequested receive abort was swallowed"); }
+        catch (SocketException e) { Check(ReferenceEquals(failure, e), "original abort propagates"); }
+        await RuntimeTests.Until(() => storage.Lines.Any(line => line.Contains("runtime_exception_detail")));
+        using var json = JsonDocument.Parse(storage.Lines.First(line => line.Contains("runtime_exception_detail")));
+        var root = json.RootElement;
+        Equal("touch_receive", root.GetProperty("operation").GetString()!, "receive abort recorded before cleanup");
+        Equal(995, root.GetProperty("exception").GetProperty("NativeErrorCode").GetInt32(), "native abort recorded");
+        Check(!root.GetProperty("cancellationRequested").GetBoolean()
+            && !root.GetProperty("receiveCancellationRequested").GetBoolean(), "unrequested abort remains a fault");
+    }
+
     public static async Task NormalCancellation()
     {
         var storage = new Storage();

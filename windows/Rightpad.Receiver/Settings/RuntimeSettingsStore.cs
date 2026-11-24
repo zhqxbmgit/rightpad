@@ -4,8 +4,12 @@ internal sealed class RuntimeSettingsStore
 {
     private RuntimeSettings current;
     private Cz1Parameters requestedCz1;
+    // Process-local only: defaults to 250 Hz on each Receiver launch and is never written to settings.json.
+    private int requestedCz1Cadence = (int)Cz1Cadences.Default;
     public Cz1Parameters RequestedCz1 => Volatile.Read(ref requestedCz1);
+    public Cz1Cadence RequestedCz1Cadence => (Cz1Cadence)Volatile.Read(ref requestedCz1Cadence);
     public event Action? Cz1Published;
+    public event Action? Cz1CadencePublished;
     public LiveSensitivity Sensitivity { get; }
     public event Action? Published;
     public RuntimeSettingsStore(RuntimeSettings? initial = null)
@@ -30,5 +34,11 @@ internal sealed class RuntimeSettingsStore
         parameters.Validate();
         Interlocked.Exchange(ref requestedCz1, parameters);
         Cz1Published?.Invoke();
+    }
+    public void RequestCz1Cadence(Cz1Cadence cadence)
+    {
+        Cz1Cadences.Validate(cadence);
+        Interlocked.Exchange(ref requestedCz1Cadence, (int)cadence);
+        Cz1CadencePublished?.Invoke();
     }
 }

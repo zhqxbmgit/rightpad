@@ -37,12 +37,12 @@ switch ($Action) {
             $extra=@('-p:RightpadReuseNative=true')
         }
         Invoke-Recorded 'dotnet' (@('build', (Join-Path $repo 'windows\Rightpad.Receiver.Tests\Rightpad.Receiver.Tests.csproj'), '-c', $Configuration, "-p:RightpadArtifactsRoot=$root", "-p:RightpadArtifactScope=$Task", '-m:1')+$extra) 'windows-build.log'
-        $output = Join-Path $root "builds\windows\$Task\Rightpad.Receiver\bin\$Configuration\net8.0-windows"
+        $output = Join-Path $root "builds\windows\$Task\Rightpad.Receiver\bin\$Configuration\net10.0-windows"
         Copy-Item -LiteralPath $output -Destination $candidate -Recurse
         Get-ChildItem -LiteralPath $candidate -File -Recurse | ForEach-Object { [ordered]@{path=$_.FullName.Substring($candidate.Length+1);bytes=$_.Length;writtenUtc=$_.LastWriteTimeUtc.ToString('o');sha256=(Get-FileHash -LiteralPath $_.FullName).Hash} } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'candidate.json') -Encoding UTF8
     }
     'TestWindows' {
-        $test = Join-Path $root "builds\windows\$Task\Rightpad.Receiver.Tests\bin\$Configuration\net8.0-windows\Rightpad.Receiver.Tests.dll"
+        $test = Join-Path $root "builds\windows\$Task\Rightpad.Receiver.Tests\bin\$Configuration\net10.0-windows\Rightpad.Receiver.Tests.dll"
         if (!(Test-Path -LiteralPath $test)) { throw "Build this task first: $test" }
         $previousTemp=$env:TEMP; $previousTmp=$env:TMP
         try {

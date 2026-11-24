@@ -17,11 +17,12 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
     public string ActiveMotionProfile { get => activeMotionProfile; private set => Set(ref activeMotionProfile, value); }
     private string activeMotionKernel = "—";
     public string ActiveMotionKernel { get => activeMotionKernel; private set => Set(ref activeMotionKernel, value); }
-    private string motionAlgorithm = "—", activeTau = "—", activeSupport = "—", nativeCadence = "1000 Hz";
+    private string motionAlgorithm = "—", activeTau = "—", activeSupport = "—", nativeCadence = "1000 Hz", activeCz1Cadence = "250 Hz (4 ms)";
     public string MotionAlgorithm { get => motionAlgorithm; private set => Set(ref motionAlgorithm, value); }
     public string ActiveTau { get => activeTau; private set => Set(ref activeTau, value); }
     public string ActiveSupport { get => activeSupport; private set => Set(ref activeSupport, value); }
     public string NativeOutputCadence { get => nativeCadence; private set => Set(ref nativeCadence, value); }
+    public string ActiveCz1Cadence { get => activeCz1Cadence; private set => Set(ref activeCz1Cadence, value); }
     private string lastSeen = "Never";
     private long heartbeats, presenceTimeouts, outdatedRuns;
     public string LastSeen { get => lastSeen; private set => Set(ref lastSeen, value); }
@@ -69,12 +70,16 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
         MotionProfile = s.MotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "C" : "M";
         ActiveMotionProfile = s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "C" : "M";
         NativeOutputCadence = s.NativeOutputCadence;
+        string cz1Step = Cz1Cadences.StepDescription(s.ActiveCz1Cadence);
+        ActiveCz1Cadence = s.PendingCz1Cadence is { } pendingCadence
+            ? $"{Cz1Cadences.Label(s.ActiveCz1Cadence)} ({Cz1Cadences.PeriodMs(s.ActiveCz1Cadence)} ms) → 待切 {Cz1Cadences.Label(pendingCadence)}"
+            : $"{Cz1Cadences.Label(s.ActiveCz1Cadence)} ({Cz1Cadences.PeriodMs(s.ActiveCz1Cadence)} ms)";
         bool direct = s.ActiveMotionAlgorithm == MotionModes.Mr1Algorithm;
         MotionAlgorithm = direct || s.ActiveMotionTauMs > 0 ? s.ActiveMotionAlgorithm : "—";
         ActiveTau = direct ? "N/A" : s.ActiveMotionTauMs > 0 ? FormattableString.Invariant($"{s.ActiveMotionTauMs:G} ms") : "—";
         ActiveSupport = direct || s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "N/A" : s.ActiveMotionSupportMs > 0 ? $"{s.ActiveMotionSupportMs} ms" : "—";
         ActiveMotionKernel = direct ? MotionModes.Mr1Algorithm : s.ActiveMotionTauMs == 0 ? "—" : s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic
-            ? s.ActiveMotionAlgorithm + " · 4 ms / 250 Hz nominal"
+            ? (s.ActiveMotionAlgorithm.Contains("Hz nominal", StringComparison.Ordinal) ? s.ActiveMotionAlgorithm : s.ActiveMotionAlgorithm + " · " + cz1Step)
             : $"{s.ActiveMotionAlgorithm} · Tau {s.ActiveMotionTauMs} ms · Support {s.ActiveMotionSupportMs} ms";
         RuntimeState = s.RuntimeState.ToString();
         RemoteIp = s.Presence?.RemoteIp ?? "—";

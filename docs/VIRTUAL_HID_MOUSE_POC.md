@@ -120,6 +120,15 @@ creation in this pinned API collapses some low-level failures; the diagnostic
 honestly groups driver unavailable and protocol/version mismatch rather than
 inventing a precise cause. There is no rightpad fallback or report retry.
 
+Production GUI startup retries only the exact native create result that says the
+driver-backed mouse node is absent and the library offered its SendInput object.
+It retries every 2 seconds for at most 120 seconds and 60 recovery attempts after
+the initial create; a wake at the deadline cannot begin another create. That object
+is rejected before any report, and no fallback input is sent. Other create errors
+still fail immediately. During this bounded wait the Receiver has no UDP listener;
+the Overview button can cancel startup. A successful retry continues normal
+startup. A timeout preserves the final native error.
+
 Stop/Error first disposes `LeftButtonController`, then releases a possibly held
 LEFT and destroys the native mouse/runtime. Ambiguous DOWN failure also triggers
 best-effort UP. Destruction proceeds even after UP failure, and failures remain

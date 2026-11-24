@@ -9,6 +9,7 @@ internal sealed class Cz1SettingsViewModel : ObservableModel
     private readonly Action<Cz1Parameters> saved;
     private Cz1Parameters draft;
     private (Cz1Parameters Selected, Cz1Parameters Active, bool Pending)? runtime;
+    private (Cz1Cadence Selected, Cz1Cadence Active, bool Pending)? cadenceRuntime;
     private string notice = "";
     public NumericField Amax { get; }
     public NumericField Vmax { get; }
@@ -23,11 +24,25 @@ internal sealed class Cz1SettingsViewModel : ObservableModel
     public bool CanSave => !isBusy() && ValidDraft &&
         (draft != store.Current.Cz1 || draft != store.RequestedCz1);
     public bool CanEdit => !isBusy();
+    public bool CanSelectCadence => !isBusy();
+    public Cz1Cadence ActiveCadence => cadenceRuntime?.Active ?? store.RequestedCz1Cadence;
+    public Cz1Cadence? PendingCadence => cadenceRuntime is { Pending: true } state ? state.Selected : null;
+    public bool IsActive250Hz => ActiveCadence == Cz1Cadence.Hz250;
+    public bool IsActive500Hz => ActiveCadence == Cz1Cadence.Hz500;
+    public bool IsPending250Hz => PendingCadence == Cz1Cadence.Hz250;
+    public bool IsPending500Hz => PendingCadence == Cz1Cadence.Hz500;
+    public string ActiveCadenceText => cadenceRuntime is { } state
+        ? "当前生效档位：" + Cz1Cadences.Detail(state.Active)
+        : "当前生效档位：Receiver 未运行（下次启动 C-Z1 将使用 " + Cz1Cadences.Detail(store.RequestedCz1Cadence) + "）";
+    public string PendingCadenceText => cadenceRuntime is { Pending: true } state
+        ? $"等待当前滑动结束，随后切换到 {Cz1Cadences.Label(state.Selected)}（点回 {Cz1Cadences.Label(state.Active)} 可取消）"
+        : "";
     private bool ValidDraft => draft.IsValid && Fields.All(f => f.IsCompleteValid);
     public string Notice { get => notice; private set => Set(ref notice, value); }
     public string SavedText => "已保存（磁盘）：" + store.Current.Cz1.Description;
-    public string ActiveText => runtime is { } state ? "已应用（C 快照）：" + state.Active.Description :
-        "Receiver 未运行；下次启动 C 快照：" + store.RequestedCz1.Description;
+    public string ActiveText => runtime is { } state
+        ? $"已应用（C 快照）：{Cz1Cadences.Label(ActiveCadence)} / {Cz1Cadences.PeriodMs(ActiveCadence)} ms · {state.Active.Description}"
+        : $"Receiver 未运行；下次启动 C 快照：{Cz1Cadences.Label(store.RequestedCz1Cadence)} / {Cz1Cadences.PeriodMs(store.RequestedCz1Cadence)} ms · {store.RequestedCz1.Description}";
     public string StatusText
     {
         get
@@ -68,14 +83,29 @@ internal sealed class Cz1SettingsViewModel : ObservableModel
             .1, (p, v) => p with { VelocityThreshold = v });
         Fields = [Amax, Vmax, Tau, Damping, Glide, PositionStop, VelocityStop];
     }
-    public void Refresh((Cz1Parameters Selected, Cz1Parameters Active, bool Pending)? state)
-    { runtime = state; Refresh(); }
+    public void Refresh((Cz1Parameters Selected, Cz1Parameters Active, bool Pending)? state,
+        (Cz1Cadence Selected, Cz1Cadence Active, bool Pending)? cadenceState = null)
+    {
+        runtime = state;
+        cadenceRuntime = cadenceState;
+        Refresh();
+    }
     public void Refresh()
     {
         if (Fields is null) return;
         foreach (var field in Fields) field.SetEnabled(CanEdit);
         foreach (var name in new[] { nameof(CanApply), nameof(CanSave), nameof(CanEdit),
+            nameof(CanSelectCadence), nameof(ActiveCadence), nameof(PendingCadence),
+            nameof(IsActive250Hz), nameof(IsActive500Hz), nameof(IsPending250Hz), nameof(IsPending500Hz),
+            nameof(ActiveCadenceText), nameof(PendingCadenceText),
             nameof(StatusText), nameof(SavedText), nameof(ActiveText) }) Changed(name);
+    }
+    public void SelectCadence(Cz1Cadence cadence)
+    {
+        if (!CanSelectCadence) return;
+        Cz1Cadences.Validate(cadence);
+        store.RequestCz1Cadence(cadence);
+        Refresh();
     }
     public void Apply()
     {

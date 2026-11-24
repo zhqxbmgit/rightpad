@@ -96,12 +96,17 @@ internal sealed class UdpReceiver : IDisposable
         flightRecorder?.Event("udp_bound", ("endpoint", LocalEndpoint.ToString()));
     }
 
-    public async Task RunAsync(CancellationToken cancellationToken)
+    public Task RunAsync(CancellationToken cancellationToken) =>
+        RunAsync(cancellationToken, socket.ReceiveAsync);
+
+    internal async Task RunAsync(CancellationToken cancellationToken,
+        Func<CancellationToken, ValueTask<UdpReceiveResult>> receiveAsync)
     {
         var clock = Stopwatch.StartNew();
         clockOrigin = Stopwatch.GetTimestamp();
         using var maintenanceCancellation = new CancellationTokenSource();
         var maintenance = gamepad?.MaintainAsync(maintenanceCancellation.Token) ?? Task.CompletedTask;
+        Task<UdpReceiveResult>? pendingReceive = null;
         try
         {
             logger.Listening(LocalEndpoint);
@@ -111,7 +116,6 @@ internal sealed class UdpReceiver : IDisposable
                 long now = Stopwatch.GetTimestamp();
                 CheckTimeouts(now);
                 Mode?.Tick(now);
-                using var receiveCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 long? deadline = Mode is null ? touchDeadline : Math.Min(touchDeadline ?? long.MaxValue, now + Stopwatch.Frequency / 100);
                 var p = Presence;
                 if (p.Connected)
@@ -119,24 +123,32 @@ internal sealed class UdpReceiver : IDisposable
                     long presenceDeadline = p.LastSeenAtTicks + Ticks(PresenceTimeout);
                     deadline = deadline.HasValue ? Math.Min(deadline.Value, presenceDeadline) : presenceDeadline;
                 }
-                if (deadline.HasValue)
-                    receiveCancellation.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1,
-                        (deadline.Value - now) * 1000.0 / Stopwatch.Frequency)));
-
                 UdpReceiveResult received;
                 try
                 {
-                    received = await socket.ReceiveAsync(receiveCancellation.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    continue;
+                    var receive = pendingReceive is null
+                        ? receiveAsync(cancellationToken)
+                        : new ValueTask<UdpReceiveResult>(pendingReceive);
+                    if (deadline is long limit && !receive.IsCompleted)
+                    {
+                        // Let the deadline wake the loop without canceling or replacing the UDP receive.
+                        pendingReceive ??= receive.AsTask();
+                        var wait = TimeSpan.FromMilliseconds(Math.Max(1, (limit - now) * 1000.0 / Stopwatch.Frequency));
+                        try { received = await pendingReceive.WaitAsync(wait).ConfigureAwait(false); }
+                        catch (TimeoutException)
+                        {
+                            // If the receive itself faulted, the next pass observes its completed task directly.
+                            continue;
+                        }
+                    }
+                    else received = await receive.ConfigureAwait(false);
+                    pendingReceive = null;
                 }
                 catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
+                    bool stopping = cancellationToken.IsCancellationRequested;
                     RuntimeFailureDiagnostics.Report(flightRecorder, output, runtimeRun,
-                        "touch_receive", e, cancellationToken.IsCancellationRequested,
-                        receiveCancellation.IsCancellationRequested);
+                        "touch_receive", e, stopping, stopping);
                     throw;
                 }
 
@@ -156,17 +168,26 @@ internal sealed class UdpReceiver : IDisposable
         }
         finally
         {
-            maintenanceCancellation.Cancel();
-            await maintenance.ConfigureAwait(false);
-            // Timer cancellation may complete synchronously on the Motion failure thread.
-            // Return cleanup to the pool before ReceiverRuntime joins that dedicated writer.
-            await Task.Yield();
-            gamepad?.Stop();
-            Mode?.Dispose();
-            controls?.Dispose();
-            ClearInput("receiver_stop");
-            Interlocked.Exchange(ref activeSession, -1);
-            socket.Dispose();
+            try
+            {
+                maintenanceCancellation.Cancel();
+                await maintenance.ConfigureAwait(false);
+                // Run cancellation may complete synchronously on the Motion failure thread.
+                // Return cleanup to the pool before ReceiverRuntime joins that dedicated writer.
+                await Task.Yield();
+                gamepad?.Stop();
+                Mode?.Dispose();
+                controls?.Dispose();
+                ClearInput("receiver_stop");
+                Interlocked.Exchange(ref activeSession, -1);
+            }
+            finally
+            {
+                socket.Dispose();
+                // Observe a receive still in flight if a timeout check or cleanup failed.
+                if (pendingReceive is not null)
+                    await ((Task)pendingReceive).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
             logger.Stats(Statistics);
             logger.Summary(InputTimeouts, motion);
             output.WriteLine($"presence_stats: heartbeatPackets={Statistics.HeartbeatPackets} outdatedRunPackets={Statistics.OutdatedRunPackets} presenceTimeouts={PresenceTimeouts}");

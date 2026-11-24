@@ -6,13 +6,19 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
 {
     public const int PlayoutDelayMs = 12, MExperimentPlayoutDelayMs = 8, Capacity = 4096;
     private readonly int productionPeriodMs;
-    public int PeriodMs => IsC ? 4 : productionPeriodMs;
+    private int ActivePeriodMsLocked => IsC ? cinematic.PeriodMs : productionPeriodMs;
+    public int PeriodMs { get { lock (gate) return ActivePeriodMsLocked; } }
     private bool IsC => profileEnabled && activeProfile == MotionProfile.Cinematic;
     private readonly ZhqTrackpadDynamics cinematic = new();
     private Cz1Parameters requestedCz1 = Cz1Parameters.Default;
+    private Cz1Cadence requestedCz1Cadence = Cz1Cadences.Default;
     internal (Cz1Parameters Selected, Cz1Parameters Active, bool Pending) CaptureCz1State()
     {
         lock (gate) return (requestedCz1, cinematic.Parameters, requestedCz1 != cinematic.Parameters);
+    }
+    internal (Cz1Cadence Selected, Cz1Cadence Active, bool Pending) CaptureCz1CadenceState()
+    {
+        lock (gate) return (requestedCz1Cadence, cinematic.Cadence, requestedCz1Cadence != cinematic.Cadence);
     }
     internal void RequestCz1(Cz1Parameters parameters)
     {
@@ -24,15 +30,40 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
             ApplyRequestedCz1();
         }
     }
+    internal void RequestCz1Cadence(Cz1Cadence cadence)
+    {
+        Cz1Cadences.Validate(cadence);
+        lock (gate)
+        {
+            if (disposed) return;
+            requestedCz1Cadence = cadence;
+            ApplyRequestedCz1();
+        }
+    }
     private void ApplyRequestedCz1()
     {
         // Same gate as Enqueue, Tick, native submit, Reset and Dispose. Interrupting
         // DOWN in release/glide remains part of the busy chain and keeps its snapshot.
         if (session is null)
         {
-            cinematic.Configure(requestedCz1);
-            if (IsC) trace?.Profile(activeProfile, cinematic.Parameters);
+            cinematic.Configure(requestedCz1, requestedCz1Cadence);
+            if (IsC) trace?.Profile(activeProfile, cinematic.Parameters, cinematic.Cadence);
+            RecordHitchMotionConfigLocked();
         }
+    }
+    private HitchMotionKind ActiveHitchMotionLocked => IsC
+        ? (cinematic.Cadence == Cz1Cadence.Hz500 ? HitchMotionKind.Cz1_500Hz : HitchMotionKind.Cz1_250Hz)
+        : directReconstruction
+            ? HitchMotionKind.Mr1
+            : finiteCritical is not null && profileEnabled
+                ? HitchMotionKind.Mf1
+                : HitchMotionKind.Other;
+    private void RecordHitchMotionConfigLocked()
+    {
+        if (hitchTrace is null) return;
+        ushort periodMs = (ushort)ActivePeriodMsLocked;
+        ushort cadenceHz = (ushort)(1000 / Math.Max(1, (int)periodMs));
+        hitchTrace.RecordMotionConfig(runtimeRun, ActiveHitchMotionLocked, periodMs, cadenceHz);
     }
     private long? releaseMarker;
     internal ZhqTrackpadDynamics CinematicDynamics => cinematic;
@@ -56,12 +87,14 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     private MotionProfile requestedProfile, activeProfile;
     public MotionProfile ActiveMotionProfile { get { lock (gate) return activeProfile; } }
     // One lock observes the local request and the actual algorithm at the same boundary.
-    public (MotionProfile Selected, MotionProfile Active, double TauMs, int SupportMs, string Algorithm) CaptureProfileState()
+    public (MotionProfile Selected, MotionProfile Active, double TauMs, int SupportMs, string Algorithm,
+        Cz1Cadence SelectedCz1Cadence, Cz1Cadence ActiveCz1Cadence, int ActivePeriodMs) CaptureProfileState()
     {
         lock (gate)
         {
-            var algorithm = ActiveAlgorithm;
-            return (requestedProfile, algorithm.Profile, algorithm.TauMs, algorithm.SupportMs, algorithm.Algorithm);
+            var algorithm = ActiveAlgorithmLocked();
+            return (requestedProfile, algorithm.Profile, algorithm.TauMs, algorithm.SupportMs, algorithm.Algorithm,
+                requestedCz1Cadence, cinematic.Cadence, ActivePeriodMsLocked);
         }
     }
     public (MotionProfile Profile, double TauMs, int SupportMs) ActiveKernel
@@ -71,9 +104,14 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     public string NativeOutputCadence => $"{1000 / PeriodMs} Hz";
     public (MotionProfile Profile, double TauMs, int SupportMs, string Algorithm) ActiveAlgorithm
     {
-        get { lock (gate) return IsC ? (activeProfile, cinematic.Parameters.TauMs, 0, FormattableString.Invariant($"C-Z1 · Reconstruction 12 ms · zhq-derived servo · Amax {cinematic.Parameters.MaxAcceleration:G} · Vmax {cinematic.Parameters.MaxVelocity:G} · Tau {cinematic.Parameters.TauMs:G} ms · damping {cinematic.Parameters.DampingRatio:G} · Glide {cinematic.Parameters.GlideDeceleration:G} · Java-compatible rounding · true glide")) : (activeProfile, KernelTauMs, KernelSupportMs,
-            directReconstruction ? MotionModes.Mr1Algorithm : finiteCritical is not null ? (profileEnabled ? "M-F1 · Finite-Critical · Reconstruction 8 ms · Q0-C · 1 ms / 1000 Hz · Earned-Settle" : "Finite-Critical") : "—"); }
+        get { lock (gate) return ActiveAlgorithmLocked(); }
     }
+    private (MotionProfile Profile, double TauMs, int SupportMs, string Algorithm) ActiveAlgorithmLocked() =>
+        IsC
+            ? (activeProfile, cinematic.Parameters.TauMs, 0, FormattableString.Invariant(
+                $"C-Z1 · Reconstruction 12 ms · zhq-derived servo · Amax {cinematic.Parameters.MaxAcceleration:G} · Vmax {cinematic.Parameters.MaxVelocity:G} · Tau {cinematic.Parameters.TauMs:G} ms · damping {cinematic.Parameters.DampingRatio:G} · Glide {cinematic.Parameters.GlideDeceleration:G} · Java-compatible rounding · true glide"))
+            : (activeProfile, KernelTauMs, KernelSupportMs,
+                directReconstruction ? MotionModes.Mr1Algorithm : finiteCritical is not null ? (profileEnabled ? "M-F1 · Finite-Critical · Reconstruction 8 ms · Q0-C · 1 ms / 1000 Hz · Earned-Settle" : "Finite-Critical") : "—");
 
     public void RequestProfile(MotionProfile profile)
     {
@@ -93,7 +131,8 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         // Only this idle boundary selects delay; Requested never retimes a busy chain.
         delay = checked(frequency * ReconstructionDelayMs) / 1000;
         ApplyRequestedCz1();
-        trace?.Profile(activeProfile, cinematic.Parameters);
+        trace?.Profile(activeProfile, cinematic.Parameters, cinematic.Cadence);
+        RecordHitchMotionConfigLocked();
     }
     private bool HasPositionFilter => !IsC && !directReconstruction && (boxcar is not null || finiteCritical is not null);
     private bool MaintainsCausalHistory => !IsC && keepsCausalHistory;
@@ -151,7 +190,9 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         MotionConfiguration activeConfiguration = configuration ?? MotionModes.FixedConfiguration(finiteCriticalMode);
         if (activeConfiguration.Mode != finiteCriticalMode) throw new ArgumentException("Motion configuration mode does not match.", nameof(configuration));
         productionPeriodMs = activeConfiguration.PeriodMs;
-        if (PeriodMs == 0 || frequency < 1000 || frequency % (1000 / PeriodMs) != 0)
+        if (productionPeriodMs == 0 || frequency < 1000 || frequency % (1000 / productionPeriodMs) != 0)
+            throw new ArgumentOutOfRangeException(nameof(clockFrequency));
+        if (activeConfiguration.SupportsProfiles && (frequency % 250 != 0 || frequency % 500 != 0))
             throw new ArgumentOutOfRangeException(nameof(clockFrequency));
         _ = new RawMotionProcessor(sensitivityX, sensitivityY);
         this.sensitivityX = sensitivityX; this.sensitivityY = sensitivityY; this.trace = trace;
@@ -162,7 +203,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         directReconstruction = activeConfiguration.IsDirectReconstruction;
         profileEnabled = activeConfiguration.SupportsProfiles;
         keepsCausalHistory = activeConfiguration.KeepsCausalHistory || boxcarWindowMs != 0;
-        period = frequency / (1000 / PeriodMs);
+        period = frequency / (1000 / productionPeriodMs);
         // Playout is a fixed duration, independent of the selected output cadence.
         delay = checked(frequency * ReconstructionDelayMs) / 1000;
         boxcar = boxcarWindowMs == 0 ? null : new CausalBoxcar(boxcarWindowMs, frequency);
@@ -173,6 +214,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                 activeConfiguration.FiniteCriticalSupportMs, frequency);
         }
         if (activeConfiguration.UsesCanonicalQuantizer) canonicalQuantizer = new();
+        RecordHitchMotionConfigLocked();
     }
 
     public void Process(TouchPacket packet) => Process(packet, sensitivityX, sensitivityY);
@@ -374,7 +416,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     private void ArmClock(long receivedAt)
     {
         if (nextDeadline != 0) return;
-        long period = IsC ? frequency / 250 : this.period;
+        long period = IsC ? frequency / cinematic.CadenceHz : this.period;
         long baseTime = cadenceOrigin + delay;
         nextDeadline = receivedAt < baseTime ? baseTime : baseTime + ((receivedAt - baseTime) / period + 1) * period;
     }
@@ -400,13 +442,16 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                 if (actualWake < nextDeadline) return;
                 // A wake sampled before another gate owner ran must not rewind F's causal history.
                 if (MaintainsCausalHistory) actualWake = Math.Max(actualWake, integratedAt);
-                long period = IsC ? frequency / 250 : this.period;
+                long period = IsC ? frequency / cinematic.CadenceHz : this.period;
                 long deadline = nextDeadline, missed = (actualWake - deadline) / period;
                 MissedTicks += missed; TickCount++;
                 nextDeadline = deadline + (missed + 1) * period;
+                ushort activePeriodMs = (ushort)ActivePeriodMsLocked;
+                ushort activeCadenceHz = (ushort)(1000 / Math.Max(1, (int)activePeriodMs));
                 hitchTrace?.Write(new(HitchKind.Tick, Stopwatch.GetTimestamp(), RuntimeRun: runtimeRun,
                     SenderRun: run, Session: session.Value, QueueDepth: count, Deadline: deadline,
-                    Generation: generation, Missed: missed));
+                    Generation: generation, Missed: missed, Motion: ActiveHitchMotionLocked,
+                    PeriodMs: activePeriodMs, CadenceHz: activeCadenceHz));
                 trace?.Write(MotionEventKind.Tick, actualWake, deadline, run, session.Value, a: count,
                     b: (lastPointTime - actualWake) * 1000.0 / frequency, count: missed);
                 long kernelStarted = HasPositionFilter && finiteCritical is not null && trace is not null ? Stopwatch.GetTimestamp() : 0;
@@ -511,7 +556,9 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         playedX = cinematic.Position.X; playedY = cinematic.Position.Y;
         hitchTrace?.Write(new(HitchKind.Output, Stopwatch.GetTimestamp(), RuntimeRun: runtimeRun,
             SenderRun: run, Session: session!.Value, Dx: delta.X, Dy: delta.Y,
-            QueueDepth: count, Deadline: nextDeadline, Generation: generation));
+            QueueDepth: count, Deadline: nextDeadline, Generation: generation,
+            Motion: ActiveHitchMotionLocked, PeriodMs: (ushort)cinematic.PeriodMs,
+            CadenceHz: (ushort)cinematic.CadenceHz));
         trace?.Write(MotionEventKind.Logical, at, run: run, session: session!.Value,
             x: delta.X, y: delta.Y, a: playedX - cinematic.LastSent.X,
             b: playedY - cinematic.LastSent.Y, count: generation);
@@ -528,9 +575,12 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
             ? quantizer.Process(x - playedX, y - playedY)
             : canonicalQuantizer.Submit(x, y, output);
         playedX = x; playedY = y;
+        ushort activePeriodMs = (ushort)ActivePeriodMsLocked;
+        ushort activeCadenceHz = (ushort)(1000 / Math.Max(1, (int)activePeriodMs));
         hitchTrace?.Write(new(HitchKind.Output, Stopwatch.GetTimestamp(), RuntimeRun: runtimeRun,
             SenderRun: run, Session: session!.Value, Dx: delta.X, Dy: delta.Y,
-            QueueDepth: count, Deadline: nextDeadline, Generation: generation));
+            QueueDepth: count, Deadline: nextDeadline, Generation: generation,
+            Motion: ActiveHitchMotionLocked, PeriodMs: activePeriodMs, CadenceHz: activeCadenceHz));
         trace?.Write(MotionEventKind.Logical, at, run: run, session: session!.Value,
             x: delta.X, y: delta.Y,
             a: canonicalQuantizer is null ? quantizer.ResidualX : x - canonicalQuantizer.EmittedX,

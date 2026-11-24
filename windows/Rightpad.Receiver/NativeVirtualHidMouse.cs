@@ -5,6 +5,16 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Rightpad.Receiver;
 
+internal sealed class NativeVirtualHidMouseException(int status, string nativeError, string operation)
+    : IOException($"libvirtualhid status={status}: {nativeError}")
+{
+    public int Status { get; } = status;
+    public string NativeError { get; } = nativeError;
+    public string Operation { get; } = operation;
+    public bool IsStartupReadinessTransient => Operation == "create" && Status == 2 &&
+        NativeError == "mouse creation failed: driver-backed device node absent; libvirtualhid SendInput fallback rejected before input";
+}
+
 internal sealed class NativeVirtualHidMouse : IVirtualHidMouse
 {
     private const string Library = "Rightpad.VirtualHid.dll";
@@ -34,7 +44,7 @@ internal sealed class NativeVirtualHidMouse : IVirtualHidMouse
             buttonApi = ProbeButtonApi();
             var error = new StringBuilder(BufferSize);
             var identity = new StringBuilder(BufferSize);
-            Check(Create(out handle, identity, BufferSize, error, BufferSize), error);
+            Check(Create(out handle, identity, BufferSize, error, BufferSize), error, "create");
             DeviceIdentity = identity.ToString();
         }
         catch (Exception e) when (e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
@@ -88,8 +98,8 @@ internal sealed class NativeVirtualHidMouse : IVirtualHidMouse
         handle.Dispose();
         Check(result, error);
     }
-    private static void Check(int status, StringBuilder error)
-    { if (status != 0) throw new IOException($"libvirtualhid status={status}: {error}"); }
+    private static void Check(int status, StringBuilder error, string operation = "output")
+    { if (status != 0) throw new NativeVirtualHidMouseException(status, error.ToString(), operation); }
 
     private sealed class MouseHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
