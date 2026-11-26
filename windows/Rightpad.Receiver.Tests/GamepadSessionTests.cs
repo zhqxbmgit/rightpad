@@ -251,13 +251,12 @@ internal static class GamepadSessionTests
     {
         public volatile int X, Y;
         public bool Failed;
-        public volatile Func<System.Windows.Point>? DesktopPosition;
-        private System.Windows.Point Position => Failed ? throw new IOException("cursor unavailable") :
-            DesktopPosition?.Invoke() ?? new(X, Y);
+        public double Scale = 1;
+        private System.Windows.Point Position => Failed ? throw new IOException("cursor unavailable") : new(X, Y);
         public MenuPlacement Capture(int size)
         {
             var position = Position;
-            return MenuPlacement.Create(new(0, 0, 1920, 1080), position.X, position.Y, size);
+            return MenuPlacement.Create(new(0, 0, 1920, 1080, Scale), position.X, position.Y, size);
         }
         public System.Windows.Point Read(MenuPlacement placement) => Position;
     }
@@ -431,13 +430,9 @@ internal static class GamepadSessionTests
                 await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
                 await Swipe("swipe-up"); await Stick(short.MaxValue);
                 await Send("left-cancel"); await Stick(0);
-                // The MOVE experiment above pins the cursor. Here the simulated desktop
-                // applies the real receiver's submitted mouse counts to its cursor.
-                cursor.DesktopPosition = () => {
-                    var events = mouse.Events.ToArray();
-                    return new(cursor.X + events.Sum(e => e.X), cursor.Y + events.Sum(e => e.Y));
-                };
+                // Keep the simulated system cursor fixed for both Ring entry paths.
                 settings.Publish(settings.Current with { LeftRing = new() {
+                    NavigationMode = LeftRingNavigationMode.RelativeMotion,
                     Slots = new() { Top = new(ModeBindingKind.Gamepad, "X") } } });
                 await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
                 await Swipe("swipe-up"); await Stick(short.MaxValue);
@@ -454,7 +449,20 @@ internal static class GamepadSessionTests
                     await DoubleTapLeft();
                     await RuntimeTests.Until(() => runtime.ModeSession!.MenuOpen && runtime.LeftMoveView == null);
                     await Stick(0);
-                    await Swipe("swipe-up"); await RuntimeTests.Until(() => runtime.ModeSession!.MenuSnapshot?.Hovered == 0);
+                    await SelectRingTop();
+                }
+                async Task SelectRingTop()
+                {
+                    var initialRing = runtime.ModeSession!.MenuSnapshot!;
+                    Equal(-1, initialRing.Hovered, "the Ring opens neutral despite prior mouse output");
+                    int before = mouse.Events.Count;
+                    await Swipe("swipe-up");
+                    await RuntimeTests.Until(() => runtime.ModeSession!.MenuSnapshot?.Hovered == 0);
+                    var selectedRing = runtime.ModeSession!.MenuSnapshot!;
+                    Equal((960d, 540d), (selectedRing.Placement.CenterX, selectedRing.Placement.CenterY),
+                        "the Ring opens at the fixed system cursor");
+                    Check(selectedRing.CursorY < 540 && mouse.Events.Skip(before).Any(e => e.Kind == "move" && e.Y < 0),
+                        "the Ring selects and preserves real mouse output with the system cursor pinned");
                 }
                 async Task DismissWithRightTap()
                 {
@@ -501,8 +509,7 @@ internal static class GamepadSessionTests
                         Check(changes.SequenceEqual(new[] { XboxGamepadButtons.Y | XboxGamepadButtons.B, XboxGamepadButtons.B }),
                             "face double tap passes one Y press/release and reserves the second contact for the Ring");
                     }
-                    await Swipe("swipe-up");
-                    await RuntimeTests.Until(() => runtime.ModeSession!.MenuSnapshot?.Hovered == 0);
+                    await SelectRingTop();
                 }
                 await OpenFaceRing(); await DismissWithRightTap();
                 await OpenFaceRing();

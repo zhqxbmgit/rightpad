@@ -142,6 +142,16 @@ internal sealed class SettingsViewModel : ObservableModel
             Changed(nameof(LeftPurpose));
         }
     }
+    public LeftRingNavigationMode LeftRingNavigation
+    {
+        get => draftSettings.LeftRing.NavigationMode;
+        set
+        {
+            if (IsSaving || isRestarting || value == LeftRingNavigation || !Enum.IsDefined(value)) return;
+            UpdateDraft(draftSettings with { LeftRing = draftSettings.LeftRing with { NavigationMode = value } });
+            Changed(nameof(LeftRingNavigation));
+        }
+    }
     internal Func<ModeGeometry?> ModeGeometry { get; set; } = () => null;
     internal string? ValidateModeGeometry(ModeBinding binding) => binding.Purpose!=ModePurpose.GestureBinding ? null :
         ModeGeometry() is { } geometry ? geometry.Error(binding.Gesture) : "手机布局／输入坐标空间尚未同步，不能应用手势绑定";

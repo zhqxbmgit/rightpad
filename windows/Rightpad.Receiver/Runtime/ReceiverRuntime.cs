@@ -558,12 +558,12 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             output.WriteLine(FormattableString.Invariant($"startup: runId={run.Id} mode={(rawMouse ? "raw_mouse" : "diagnostic")} sensitivityX={initial.SensitivityX} sensitivityY={initial.SensitivityY} timeoutAction=diagnostic_only"));
             if (gesture is not null)
                 output.WriteLine(FormattableString.Invariant($"gesture: singleTap=enabled doubleTapDrag=enabled tapMaxDurationMs={initial.TapMaxDurationMs} tapMovementThresholdPx={initial.TapMovementThresholdPx} clickHoldMs={initial.ClickHoldMs} doubleTapIntervalMs={initial.DoubleTapIntervalMs}"));
-            if(rawMouse && (mouseFactory is null || modeKeyboardFactory is not null)) run.Mode=new ModeSession(settings,
+            if(motion is not null && (mouseFactory is null || modeKeyboardFactory is not null)) run.Mode=new ModeSession(settings,
                 state=>SetMergedGamepadState(state,GamepadSource.Mode),haptics.TryEnqueueConfig,modeKeyboardFactory,log:output.WriteLine,
                 gamepadReady:()=> {lock(run.GamepadGate) return run.Gamepad?.Available==true && !run.GamepadClosed && run.GamepadError is null;},
                 menuCursor:leftMoveCursor,haptic:haptics.TryEnqueue,leftGamepad:state=>SetMergedGamepadState(state, GamepadSource.Left),
                 mouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Mode,button,down),
-                submitMouseClick:submitMouseClick);
+                submitMouseClick:submitMouseClick,submittedDisplacement:motion.SubmittedDisplacement);
             receiver = new UdpReceiver(endpoint ?? new(IPAddress.Any, UdpReceiver.Port), output,
                 motion: motion, detailedLogging: !rawMouse, gesture: gesture, settings: settings,
                 controlSend: haptics.TryEnqueueConfig,

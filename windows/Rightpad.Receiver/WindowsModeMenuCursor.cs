@@ -11,6 +11,34 @@ internal interface IModeMenuCursorApi
     MenuArea Area(int x, int y);
 }
 
+// Both selection modes share the system cursor's opening anchor and display checks.
+internal sealed class LeftRingCursor(IModeMenuCursor systemCursor, Func<(long X, long Y)> submittedDisplacement) : IModeMenuCursor
+{
+    private LeftRingNavigationMode navigationMode;
+    private (long X, long Y) origin;
+
+    public MenuPlacement Capture(int menuSizePercent) => systemCursor.Capture(menuSizePercent);
+
+    public void BeginNavigation(LeftRingNavigationMode mode)
+    {
+        navigationMode = mode;
+        if (mode == LeftRingNavigationMode.RelativeMotion) origin = submittedDisplacement();
+    }
+
+    public Point Read(MenuPlacement placement)
+    {
+        var cursor = systemCursor.Read(placement); // Validate the opening display and DPI in both modes.
+        if (navigationMode != LeftRingNavigationMode.RelativeMotion) return cursor;
+
+        var position = submittedDisplacement();
+        // One submitted count is one DIP in the Ring. Convert to its physical
+        // coordinates so selection keeps the same neutral radius at every DPI.
+        double scale = placement.Area.Scale;
+        return new(placement.CenterX + (position.X - origin.X) * scale,
+            placement.CenterY + (position.Y - origin.Y) * scale);
+    }
+}
+
 // Read-only system-cursor adapter. Menu movement itself is submitted by the
 // original Motion/HID mouse path; this adapter only captures the opening anchor
 // and observes the real system position plus display validity.

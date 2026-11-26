@@ -26,7 +26,7 @@ internal sealed class ModeMenuSettingsWindow : Window
         var done=Button("完成配置 · 返回主界面统一 Save",()=>Close());
         DockPanel.SetDock(done,Dock.Bottom);root.Children.Add(done);
         var hint=new TextBlock {Text=leftHand
-            ? "左手双击打开菜单。面键的第一下照常输出，第二次按下开菜单。MOVE 原地点按停车，第二次松手开菜单。用右手光标选方向，左手按下确认，松手释放动作。在中心或空槽确认可直接关闭。右手触控板单击也可退出，并照常发送鼠标左键。"
+            ? "左手双击打开菜单。面键的第一下照常输出，第二次按下开菜单。MOVE 原地点按停车，第二次松手开菜单。滑动右手触控板选方向，左手按下确认，松手释放动作。在中心或空槽确认可直接关闭。右手触控板单击也可退出，并照常发送鼠标左键。"
             : "六个按钮共用一套绑定 · 点击槽位选择键盘、手柄或未绑定\nMode 开关；系统光标短移选方向，手机点按执行，无需移到按钮内。中心 12 DIP 中性且保持打开；已绑定动作完成或未绑定点按后确认并关闭。",FontSize=18,TextWrapping=TextWrapping.Wrap,Margin=new(8)};
         DockPanel.SetDock(hint,Dock.Top);root.Children.Add(hint);
         var content=new StackPanel();root.Children.Add(new ScrollViewer {Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});

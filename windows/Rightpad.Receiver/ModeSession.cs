@@ -77,7 +77,8 @@ internal sealed partial class ModeSession : IDisposable
     public ModeSession(RuntimeSettingsStore settings,Func<XboxGamepadState,bool> gamepad,Action<IPAddress,byte[]> send,
         Func<IModeKeyboard>? keyboardFactory=null,Action<string>? log=null,Func<long>? clock=null,Func<bool>? gamepadReady=null,
         IModeMenuCursor? menuCursor=null,Action<IPAddress,ClickFeedback>? haptic=null,Action<ModeMouseButton,bool>? mouse=null,
-        Func<XboxGamepadState,bool>? leftGamepad=null,Action<TouchPacket>? submitMouseClick=null)
+        Func<XboxGamepadState,bool>? leftGamepad=null,Action<TouchPacket>? submitMouseClick=null,
+        Func<(long X, long Y)>? submittedDisplacement=null)
     {
         var initial=settings.Current;
         this.settings=settings;this.gamepad=gamepad;this.send=send;this.keyboardFactory=keyboardFactory??(()=>new NativeModeKeyboard());
@@ -85,7 +86,8 @@ internal sealed partial class ModeSession : IDisposable
         this.gamepadReady=gamepadReady??(()=>true);this.haptic=haptic;this.mouse=mouse;
         var cursor=menuCursor??new WindowsModeMenuCursor();
         menu=new(cursor,Pulse,UnboundTap,log);
-        leftMenu=new(cursor,log);this.leftGamepad=leftGamepad;leftPurpose=initial.LeftPurpose;
+        leftRingCursor=new(cursor,submittedDisplacement??(()=>default));
+        leftMenu=new(leftRingCursor,log);this.leftGamepad=leftGamepad;leftPurpose=initial.LeftPurpose;
         leftDoubleTapIntervalMs=initial.LeftDoubleTapIntervalMs;
         leftMenuTap=new((_,packet)=> {
             CloseLeftMenu();

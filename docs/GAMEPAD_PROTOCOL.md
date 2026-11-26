@@ -88,17 +88,23 @@ incomplete pair.
 
 The same slot editor is available for all five choices. Each of the six slots
 can bind a keyboard key or an Xbox button or trigger. The common Save persists
-the slots and size under `leftRing`. Old standalone menu settings keep their
-slots, size and saved face selection. The retired `enabled` flag is removed on
-Save.
+the slots, size and navigation mode under `leftRing`. Old standalone menu
+settings keep their slots, size and saved face selection. The retired `enabled`
+flag is removed on Save.
 
-The Ring opens at the current system cursor. Right Touch moves the cursor
-through the selected Motion engine. A fresh left DOWN samples the current
-cursor position, closes the Ring and presses the selected binding. A matching
-UP releases that binding, even if the cursor has moved.
+The left Ring anchors at the current system cursor and starts at its center.
+The Receiver's left-hand page offers a choice of system cursor or relative
+displacement. System cursor is the default for old settings and uses the actual
+Windows position. Relative displacement starts at the anchor and uses mouse
+counts submitted since opening, at one DIP per count. This can select a slot
+while a game pins the Windows cursor. The Ring arrow and highlight follow the
+chosen source. A successful Save applies the choice on the next opening, for
+both face buttons and MOVE. Right Touch keeps sending ordinary mouse movement
+through the selected Motion engine in either mode. A fresh left DOWN samples
+the chosen source, closes the Ring and presses the selected binding. A matching
+UP releases that binding.
 Confirming within the inclusive 12 DIP center or on an unbound slot just closes
-the Ring. A game that holds the system cursor at the opening point keeps this
-menu in its neutral zone.
+the Ring. The right-hand Mode Ring still selects by the system cursor.
 
 The receiver grants menu ownership to the first hand to open it. The left
 hand confirms its own slot. A fresh tap on the right touchpad also closes the

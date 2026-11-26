@@ -9,7 +9,9 @@ internal static class LeftRingTests
 {
     public static readonly (string Name, Func<Task> Run)[] Cases =
     [
-        ("left Ring six slots and final cursor on confirmation", () => { Selection(); return Task.CompletedTask; }),
+        ("left Ring six slots and final displacement on confirmation", () => { Selection(); return Task.CompletedTask; }),
+        ("left Ring selects from fresh relative motion while the system cursor is pinned", () => { RelativeNavigation(); return Task.CompletedTask; }),
+        ("left Ring navigation Save switches sources on the next opening", NavigationSwitch),
         ("left Ring contention, cursor faults and presentation identity", () => { Ownership(); return Task.CompletedTask; }),
         ("left Ring contact loss, leases and purpose changes", () => { Lifecycle(); return Task.CompletedTask; }),
         ("left Ring independent overlapping keyboard owners", () => { SharedKeyboard(); return Task.CompletedTask; }),
@@ -56,6 +58,7 @@ internal static class LeftRingTests
         public readonly ModeSession Mode;
         public readonly LeftHandSession Left;
         public (long X, long Y) SubmittedDisplacement;
+        private (long X, long Y) ringOrigin;
         public ulong LeftRun = 1;
         public long Now;
         public uint Serial, Finger;
@@ -63,16 +66,22 @@ internal static class LeftRingTests
         private uint touchSequence;
         public int MovementCalls, OrdinaryGestureCalls;
 
-        public Harness(ModeBinding? right = null, bool move = false, XboxGamepadButtons face = XboxGamepadButtons.X)
+        public Harness(ModeBinding? right = null, bool move = false, XboxGamepadButtons face = XboxGamepadButtons.X,
+            LeftRingNavigationMode navigation = LeftRingNavigationMode.RelativeMotion)
         {
-            Store = new(RuntimeSettings.Default with { LeftMoveEnabled = move, LeftFaceButton = face, LeftRing = new() { Slots = slots },
+            Store = new(RuntimeSettings.Default with { LeftMoveEnabled = move, LeftFaceButton = face,
+                LeftRing = new() { Slots = slots, NavigationMode = navigation },
                 ModeControl = right ?? new() { Purpose = ModePurpose.ShortcutMenu } });
             Mode = new(Store, _ => true, (_, _) => { }, () => Keys, clock: () => Now,
                 menuCursor: Cursor, leftGamepad: s => {
                     LeftPad.Add(s);
                     if (!FailNextPad) return true;
                     FailNextPad = false; return false;
-                }, submitMouseClick: MouseClicks.Add);
+                }, submitMouseClick: MouseClicks.Add, submittedDisplacement: () => SubmittedDisplacement);
+            Mode.LeftMenuBoundary = open =>
+            {
+                if (open) ringOrigin = SubmittedDisplacement;
+            };
             Left = new(() => Store.Current.LeftPurpose, s => { PrimaryPad.Add(s); return true; },
                 () => SubmittedDisplacement, Cursor, menus: Mode);
             Mode.UpdatePresence(new(7, Now, true, "127.0.0.1"));
@@ -89,9 +98,12 @@ internal static class LeftRingTests
         }
         public void Aim(int slot)
         {
-            var point = Mode.MenuSnapshot!.Placement.SlotCenter(slot);
-            Cursor.X = (int)Math.Round(point.X); Cursor.Y = (int)Math.Round(point.Y);
+            var placement = Mode.MenuSnapshot!.Placement;
+            var point = placement.SlotCenter(slot);
+            Offset((long)Math.Round((point.X - placement.CenterX) / placement.Area.Scale),
+                (long)Math.Round((point.Y - placement.CenterY) / placement.Area.Scale));
         }
+        public void Offset(long x, long y) => SubmittedDisplacement = (ringOrigin.X + x, ringOrigin.Y + y);
         public void Right(ModeContactPhase phase)
         {
             if (phase == ModeContactPhase.Down) rightFinger++;
@@ -137,7 +149,7 @@ internal static class LeftRingTests
             else Check(h.Keys.Edges.Count == 0 && h.LeftPad.Count == 0, "unbound closes quietly");
             h.Keys.Edges.Clear(); h.LeftPad.Clear();
         }
-        h.Open(); h.Cursor.X += 12; h.Down(); h.Up();
+        h.Open(); h.Offset(12, 0); h.Down(); h.Up();
         Check(!h.Mode.MenuOpen && h.Keys.Edges.Count == 0 && h.LeftPad.Count == 0, "neutral boundary closes quietly");
         h.Open(); h.Aim(0);
         h.Store.Publish(h.Store.Current with { LeftRing = h.Store.Current.LeftRing with {
@@ -146,6 +158,85 @@ internal static class LeftRingTests
         Equal(("F13",false), h.Keys.Edges.Last(), "open ring keeps saved snapshot");
         h.Open(); Equal(264d, h.Mode.MenuSnapshot!.Placement.Diameter, "new opening uses saved size");
         h.Aim(0); h.Down(); h.Up(); Equal(("F14",false), h.Keys.Edges.Last(), "new opening uses saved slot");
+    }
+
+    private static void RelativeNavigation()
+    {
+        using var h = new Harness();
+        h.Cursor.Scale = 2;
+        h.SubmittedDisplacement = (300, -600);
+        // Simulate an old mouse report completing during the input fence.
+        h.Mode.LeftMenuBoundary = open =>
+        {
+            if (open) h.SubmittedDisplacement.X += 30;
+        };
+        h.Open();
+        var placement = h.Mode.MenuSnapshot!.Placement;
+        h.Advance(16);
+        Equal(-1, h.Mode.MenuSnapshot!.Hovered, "opening ignores output before and during the fence");
+        h.SubmittedDisplacement.Y -= 12;
+        h.Advance(16);
+        Equal(-1, h.Mode.MenuSnapshot!.Hovered, "twelve counts remain neutral at 200 percent scale");
+        h.SubmittedDisplacement.Y--;
+        h.Advance(16);
+        var selected = h.Mode.MenuSnapshot!;
+        Equal(0, selected.Hovered, "relative counts select the top slot at a pinned cursor");
+        Equal(placement.CenterY - 26, selected.CursorY, "pointer follows the relative position in physical pixels");
+        Equal((placement.CenterX, placement.CenterY), ((double)h.Cursor.X, (double)h.Cursor.Y),
+            "the system cursor stayed at the opening anchor");
+        h.Cursor.X += 600;
+        h.Advance(16);
+        Equal(0, h.Mode.MenuSnapshot!.Hovered, "a system cursor warp does not steer the left Ring");
+        h.SubmittedDisplacement.Y += 13;
+        h.Advance(16);
+        Equal(-1, h.Mode.MenuSnapshot!.Hovered, "opposite motion returns to neutral");
+        h.Down(); h.Up();
+        Check(!h.Mode.MenuOpen && h.Keys.Edges.Count == 0, "neutral confirmation only closes");
+        h.Open();
+        h.Advance(16);
+        Equal(-1, h.Mode.MenuSnapshot!.Hovered, "the next opening takes a fresh baseline");
+    }
+
+    private static async Task NavigationSwitch()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            using var h = new Harness(navigation: LeftRingNavigationMode.SystemCursor);
+            var vm = new SettingsViewModel(h.Store, new SettingsFileStore(path));
+            h.Open();
+            h.Cursor.Y -= 40;
+            h.Offset(0, 50);
+            h.Advance(16);
+            var system = h.Mode.MenuSnapshot!;
+            Equal(0, system.Hovered, "system mode follows the actual cursor when relative counts point elsewhere");
+            Equal(((double)h.Cursor.X, (double)h.Cursor.Y), (system.CursorX, system.CursorY), "arrow uses the actual coordinates");
+
+            vm.LeftRingNavigation = LeftRingNavigationMode.RelativeMotion;
+            Check(await vm.SaveAsync() && ReferenceEquals(system, h.Mode.MenuSnapshot), "Save leaves the active system Ring open");
+            h.Down(); h.Up();
+            Equal(("F13", false), h.Keys.Edges.Last(), "confirmation still uses system selection after Save");
+
+            h.Open();
+            h.Offset(0, 50);
+            h.Advance(16);
+            var relative = h.Mode.MenuSnapshot!;
+            Equal(3, relative.Hovered, "the next Ring uses relative selection at a pinned system cursor");
+            Equal(relative.Placement.CenterY + 50, relative.CursorY, "arrow uses the relative coordinates");
+
+            vm.LeftRingNavigation = LeftRingNavigationMode.SystemCursor;
+            Check(await vm.SaveAsync() && ReferenceEquals(relative, h.Mode.MenuSnapshot), "Save leaves the active relative Ring open");
+            h.Cursor.Y -= 40;
+            h.Down(); h.Up();
+            Equal(("W", false), h.Keys.Edges.Last(), "confirmation still uses relative selection after Save");
+
+            h.Open();
+            h.Cursor.Y -= 40;
+            h.Offset(0, 50);
+            h.Advance(16);
+            Equal(0, h.Mode.MenuSnapshot!.Hovered, "switching back takes effect on the next opening");
+        }
+        finally { File.Delete(path); }
     }
 
     private static void Ownership()
@@ -259,7 +350,7 @@ internal static class LeftRingTests
         foreach (int slot in new[] { 0, 1 })
         {
             using var h = new Harness(move: move);
-            h.Mode.LeftMenuBoundary = open =>
+            h.Mode.LeftMenuBoundary += open =>
             {
                 if (!open) Check(h.MouseClicks.Count == 0, "close the Ring before submitting the ordinary click");
             };
@@ -599,31 +690,43 @@ internal static class LeftRingTests
             var vm = new SettingsViewModel(store, file);
             Check(vm.LeftPurposes.SequenceEqual(new[] { LeftPurpose.A, LeftPurpose.B, LeftPurpose.X, LeftPurpose.Y, LeftPurpose.MOVE }),
                 "the chooser lists the five primary controls");
+            Equal(LeftRingNavigationMode.SystemCursor, vm.LeftRingNavigation, "old files default to the system cursor");
+            vm.LeftRingNavigation = LeftRingNavigationMode.RelativeMotion;
             vm.LeftPurpose = LeftPurpose.Y; vm.LeftRing.Slot(0, ModeBindingKind.Gamepad, "LT"); vm.LeftRing.StepMenuSize(-1);
             Check(store.Current == legacy && SettingsFileStore.Load(path).Settings == legacy, "draft does not publish");
             Check(await vm.SaveAsync(), "independent left Save with right gesture geometry unavailable");
             var saved = SettingsFileStore.Load(path).Settings;
             Check(saved == store.Current && saved.LeftPurpose == LeftPurpose.Y && saved.LeftFaceButton == XboxGamepadButtons.Y &&
                 !saved.LeftMoveEnabled && saved.LeftRing.Slots.Top.Key == "LT" && saved.LeftRing.MenuSizePercent == 95 &&
+                saved.LeftRing.NavigationMode == LeftRingNavigationMode.RelativeMotion &&
                 saved.ModeControl == legacy.ModeControl && JsonNode.Parse(File.ReadAllText(path))!["otherSetting"]!.GetValue<int>() == 19,
                 "a face button and its Ring configuration save together");
             json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
-            json["leftRing"]!["enabled"] = true;
-            json["leftRing"]!["futureField"] = 19;
+            var ring = json["leftRing"]!.AsObject();
+            ring["enabled"] = true;
+            ring["futureField"] = 19;
+            ring.Remove("navigationMode");
             var fromStandalone = json.ToJsonString();
             File.WriteAllText(path, fromStandalone);
             var migrated = SettingsFileStore.Load(path);
-            Check(migrated.Warning is null && migrated.Settings == saved && File.ReadAllText(path) == fromStandalone,
+            var fallback = saved with { LeftRing = saved.LeftRing with { NavigationMode = LeftRingNavigationMode.SystemCursor } };
+            Check(migrated.Warning is null && migrated.Settings == fallback && File.ReadAllText(path) == fromStandalone,
                 "an old standalone file uses the saved face button with its slots and size without rewriting on load");
+            ring["navigationMode"] = new JsonObject { ["invalid"] = 9 };
+            File.WriteAllText(path, json.ToJsonString());
+            Equal(fallback, SettingsFileStore.Load(path).Settings, "an invalid navigation preference preserves the other settings");
             vm.LeftPurpose = LeftPurpose.MOVE; Check(await vm.SaveAsync(), "switch back to MOVE");
-            Check(store.Current.LeftRing.Slots == saved.LeftRing.Slots && store.Current.LeftPurpose == LeftPurpose.MOVE,
-                "switching primary usage keeps the Ring slots");
+            Check(store.Current.LeftRing == saved.LeftRing && store.Current.LeftPurpose == LeftPurpose.MOVE,
+                "switching primary usage keeps the Ring configuration");
             var diskRing = JsonNode.Parse(File.ReadAllText(path))!["leftRing"]!.AsObject();
             Check(!diskRing.ContainsKey("enabled") && diskRing["futureField"]!.GetValue<int>() == 19,
                 "explicit Save removes the retired standalone flag and retains unrelated settings");
             var failing = new SettingsViewModel(store, new SettingsFileStore(Path.Combine(path, "impossible")));
             failing.LeftPurpose = LeftPurpose.A;
-            Check(!await failing.SaveAsync() && store.Current.LeftPurpose == LeftPurpose.MOVE, "failed Save leaves old purpose live");
+            failing.LeftRingNavigation = LeftRingNavigationMode.SystemCursor;
+            Check(!await failing.SaveAsync() && store.Current.LeftPurpose == LeftPurpose.MOVE &&
+                store.Current.LeftRing.NavigationMode == LeftRingNavigationMode.RelativeMotion,
+                "failed Save leaves the committed left settings live");
         }
         finally { File.Delete(path); }
     }

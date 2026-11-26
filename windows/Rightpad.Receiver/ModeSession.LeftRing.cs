@@ -6,6 +6,7 @@ internal sealed partial class ModeSession
 {
     private static readonly long maxLeftTapDuration = Stopwatch.Frequency * 300 / 1000;
     private readonly RingNavigation leftMenu;
+    private readonly LeftRingCursor leftRingCursor;
     private readonly GestureProcessor leftMenuTap;
     private readonly Func<XboxGamepadState,bool>? leftGamepad;
     private LeftPurpose leftPurpose;
@@ -97,6 +98,8 @@ internal sealed partial class ModeSession
             leftMenu.Show(configuration.MenuBinding);
             freshTouch = true;
             LeftMenuBoundary?.Invoke(true);
+            // Snapshot the source and any relative baseline after fencing old mouse output.
+            leftRingCursor.BeginNavigation(configuration.NavigationMode);
             presentationUntil = clock() + 2 * Stopwatch.Frequency;
             log?.Invoke("left_ring_open");
             return true;

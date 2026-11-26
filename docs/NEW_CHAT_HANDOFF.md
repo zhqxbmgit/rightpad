@@ -4,6 +4,26 @@
 
 ## 2026-11-26 新对话接手状态
 
+- **23:49 左手环形菜单手动切换已升级为日常版。** 用户沿用此前《毁灭战士：黑暗时代》的通过结果并明确授权升级。正式 Receiver 采用桌面试用通过的 `20261126-left-ring-navigation-r1`，PID **21564**，在交互桌面通过独立恢复任务监测 **60.9 秒／30 次**后放行。Windows 空白窗口收到小米光标位移和一组普通左键，三星 MOVE 按下时显示提示，松手后关闭，静止按压期间共享手柄保持中立。Windows 检测到一只 Xbox 360。正式设置逐字节一致，保留 **MOVE／150 毫秒／上方 Esc**，旧设置默认「系统光标」。启动项、两部手机 APK 和小米布局均核对一致。前两次分别因验收触控被取消和放行脚本误判而自动回退，之后用触控空闲判定和同一 PID 的输入记录完成升级。临时恢复任务均已注销。[正式核对](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-daily-r3/final.json) · [两机输入](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-daily-r3/input-smoke.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-daily-r3/recovery/backup-20261126-234737-883/)
+
+- **23:41 左手环形菜单两档候选完成桌面试用，已恢复日常版。** 同一个候选 Receiver PID **11344** 先打开「系统光标」约 **20.150 秒**，再通过「左手」页选择「相对位移」并点击 Save，读到候选设置落盘后重新开菜单约 **20.141 秒**。两轮通过小米滑动覆盖六个方向，均未发出槽位动作或鼠标左键。用户看到系统光标档在滑动时短暂分开，停下后对齐。相对位移档停下后仍错位。前两次分别因提示脚本编码和开菜单前小米仍有位移而中止，均由保护任务恢复。第三次等待光标静止后完成两轮。日常 Receiver PID **29848** 已重新连接，正式 DLL、设置、启动项、两部 APK、小米布局均核对一致，临时恢复任务已注销。用户亲自确认小米可以移动和单击。[系统光标试用](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-feel-r3/round-0.json) · [保存记录](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-feel-r3/saved-relative.json) · [相对位移试用](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-feel-r3/round-1.json) · [恢复核对](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-feel-r3/postcheck.json)
+
+- **左手环形菜单手动切换候选已通过隔离验证。** 用户试用只显示槽位高亮后选择手动切换。候选 `20261126-left-ring-navigation-r1` 在接收器「左手」页提供「环形菜单选槽方式」。默认「系统光标」，菜单箭头和高亮跟随 Windows 光标。「相对位移」用菜单箭头显示累计方向，适用于游戏锁住系统光标的情况。点 Save 后下次打开菜单生效，MOVE 和 A／B／X／Y 共用设置。Windows **867 项通过**，包括保存时保持当前菜单的选槽方式、重新打开后双向切换和旧设置加载。C-Z1、M-R1 双发送器回环均通过。候选尚待真机试用，日常接收器 PID **33008** 继续运行，小米在线，正式 DLL 和设置哈希核对一致。[候选目录](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-r1/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-r1/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261126-left-ring-navigation-r1/evidence/left-ring-navigation-loopback.log)
+
+- **23:28 完成左手环形菜单只显示槽位高亮的候选试用。** 用户选择统一相对位移并隐藏菜单自绘箭头。候选 `20261126-left-highlight-ring-r1` 通过 Windows **866 项**回归以及 C-Z1、M-R1 双发送器回环。正式路径在独立任务保护下临时加载候选 DLL，代按三星双击 MOVE 后计时 20 秒，让用户滑动观察高亮。菜单实际可见 **20.187 秒**，到点由三星路由关闭，槽位和鼠标左键输出均为零。日常接收器已恢复至 PID **33008**，原设置、启动项、两部 APK 和小米布局核对一致，小米已重连。候选待用户反馈手感。[试用记录](C:/rightpad-artifacts/test-results/20261126-left-highlight-ring-feel-r1/result.json) · [恢复核对](C:/rightpad-artifacts/test-results/20261126-left-highlight-ring-feel-r1/postcheck.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-left-highlight-ring-r1/evidence/windows-tests.log)
+
+- **23:19 左手相对位移环形菜单完成又一轮 20 秒手感试用。** 日常启动路径在独立任务保护下临时加载 `20261126-left-relative-ring-r1`。Codex 代三星双击 MOVE，菜单出现后让用户滑动。计时 **20.007 秒**发起左手路由关闭，菜单实际可见 **20.167 秒**。日志覆盖六个方向，退出时槽位输出和鼠标左键均为零。日常 Receiver 恢复至 PID **11300**，原设置、启动项、两部 APK 和小米布局均核对一致。小米重连后已观察到桌面光标移动，独立任务已注销。前一次修正版也按时关闭，菜单可见 **20.189 秒**。用户手感意见待反馈。[本轮试用](C:/rightpad-artifacts/test-results/20261126-left-relative-ring-feel-r3/result.json) · [本轮恢复](C:/rightpad-artifacts/test-results/20261126-left-relative-ring-feel-r3/postcheck.json) · [上一轮试用](C:/rightpad-artifacts/test-results/20261126-left-relative-ring-feel-r2/result.json)
+
+- **23:11《毁灭战士：黑暗时代》候选版相对位移选槽联测通过。** 在独立恢复任务保护下用日常启动路径临时加载 `20261126-left-relative-ring-r1` 的 Receiver DLL。候选 PID **9936**。三星双击 MOVE 开菜单后，Windows 系统光标始终位于 `(1920,1080)`，小米滑动产生 57 条带位移的相对鼠标报告，接收器选中上方 Esc。小米单击退出时 Esc 仍选中，Windows 收到一组普通左键，Esc 和槽位动作输出为零。用户确认上方 Esc 高亮、退出关闭、游戏没有暂停。已恢复日常 Receiver PID **25520**，DLL、设置、两部手机 APK 和小米布局核对一致。空白复测窗未获得焦点，用户随后在聊天界面用小米亲自确认移动和单击。临时任务已注销。[游戏证据](C:/rightpad-artifacts/test-results/20261126-left-relative-ring-doom-r1/result.json) · [恢复核对](C:/rightpad-artifacts/test-results/20261126-left-relative-ring-doom-r1/postcheck.json)
+
+- **左手环形菜单相对位移候选已通过隔离验证。** 菜单以打开时的系统光标为圆心。打开以后，小米从新的位移起点累计选向，菜单箭头和高亮随之更新。每个已提交的鼠标计数对应 1 DIP，中性区半径为 12 DIP。Windows **866 项通过**，C-Z1 和 M-R1 双发送器本机回环均验证了系统光标固定时 MOVE 双击和面键双击仍可选槽、三星确认按住及松手、小米单击退出。滑动期间右手继续发送相对鼠标。日常接收器 PID **28972** 在线，候选待《毁灭战士：黑暗时代》复测。[候选目录](C:/rightpad-artifacts/test-results/20261126-left-relative-ring-r1/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-left-relative-ring-r1/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261126-left-relative-ring-r1/evidence/left-relative-ring-loopback.log)
+
+- **23:06《毁灭战士：黑暗时代》正式版能开、能关左手环形菜单，槽位选向受系统光标限制。** 正式 Receiver PID **28972**，游戏全程前台。Codex 代按三星双击 MOVE，用户看到菜单。小米滑动时，用户看到视角转动，槽位未高亮。Windows 收到 520 条带位移的相对鼠标报告，716 次导航采样中，光标离开圆心最多 **2 像素**，中性区半径为 **24 像素**。用户在圆心用小米单击，菜单关闭。Windows 收到一组左键按下和松开，Esc 输出为零。正式设置核对一致，小米在线。[测试结论](C:/rightpad-artifacts/test-results/20261126-left-combined-doom-ring-r1/result.json) · [游戏输入采样](C:/rightpad-artifacts/test-results/20261126-left-combined-doom-ring-r1/samples.csv)
+
+- **23:03《哈迪斯》正式版 X 和三星确认槽位通过。** 正式 Receiver PID **28972** 在同一进程中将左手用途临时保存为 X。用户确认 X 对应普通攻击。Windows 测得单击一组 X 按下与松开，按住持续 **890 毫秒**后释放。双击只输出第一下的 X，第二次接触按下时环形菜单已打开。用户确认第一次出招顺手。小米选中上方 **Esc** 后，三星确认关闭菜单。Raw Input 收到一组 Esc 按下和松开，鼠标左键为零，用户确认游戏正常暂停。结束后已恢复原来的 **MOVE** 用途，设置文件逐字节一致，小米在线。[X 联测结果](C:/rightpad-artifacts/test-results/20261126-left-face-hades-r1/result.json) · [恢复核对](C:/rightpad-artifacts/test-results/20261126-left-face-hades-r1/final.json)
+
+- **22:53《哈迪斯》正式版 MOVE 停车、开菜单和退出全部通过。** 正式 Receiver 仍为 `20261126-left-combined-ring-r1`、PID **28972**。游戏全程前台，Codex 代按三星，用户用小米选向和单击。MOVE 松手后 105 次采样维持 `(-30429,-12158)`。单击后摇杆回中，随后 125 次采样保持中立，菜单保持关闭。双击打开环形菜单，小米将上方已绑定的 **Esc** 方向保持选中后单击。Windows Raw Input 收到一组鼠标左键按下和松开、零个 Esc 边沿。用户确认角色停下、菜单关闭、游戏未暂停。首轮提示窗在加载阶段失败，实际输入测试在 Windows PowerShell 重启提示窗后完成。试验结束时小米在线，Receiver 和本轮开始时的原设置均已核对。[测试结论](C:/rightpad-artifacts/test-results/20261126-left-combined-hades-r2/result.json) · [游戏输入采样](C:/rightpad-artifacts/test-results/20261126-left-combined-hades-r2/samples.csv)
+
 - **19:42 左手 X／MOVE 共用环形菜单已升级为日常版。** 正式 Windows 包为通过双机联测的 `20261126-left-combined-ring-r1`，Receiver PID **28972**。独立恢复任务核对正式目录、候选和备份后切换，并完成 **62.8 秒／31 次**持续健康检查和放行。两部手机已重连。通过 ADB 实测三星 X 按下、保持和释放，以及小米光标移动和普通左键按下／松开。Windows 识别一只共享 Xbox 360。原设置文件、两部手机 APK、小米布局和登录启动项核对一致。新版从原设置读取 X 作为左手主用途，沿用原槽位和 **150 毫秒**双击间隔。临时保护任务已注销，升级前版本和设置备份保留。[正式核对](C:/rightpad-artifacts/test-results/20261126-left-combined-daily-r1/final.json) · [两机输入](C:/rightpad-artifacts/test-results/20261126-left-combined-daily-r1/mouse-restored-fullscreen.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261126-left-combined-daily-r1/backup-release/)
 
 - **19:38 左手 X／MOVE 共用环形菜单双机桌面联测通过。** 两部实机由 ADB 操作，同一候选 Receiver 实例沿用 150 毫秒间隔。X 单击测得一次按下和释放，按住 780.8 毫秒后正常释放。X 双击只产生首触的一组 X 按下和释放，第二次按下开菜单。MOVE 锁定前进后原地点按从 `(0,32767)` 回中。重新锁定后双击，第一次松手停车，第二次松手开菜单。两种入口均在临时绑定 Xbox Y 的可见上方扇区内用小米单击退出。每次各收到一组普通左键按下和松开，槽位输出为零。正式 Receiver 已恢复至 PID **14636**，正式 DLL、设置、两部手机 APK、小米布局和登录启动项核对一致。小米移动、单击、双击拖动及松手释放复测通过，临时恢复任务已注销。[X 联测](C:/rightpad-artifacts/test-results/20261126-left-combined-desktop-r1/x-result.json) · [MOVE 联测](C:/rightpad-artifacts/test-results/20261126-left-combined-desktop-r1/move-result.json) · [恢复记录](C:/rightpad-artifacts/test-results/20261126-left-combined-desktop-r1/final.json) · [收尾核对](C:/rightpad-artifacts/test-results/20261126-left-combined-desktop-r1/postcheck.json)
@@ -273,7 +293,7 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 ### 2.4 统一接收器与新版左手方案
 
-**2026-11-26 已确定采用共享手柄方案。** 临时接收器已完成双手机实测，正式统一 App 和 Receiver 待开发。`C:\leftpad` 仅用于参考功能和操作行为。新版左手功能按 `C:\rightpad` 的架构独立实现，禁止照搬旧实现或直接复制粘贴旧项目代码。两份源码和仓库地址见[第 5 节](#5-主要路径与运行依赖)。
+**2026-11-26，统一接收器与新版左手已上线。** `C:\leftpad` 仅用于参考功能和操作行为。新版左手功能按 `C:\rightpad` 的架构独立实现，禁止照搬旧实现或直接复制粘贴旧项目代码。两份源码和仓库地址见[第 5 节](#5-主要路径与运行依赖)。
 
 - **手机选左右手。** 两部手机安装同一个 Android App，各自在 App 内点击选择左手或右手界面及功能。左手整块屏幕的触控区只作一个键，手指可始终停在同一位置。
 - **电脑选左手用途。** 同一个 Windows Receiver 提供左手、右手两页设置。切换设置页面时两部手机仍可同时输入。新版左手页可选 A、B、X、Y 或 MOVE。左手双击打开共用环形菜单。
@@ -283,7 +303,7 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 | Xbox 360 的 A、B、X、Y | 四项分别可选。第一次按下立即输出所选面键，按住期间持续输出，抬手释放。第一次短按后在设定间隔内再次按下时，菜单打开并接管第二次触摸。 |
 | MOVE | 左手按下时，以当时的 Windows 光标位置为中心。左手原地按住，右手移动光标，为共享 Xbox 360 的左摇杆指定方向。松手后锁定最后选中的方向并持续行走。再次按住并选向可以转向，点一下且期间未选出方向则松手停车。连续两次点击均未选出方向时，第二次松手打开左手环形菜单。 |
 
-菜单打开后，右手用光标选槽位，左手再按下确认并关闭菜单，松手释放所选动作。小米触控板单击也可关闭菜单，并照常发送一次鼠标左键。左手双击间隔在接收器设置，保存后应用到下一组双击。
+菜单打开后，右手滑动选槽位，左手再按下确认并关闭菜单，松手释放所选动作。小米触控板单击也可关闭菜单，并照常发送一次鼠标左键。左手双击间隔在接收器设置，保存后应用到下一组双击。日常接收器在「左手」页提供「系统光标」和「相对位移」，默认使用系统光标，点 Save 后下次开菜单生效。
 
 旧版行为参考取自 `feature/radial-action-press-release-v1` 的 `6dd1664`。[MOVE 选向与锁定](C:/leftpad/pc_ds4_server/PcDs4Server/VirtualJoystickController.cs) · [双击判定](C:/leftpad/pc_ds4_server/PcDs4Server/RadialTriggerRecognizers.cs) · [菜单动作按下与释放测试](C:/leftpad/pc_ds4_server/PcDs4Server.Tests/RadialActionPressSessionTests.cs)
 

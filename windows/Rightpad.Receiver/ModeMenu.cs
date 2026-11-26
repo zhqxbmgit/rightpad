@@ -34,7 +34,7 @@ internal sealed record MenuPlacement(MenuArea Area, double CenterX, double Cente
     }
 }
 
-// Coordinates are observations only, never an accumulated navigation target.
+// Pointer coordinates are expressed in the opening monitor's physical pixels.
 internal sealed record ModeMenuSnapshot(MenuPlacement Placement, ModeBinding Configuration, double CursorX, double CursorY,
     int Hovered, int Pressed, long Revision);
 
@@ -49,8 +49,6 @@ internal interface IModeMenuCursor
 
 // Owned by ModeSession's gate. Accepted menu movement reaches the Windows cursor
 // only through the original Motion/HID path; this class never writes a position.
-// Highlight and tap selection keep observing the actual system cursor so the
-// asynchronous Motion output is visible without predicting it.
 internal class RingNavigation(IModeMenuCursor cursor, Action<string>? log)
 {
     private long revision;

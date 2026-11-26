@@ -1,16 +1,35 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Rightpad.Receiver;
 
 internal enum LeftPurpose { A = 1, B = 2, X = 4, Y = 8, MOVE = 16 }
+internal enum LeftRingNavigationMode { SystemCursor = 0, RelativeMotion = 1 }
 
 internal sealed record LeftRingSettings
 {
     public ModeMenuSlots Slots { get; init; } = new();
     [JsonConverter(typeof(ModeMenuSizeConverter))]
     public int MenuSizePercent { get; init; } = ModeBinding.MaxMenuSizePercent;
-    internal bool IsValid => Slots?.IsValid == true && ModeBinding.ValidMenuSize(MenuSizePercent);
+    [JsonConverter(typeof(LeftRingNavigationModeConverter))]
+    public LeftRingNavigationMode NavigationMode { get; init; } = LeftRingNavigationMode.SystemCursor;
+    internal bool IsValid => Slots?.IsValid == true && ModeBinding.ValidMenuSize(MenuSizePercent) && Enum.IsDefined(NavigationMode);
     internal ModeBinding MenuBinding => new() { Purpose = ModePurpose.ShortcutMenu, Slots = Slots, MenuSizePercent = MenuSizePercent };
+}
+
+internal sealed class LeftRingNavigationModeConverter : JsonConverter<LeftRingNavigationMode>
+{
+    public override LeftRingNavigationMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int value) &&
+            Enum.IsDefined((LeftRingNavigationMode)value))
+            return (LeftRingNavigationMode)value;
+        reader.Skip();
+        return LeftRingNavigationMode.SystemCursor;
+    }
+
+    public override void Write(Utf8JsonWriter writer, LeftRingNavigationMode value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue((int)value);
 }
 
 internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,

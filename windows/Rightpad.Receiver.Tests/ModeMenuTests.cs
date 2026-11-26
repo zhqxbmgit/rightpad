@@ -57,7 +57,7 @@ internal static class ModeMenuTests
         .Append(("Mode menu retained arrow updates latest snapshot without rebuilding unchanged labels",()=>Sta(CursorRetainedUpdates)))
         .Append(("Mode menu hidden HWND uses software rendering only for overlay and preserves no-activation",()=>Sta(OverlaySoftwareRendering)))
         .Append(("Mode menu settings fixed ring preview no Islands and six-slot Save",()=>Sta(SettingsWindow)))
-        .Append(("left hand page edits MOVE double-tap interval and independent Ring slots",()=>Sta(LeftRingSettingsPage)))
+        .Append(("left hand page edits double-tap interval, Ring navigation, and independent slots",()=>Sta(LeftRingSettingsPage)))
         .Append(("Mode menu legacy Islands appearance normalizes ring preserves all and load is read-only",()=> {LegacyAppearance();return Task.CompletedTask;}));
     private static void Check(bool condition,string message) {if(!condition)throw new Exception(message);}
     private static ModeBinding Config() => new(ModeBindingKind.Keyboard,"G") {
@@ -909,11 +909,18 @@ internal static class ModeMenuTests
         });
         page.Measure(new Size(640,480)); page.Arrange(new Rect(0,0,640,480)); page.UpdateLayout();
         var choice = (ComboBox)page.FindName("FaceButton");
+        var navigation = (ComboBox)page.FindName("RingNavigation");
         var configure = Logical(page).OfType<Button>().Single(button => Equals(button.Content, "配置左手菜单槽位"));
         var timing = Logical(page).OfType<NumericEditor>().Single();
         var input = (TextBox)timing.FindName("Input");
         Check(choice.Items.Count == 5 && choice.SelectedItem is LeftPurpose.X && configure.Visibility == Visibility.Visible,
             "left page loads X and offers Ring settings for the selected face button");
+        Check(navigation.Items.OfType<ComboBoxItem>().Select(item => item.Content).SequenceEqual(new[] { "系统光标", "相对位移" }) &&
+            navigation.SelectedValue is LeftRingNavigationMode.SystemCursor, "left page offers the two navigation modes and defaults to system");
+        navigation.SelectedIndex = 1;
+        Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+        Check(vm.LeftRingNavigation == LeftRingNavigationMode.RelativeMotion && vm.CanSave &&
+            store.Current.LeftRing.NavigationMode == LeftRingNavigationMode.SystemCursor, "navigation edits only the draft");
         Check(timing.Visibility == Visibility.Visible && input.Text == "150", "left double-tap interval is available while X is selected");
         input.SetCurrentValue(TextBox.TextProperty, "225");
         input.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
