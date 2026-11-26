@@ -104,6 +104,8 @@ internal interface ITouchMotion
     long LastOutputAtTicks { get; }
     long TotalDx { get; }
     long TotalDy { get; }
+    // Called on the receive loop. A motion engine with a separate writer must snapshot both axes together.
+    (long X, long Y) SubmittedDisplacement() => (TotalDx, TotalDy);
     void Process(TouchPacket packet);
     void Process(TouchPacket packet, double sensitivityX, double sensitivityY);
     void Reset();

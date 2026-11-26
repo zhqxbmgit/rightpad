@@ -1,0 +1,7 @@
+<resources>
+    <string name="left_waiting">左手 · 等待接收器</string>
+    <string name="left_button">左手整屏控制</string>
+    <string name="left_back_exit">返回可退出</string>
+    <string name="left_back_role">返回可切换角色</string>
+    <string name="left_surface">%1$s\n%2$s</string>
+</resources>

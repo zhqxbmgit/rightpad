@@ -4,6 +4,11 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--shared-phone-loopback")
+        {
+            await GamepadSessionTests.SharedJavaPhones(args[1], args[2]);
+            return 0;
+        }
         if (args.Length == 3 && args[0] == "--cz1-cadence-parity")
         {
             try { Cz1CadenceSwitchTests.CompareHistoricalReplay(args[1], args[2]); return 0; }
@@ -66,6 +71,7 @@ internal static class Program
             ("I/O diagnostics original error survives secondary cleanup evidence", RuntimeFailureDiagnosticsTests.CleanupDoesNotEraseEvidence),
             .. TouchCancellationTests.Cases,
             .. ModeMenuTests.Cases,
+            .. LeftRingTests.Cases,
             .. ModeBindingTests.Cases,
             .. ModeGestureTests.Cases,
             .. ModeMouseButtonTests.Cases,
@@ -348,7 +354,7 @@ internal static class Program
         if (receiverModeOnly) tests = [.. ReceiverTouchModeTests.Cases];
         if (cz1Only) tests = [.. Cz1ParameterTests.Cases, .. Cz1CadenceSwitchTests.Cases];
         if (modeGestureOnly) tests = [.. ModeGestureTests.Cases];
-        if (modeMenuOnly) tests = [.. ModeMenuTests.Cases];
+        if (modeMenuOnly) tests = [.. ModeMenuTests.Cases, .. LeftRingTests.Cases];
         if (artifactPathsOnly) tests = tests.Where(test => test.Name is
             "Motion UI removes inactive editors and restart advice" or
             "Receiver mode GUI binding / Selected-Pending-Active contract" or

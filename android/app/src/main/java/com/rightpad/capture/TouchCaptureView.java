@@ -621,6 +621,8 @@ final class TouchCaptureView extends View {
         super.onDetachedFromWindow();
     }
 
+    // MainActivity constructs the right-hand capture view only on API 34+.
+    @SuppressLint("NewApi")
     private void captureEvent(MotionEvent event, int pointerIndex, TouchSample.Action action) {
         int historySize = action == TouchSample.Action.MOVE ? event.getHistorySize() : 0;
         TouchSample[] samples = new TouchSample[historySize + 1];

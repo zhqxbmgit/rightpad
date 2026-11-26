@@ -1,8 +1,72 @@
 # rightpad 新对话完整交接：用户操作条件、开发习惯与当前项目状态
 
-整理日期 **2026-11-25，Asia/Shanghai**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
+整理日期 **2026-11-26，Asia/Shanghai**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
 
-> **操作条件**　LeftPad 和 rightpad 是一套左右手配合使用的组合。左手用一部手机操作 LeftPad，单指可单击、双击和按住，无法滑动。右手用另一部竖屏手机单指操作 rightpad。计划让两个 Receiver 在同一台 Windows 电脑、同一局域网同时运行，两部手机各连对应的 Receiver。涉及切断当前输入时，先核对当轮可用的备用操作和独立恢复入口。[操作方式](#21-实际操作方式)
+## 2026-11-26 新对话接手状态
+
+- **19:42 左手 X／MOVE 共用环形菜单已升级为日常版。** 正式 Windows 包为通过双机联测的 `20261126-left-combined-ring-r1`，Receiver PID **28972**。独立恢复任务核对正式目录、候选和备份后切换，并完成 **62.8 秒／31 次**持续健康检查和放行。两部手机已重连。通过 ADB 实测三星 X 按下、保持和释放，以及小米光标移动和普通左键按下／松开。Windows 识别一只共享 Xbox 360。原设置文件、两部手机 APK、小米布局和登录启动项核对一致。新版从原设置读取 X 作为左手主用途，沿用原槽位和 **150 毫秒**双击间隔。临时保护任务已注销，升级前版本和设置备份保留。[正式核对](C:/rightpad-artifacts/test-results/20261126-left-combined-daily-r1/final.json) · [两机输入](C:/rightpad-artifacts/test-results/20261126-left-combined-daily-r1/mouse-restored-fullscreen.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261126-left-combined-daily-r1/backup-release/)
+
+- **19:38 左手 X／MOVE 共用环形菜单双机桌面联测通过。** 两部实机由 ADB 操作，同一候选 Receiver 实例沿用 150 毫秒间隔。X 单击测得一次按下和释放，按住 780.8 毫秒后正常释放。X 双击只产生首触的一组 X 按下和释放，第二次按下开菜单。MOVE 锁定前进后原地点按从 `(0,32767)` 回中。重新锁定后双击，第一次松手停车，第二次松手开菜单。两种入口均在临时绑定 Xbox Y 的可见上方扇区内用小米单击退出。每次各收到一组普通左键按下和松开，槽位输出为零。正式 Receiver 已恢复至 PID **14636**，正式 DLL、设置、两部手机 APK、小米布局和登录启动项核对一致。小米移动、单击、双击拖动及松手释放复测通过，临时恢复任务已注销。[X 联测](C:/rightpad-artifacts/test-results/20261126-left-combined-desktop-r1/x-result.json) · [MOVE 联测](C:/rightpad-artifacts/test-results/20261126-left-combined-desktop-r1/move-result.json) · [恢复记录](C:/rightpad-artifacts/test-results/20261126-left-combined-desktop-r1/final.json) · [收尾核对](C:/rightpad-artifacts/test-results/20261126-left-combined-desktop-r1/postcheck.json)
+
+- **左手双击菜单已并入面键和 MOVE，候选版隔离验证通过。** 「左手」页可选 A、B、X、Y 或 MOVE，所有选项共用槽位和「左手双击间隔」。面键第一次按下立即输出，松手释放。第一次按住最多 300 毫秒且间隔合格时，第二次按下开菜单并接管该触摸。MOVE 第一次原地点按停车，第二次原地点按在松手时开菜单。旧独立菜单设置继续使用已保存的面键、槽位和大小。小米单击退出沿用普通左键。Windows **865 项通过**，双发送器在 C-Z1、M-R1 回环均通过。当时日常接收器为 PID **22640**，小米连接正常。[候选目录](C:/rightpad-artifacts/test-results/20261126-left-combined-ring-r1/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-left-combined-ring-r1/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261126-left-combined-ring-r1/evidence/left-combined-ring-loopback.log)
+
+- **19:23 左手环形菜单单击退出的候选版双机桌面联测通过。** 两部实机由 ADB 操作，使用同一 Windows 候选 `20261126-left-ring-click-dismiss-r2`。独立入口点按三星一次，MOVE 入口沿用日常版 150 毫秒的双击设置。两次通过轮均用小米滑到临时绑定 Xbox X 的可见上方扇区，再单击一次。窗口各收到一组左键按下／松开，环形菜单关闭，接收器没有槽位输出，XInput 分别 113、114 次采样保持中立。首轮选向越过可见外沿，第二轮独立入口的短距微调被当成单击。独立入口改用较长滑动后复测通过。正式 Receiver 已恢复至 PID **22640**，正式 DLL、联测前设置、两部 APK 和小米布局核对一致。小米移动、单击、双击拖动和松手释放复测通过，三轮临时恢复任务均已注销。候选待用户决定是否升级。[独立入口](C:/rightpad-artifacts/test-results/20261126-left-ring-click-desktop-r3/standalone-result.json) · [MOVE 入口](C:/rightpad-artifacts/test-results/20261126-left-ring-click-desktop-r2/move-result.json) · [日常恢复](C:/rightpad-artifacts/test-results/20261126-left-ring-click-desktop-r3/final.json)
+
+- **左手环形菜单的右手单击退出已通过隔离验证。** 独立菜单和 MOVE 双击打开的菜单都支持小米触控板单击退出。光标可停在任意位置，接收器关闭菜单并照常发送一次鼠标左键。高亮槽位不执行。滑动仍用于选向，三星确认仍可按住和释放槽位动作。Windows **863 项通过**，两套 Android 发送器在 C-Z1 和 M-R1 本机回环中均通过。当时日常接收器为 PID **20708**，小米连接正常。[候选目录](C:/rightpad-artifacts/test-results/20261126-left-ring-click-dismiss-r2/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-left-ring-click-dismiss-r2/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261126-left-ring-click-dismiss-r2/evidence/left-ring-click-loopback.log)
+
+- **19:10 MOVE 双击与间隔设置已升级为日常版。** 用户明确要求先升级。正式 Windows 包为 `20261126-move-ring-interval-r2`，新 Receiver PID **20708**。独立恢复任务核验本轮发布与备份后切换，已通过 **60.9 秒／30 次**持续健康检查。两部手机均已重连并沿用现有 APK，Windows 只识别一只 Xbox。三星的日常用途仍为 **X**，按住和释放已实测。小米的移动、单击、双击拖动及释放均已实测。正式设置和小米布局哈希一致，登录启动项指向正式 EXE，临时恢复任务已注销。「左手」页可选 MOVE、配置菜单槽位、调整 `MOVE 双击间隔`。当前间隔为 **150 毫秒**，可在 **50–1000 毫秒**间调整，点 Save 后运行中生效。候选期的 400 毫秒为试验值，手动手感待用户体验。[正式核对](C:/rightpad-artifacts/test-results/20261126-move-ring-interval-daily-r1/final.json) · [双机输入](C:/rightpad-artifacts/test-results/20261126-move-ring-interval-daily-r1/mouse-restored-fullscreen.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261126-move-ring-interval-daily-r1/backup-release/)
+
+- **19:02 MOVE 双击间隔已通过候选版双机联测。** 在 Windows 候选接收器的「左手」页，将「MOVE 双击间隔」从 **150 改为 400 毫秒**并点击 Save。保存前的慢双击估计间隔约 **269 毫秒**，停车后没有打开菜单。保存后的第一组按同一脚本执行，估计间隔约 **281 毫秒**，第二次松手打开菜单。两次测量均为第一次回中至观察到第二次 DOWN 日志的近似间隔。候选 PID **32280** 的创建时间前后一致。400 毫秒是这轮的试验值。日常接收器已恢复为 PID **33672**，三星回到 **X**，正式 DLL、设置、两部手机 APK 和小米布局均核对一致。首次恢复检测的光标移出了小测试窗口，随后在全屏空白窗口补测小米移动、单击、双击拖动及松手释放，全部通过。临时恢复任务已注销。[保存前后对照](C:/rightpad-artifacts/test-results/20261126-move-ring-interval-desktop-r1/result.json) · [恢复核对](C:/rightpad-artifacts/test-results/20261126-move-ring-interval-desktop-r1/final.json)
+
+- **MOVE 双击间隔已在 Windows 候选版开放调整。** 接收器「左手」页的「MOVE 双击间隔」可直接输入或用加减按钮调整，范围 **50–1000 毫秒**，旧设置文件默认 **150 毫秒**。它量的是第一次松手到第二次按下的最长时间。点 Save 后，接收器用新值判定下一组双击。保存会清除未完成的双击，当前菜单和已按住的动作可以正常结束。「Tap」页的右手间隔是独立设置。Windows **861 项通过**，已用固定时序验证保存前后、间隔边界、菜单持键和写入失败，本机双发送器回环在 C-Z1 和 M-R1 均通过。日常接收器 PID **22372** 继续运行。[候选目录](C:/rightpad-artifacts/test-results/20261126-move-ring-interval-r2/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-move-ring-interval-r2/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261126-move-ring-interval-r2/evidence/move-ring-loopback.log)
+
+- **18:49 MOVE 双击开菜单双机桌面复测通过。** 用户授权 Codex 通过 ADB 代操作两部手机。单击使锁定的左摇杆回中。首轮双击的接触间隔估计约 157 毫秒，超过候选的 150 毫秒，菜单未开。去掉脚本额外等待后，使用同一候选复测，Windows 先读到回中，约 39 毫秒后收到第二次按下日志，第二次松手才出现环形菜单。小米选中上方 X，三星确认后 Windows 连续 90 次读到 X，松手释放。另一轮在第二次按住时用小米选向，松手后连续 83 次读到左推 `(-32768, 0)`，菜单未开。两轮均已恢复日常版，当前 Receiver PID **22372**，三星回到 **X**，正式 DLL、设置、手机 APK 和小米布局核对一致，小米移动、单击和双击拖动复测通过。两轮临时恢复任务已注销。150 毫秒的手动手感待用户体验。[首轮时序](C:/rightpad-artifacts/test-results/20261126-move-ring-desktop-r1/samples.csv) · [通过轮记录](C:/rightpad-artifacts/test-results/20261126-move-ring-desktop-r2/result.json) · [恢复核对](C:/rightpad-artifacts/test-results/20261126-move-ring-desktop-r2/final.json)
+
+- **MOVE 双击打开左手环形菜单已完成隔离验证。** 在 MOVE 锁定行走时，第一次原地点按在松手时立即停车。每次按住最多 300 毫秒、第一次松手到第二次按下最多 150 毫秒、两次均未选出方向时，第二次松手打开同一套左手菜单。「左手」页选 MOVE 就能配置共用槽位。再次按三星确认时沿用左手菜单的按住和松手释放。选出方向、丢失接触、断连或切换用途会中断双击。Windows **860 项通过**，Android 主机测试通过。两套实际发送器在 C-Z1 与 M-R1 本机回环中均完成锁定、双击停车并开菜单、右手选槽、左手输出 X 和松手释放，右手 B 在整个过程中保持。候选沿用现有 APK，日常接收器 PID **31412** 和正式设置已只读核对。下一步按用户安排做双机桌面联测。[候选目录](C:/rightpad-artifacts/test-results/20261126-move-ring-r1/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-move-ring-r1/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261126-move-ring-r1/evidence/move-ring-loopback.log)
+
+- **18:39 左手独立环形菜单双机桌面联测通过。** 用户授权由 Codex 通过 ADB 操作两部手机。在空白测试窗口内，三星点按开菜单、小米上滑选中绑定 Xbox X 的上方槽位、三星确认后关闭并产生一组 X 按下和释放，Windows 测得约 113 ms 按下。小米在左手菜单内点按无鼠标单击。三星长按期间可移光标，双手同时按 X 后，三星先松手的 85 次采样均为 X，直到小米松手才回中。中心确认无按键输出，左右手菜单互斥也通过。三星持键时退出 App，从发起 ADB 退出命令到采到释放约 386 ms。全程 Windows 识别到一只 Xbox。已恢复正式接收器 PID **31412** 和三星的 **X** 用途，正式 DLL、设置、两部手机 APK 和小米布局均与试验前一致，小米移动、单击和双击拖动已复测，临时恢复任务已注销。[输入记录](C:/rightpad-artifacts/test-results/20261126-left-ring-desktop-r1/result.json) · [收尾核对](C:/rightpad-artifacts/test-results/20261126-left-ring-desktop-r1/final.json)
+
+- **左手独立「环形菜单」已完成首轮开发和隔离验证。** Windows 候选版的「左手」页提供第六种用途。点三星打开六扇区菜单，小米移动系统光标选方向，再按三星确认并关闭。轻点产生一组按下与释放，按住则持续到三星抬手。中心和空槽用于直接关闭。左手槽位、大小可独立保存，左右手菜单同时只开一个。Windows **855 项回归全过**，Android 主机测试通过。两套实际发送代码在 C-Z1、M-R1 两种模式下均通过本机回环，验证了右手点按不误触、双手共持 X、取消左手后右手 B 继续保持，以及菜单关闭后的右手单击。此版按实际系统光标选槽，游戏把光标固定在中心时会停在中性区。候选沿用两部手机的日常 APK。正式接收器 PID 24128 继续运行，设置哈希与本轮开始时一致，三星的正式用途仍为 X，小米连接正常。下一步按用户安排做双机桌面联测；MOVE 连续两次原地点按开菜单留待下一轮开发。[候选目录](C:/rightpad-artifacts/test-results/20261126-left-ring-r2/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-left-ring-r2/evidence/windows-tests.log) · [Android 主机测试](C:/rightpad-artifacts/test-results/20261126-left-ring-r2/evidence/android-jvm.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261126-left-ring-r2/evidence/left-ring-loopback.log)
+
+- **18:05《哈迪斯》日常版 MOVE 双机实测通过。** 用户选择右上，确认角色向右上起步，松开三星后继续走，小米左右滑动和冲刺结束后仍继续走，再点三星停车。约 10 秒锁定期共 630 次 XInput 采样均为 (29949, 13295)，停车后回中。前两次倒计时沿用了只接受以向上为主的判定，提前结束；完整轮次允许任意非零方向，由用户确认画面与所选方向一致。全程使用正式接收器及日常 APK。测试后左手已保存为 X，设置文件哈希与测试前一致，小米移动、单击和双击拖动已复测。[完整轮次采样](C:/rightpad-artifacts/test-results/20261126-daily-hades-r1/game-180429/axes.csv) · [恢复后右手复测](C:/rightpad-artifacts/test-results/20261126-daily-hades-r1/mouse-restored.txt)
+
+- **11 月 26 日，相对位移 MOVE 已升级为日常版。** 正式 Receiver 使用两款游戏通过的 `20261126-move-relative-r1`，三星 Android 12 和小米使用同一 `20261126-left-route-fix-r1` APK，仍分别选左手和右手。当前左手为 **X**；在正式接收器「左手」页选 A／B／X／Y／MOVE 并点 Save 即可切换。升级后正式环境 X → MOVE → X 实测通过，只有一只 Xbox；MOVE 前推锁定后，小米移鼠标及按 X 的 142 次采样全部保持前推，重新选向后锁定左移，点按回中。小米桌面移动、单击、双击拖动复测通过。原设置逐项核对，新增 `leftMoveEnabled=false`；小米布局哈希一致。原登录项指向升级后的正式 EXE，本轮未重启 Windows。[升级确认](C:/rightpad-artifacts/test-results/20261126-move-daily-r1/committed.json) · [正式 MOVE 验证](C:/rightpad-artifacts/test-results/20261126-move-daily-r1/axes-175907/result.json) · [右手实测](C:/rightpad-artifacts/test-results/20261126-move-daily-r1/mouse-daily.txt) · [升级前备份](C:/rightpad-artifacts/test-results/20261126-move-daily-r1/backup/)
+
+- **17:53《毁灭战士：黑暗时代》相对位移 MOVE 双机验证通过。** 用户确认已打开游戏的左摇杆选项，沿用此前相同的候选版本、动作和分工。用户确认这轮人物起步、转视角时继续走、跳跃落地后继续走，点按三星后停车。三星松开后的约 10 秒，Windows 630 次 XInput 采样均为 (−7163, 31975)，停车后回到 (0, 0)。两部手机和接收器已恢复日常面键版，三星为 X，小米移动、单击和双击拖动复测通过。[本轮游戏采样](C:/rightpad-artifacts/test-results/20261126-move-doom-r2/game-175307/axes.csv) · [恢复后小米复测](C:/rightpad-artifacts/test-results/20261126-move-doom-r2/mouse-restored.txt)
+
+- **17:44《毁灭战士：黑暗时代》MOVE 游戏验证未通过，停在人物起步。** 用户看到摇杆，上滑小米后摇杆移动、视角抬头，人物没有向前走。三星松开后的约 10 秒，Windows 端 626 次 XInput 采样均为 (0, 32767)，点按后回到 (0, 0)。游戏是否接纳左摇杆、该游戏的实际 Steam Input 映射及鼠标与手柄混用的影响尚待区分。下轮可对照单独前推同一只 Xbox 左摇杆、随后叠加右手鼠标位移时的游戏表现。两部手机和正式接收器已恢复日常面键版，小米移动、单击和拖动复测通过。[本轮轴值](C:/rightpad-artifacts/test-results/20261126-move-doom-r1/game-174329/axes.csv) · [恢复后右手复测](C:/rightpad-artifacts/test-results/20261126-move-doom-r1/mouse-restored.txt)
+
+- **17:30《赛博朋克 2077》相对位移 MOVE 双机实测通过。** 用户确认这一轮蓝色指示点随小米上滑、人物起步，松开三星后转视角和跳跃落地均继续前进，点按三星后停车。选向阶段的 323 次采样中，系统光标始终在 (960, 540)；三星松开后的 10 秒里，静止、转视角、跳跃三个阶段共 620 次采样，左摇杆始终为 (2997, 32630)，停车后回到 (0, 0)。通过组合为 Receiver `20261126-move-relative-r1` 和 APK `20261126-left-route-fix-r1`。两机和接收器已恢复日常面键版，三星为 X，小米移动、单击和拖动复测通过。[本轮游戏采样](C:/rightpad-artifacts/test-results/20261126-move-relative-2077-r1/game-173021/axes.csv) · [恢复后小米复测](C:/rightpad-artifacts/test-results/20261126-move-relative-2077-r1/mouse-restored.txt)
+
+- **固定光标时的 MOVE 选向已通过隔离验证，待游戏复测。** 本轮候选接收器在三星按下时用 Windows 光标定位提示中心，同时记下右手已输出的相对鼠标位移总量。按住期间和松开时，两轴相对按下时的变化决定提示点位置和左摇杆方向。双发送器回环将模拟光标固定在 (960, 540)，使用实际 Android 发送器、候选接收器及模拟鼠标和 Xbox。C-Z1 和 M-R1 都测得上滑时左摇杆为 (0, 32767)，松手后右手横滑、按键和松键时持续向前，原地点按及取消均回中。Windows 848 项回归及 Android 主机测试通过。日常设备继续使用面键版；下轮游戏验证组合为 Windows 候选 `20261126-move-relative-r1` 和已有修复 APK `20261126-left-route-fix-r1`。[双发送器回环](C:/rightpad-artifacts/test-results/20261126-move-relative-r1/evidence/relative-loopback.log) · [Windows 回归](C:/rightpad-artifacts/test-results/20261126-move-relative-r1/evidence/windows-tests.log)
+
+- **17:16《赛博朋克 2077》修复版 MOVE 复测停在选向。** 三星冷启动的首次按住已被接收器接受。用户确认看到了摇杆、已在小米上滑，人物没走。小米的一次上滑期间接收器的累计鼠标 Y 输出从 41 变到 −151，但选向阶段的 319 次 Windows 采样中，系统光标始终在同一位置，Xbox 左摇杆也始终为 (0, 0)。当前 MOVE 通过系统光标相对按下点的位置选向；本轮没有形成前进方向。跳跃、落地和停车留待选向通过后再验。下一步建议在隔离环境用固定系统光标复现，验证通过右手相对位移选向。两部手机和接收器已恢复日常面键版，小米移动、单击和双击拖动复测通过。[游戏轴值和光标采样](C:/rightpad-artifacts/test-results/20261126-move-fixed-2077-r1/game-171614/axes.csv) · [接收器记录](C:/rightpad-artifacts/test-results/20261126-move-fixed-2077-r1/log-trial/receiver.log) · [恢复后小米复测](C:/rightpad-artifacts/test-results/20261126-move-fixed-2077-r1/mouse-restored.txt)
+
+- **17:13 左手 MOVE 冷启动故障已定位并修复，双机桌面复测通过。** 修复前，三星 Android 12 上两个独立 App 进程生成了相同的左手会话编号 `7D81A16796E0D138`。接收器按旧会话丢弃了三星新发的按下报文，切到 X、再保存 MOVE 都无法恢复。左手发送器现用 `SecureRandom` 为每条新连接生成 64 位会话编号，保留原报文和过期输入处理。修复后，接收器直接读取已保存的 MOVE、三星退出并冷启动 App、同一接收器保存 X 再切回 MOVE 三种情形均通过。两次 App 启动的首次按住都在光标处显示摇杆；三轮都实测了向前锁定、小米移鼠标和按 X 时继续锁定、换向及点按停车。候选 APK 为 `20261126-left-route-fix-r1`，候选 Receiver 为 `20261126-move-startup-diag-r1`。两部手机和接收器均已恢复日常面键版，三星 X 及小米移动、单击、拖动复测通过。下一项按用户安排，用修复版重做《赛博朋克 2077》游戏验证。[首次按住](C:/rightpad-artifacts/test-results/20261126-left-route-phones-r1/axes-171016/result.json) · [三星重启后的会话编号](C:/rightpad-artifacts/test-results/20261126-left-route-phones-r1/samsung-route-ids.txt) · [切回 MOVE](C:/rightpad-artifacts/test-results/20261126-left-route-phones-r1/axes-171158/result.json) · [恢复后小米复测](C:/rightpad-artifacts/test-results/20261126-left-route-phones-r1/mouse-restored.txt)
+
+- **16:55《赛博朋克 2077》MOVE 直接摇杆验证未通过。** 用户按提示上滑小米，未看到摇杆，人物未前进。三星 5 秒按住阶段的 320 次 XInput 采样均为 (0, 0)，Windows 光标采样始终为 (960, 540)，未观察到 MOVE 提示窗口。两机均发现同一接收器，三星代按坐标在左手按钮内；右手触控采样有增长，游戏阶段收到 A、B。随后在同一进程、同一配置的桌面空白窗口对照，三星按住也未出现提示。尚需定位左手 DOWN 是否到达并进入 MOVE，以及提示是否创建；本轮无法验收锁定、跳跃和停车。两机及接收器已恢复日常面键版，小米移动、单击和拖动已复测。[游戏轴值](C:/rightpad-artifacts/test-results/20261126-move-2077-r1/game-165511/axes.csv) · [桌面对照](C:/rightpad-artifacts/test-results/20261126-move-2077-r1/axes-165640/result.json) · [恢复后右手复测](C:/rightpad-artifacts/test-results/20261126-move-2077-r1/mouse-restored.txt)
+
+- **16:50 左手 MOVE 真机桌面联测通过。** 两部手机使用同一候选 APK，正式 Windows 桌面只读采到一只 Xbox。三星按下时光标位于 (3523, 1613)，提示中心位于 (3522.62, 1612.62)。松手向前锁定后，小米移动和按 X 期间的 145 次采样均保持左摇杆 (0, 32767)。重新选向后锁定 (-32768, 0)，原地点按回中；再次锁定后三星退出也回中，小米独立移动、单击和拖动通过。试用后两部手机和接收器均已恢复日常面键版，三星为 X，小米布局及正式设置哈希与试用前一致。下一项是按用户安排用 MOVE 直接输出左摇杆做游戏验证。[轴值与提示中心](C:/rightpad-artifacts/test-results/20261126-move-desktop-r1/axes-164834/result.json) · [日常状态](C:/rightpad-artifacts/test-results/20261126-move-desktop-r1/final.json)
+
+- **左手 MOVE 候选已通过隔离验证。** 新版以左手按下时的 Windows 光标为中心显示摇杆，右手选向，正常抬手锁定，再次按住可转向，原地点按停车。Windows 848 项回归、Android 主机测试和双发送器回环均通过。候选接收器和 APK 见任务 `20261126-left-move-r2`；本轮覆盖隔离验证。当前日常版本仍为下方 16:24 部署的面键版。MOVE 本轮输出共享 Xbox 左摇杆，左手环形菜单留待后续。[Windows 回归](C:/rightpad-artifacts/test-results/20261126-left-move-r2/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261126-left-move-r2/evidence/shared-phone-loopback.log)
+
+- **16:29《赛博朋克 2077》正式版双机联测通过。** 按本轮的 Steam Input 布局，三星整屏 X 用于前进，小米负责转视角和跳跃。用户确认四项全部通过：按住 X 后人物前进，转视角时继续走，跳跃落地后继续走，松开 X 后停下。Windows 在同一只 Xbox 360 上测得 X 连续按住 9.983 秒，期间收到 B 和 A，X 持续按下。下一项计划是新版左手 MOVE 的选向、锁定和停车。[本轮输入记录](C:/rightpad-artifacts/test-results/20261126-unified-daily-r1/evidence/cyberpunk-162857/events.txt)
+- **16:24 正式部署。** 三星 Android 12 选左手，小米 14 选右手，两机使用同一 APK，已自动连上同一个正式 Receiver，共用一只 Xbox 360。左手整屏面键当前为 **X**，可在 Receiver 的「左手」页选择 A／B／X／Y 后点 Save。右手相对鼠标、单击、双击拖动已通过正式版本桌面复测。原登录项指向此次已更新的 EXE；本轮未重启 Windows。原设置已核对，新增三星专用以太网 UDP 50001 发现规则。安卓 12 支持保留至用户换机。新版左手 MOVE 和环形菜单待开发。[正式运行记录](C:/rightpad-artifacts/test-results/20261126-unified-daily-r1/evidence/daily-final.json) · [旧版恢复包](C:/rightpad-artifacts/test-results/20261126-unified-daily-r1/recovery/backup-20261126-162019-714/)
+
+### 13:14 及此前的方案与试验记录
+
+- **倒计时实验可随时调整。** 每轮按用户最新要求安排时长、动作、顺序、分工和观察项目。[第 3.3 节](#33-桌面倒计时游戏对照)保留了《地平线》MOVE 对照的操作示例。
+- **已定方案。** 在 `C:\rightpad` 内开发同一个 Android App 和 Windows Receiver。两部手机各选左手或右手，同时操作同一台电脑。Receiver 将两手的按键和摇杆状态合并到同一只 `libvirtualhid` Xbox 360，右手另行输出相对鼠标，Steam Input 保持开启。左手整屏单键，四个面键、MOVE 和环形菜单共六种用途在 Receiver 切换；两个环形菜单同一时间只开一个。`C:\leftpad` 仅用于参考功能和操作行为。新版左手功能按 `C:\rightpad` 的架构独立实现，禁止照搬旧实现或直接复制粘贴旧项目代码。[完整方案](#24-统一接收器与新版左手方案) · [本地路径与仓库](#5-主要路径与运行依赖)
+- **最近一次现场状态。** 11 月 26 日 13:14 的《地平线：西之绝境》MOVE 测试结束后，左手机已重新连上旧 LeftPad 接收器（PcDs4Server，PID 20352，键盘模式，手机选回 MOVE），右手运行正式 Rightpad.Receiver（PID 20176）。00:13 记录的 PID 7464 属于较早的共享手柄试验。下次接手先只读核对实际进程和连接，保留试验目录和恢复资料。[共享手柄试验计划与恢复身份](C:/Users/zhq/AppData/Local/Temp/RightpadSharedTrial-8fe8bde765744a2896de522a43f8a9df/plan.json)
+- **《地平线：西之绝境》MOVE 扫描码对照。** 两轮均用左手 MOVE 锁定 W 扫描码、右手 rightpad 转视角，Steam Input 开启。13:10 右手按钮绑定游戏动作“跳跃／抓钩”，人物能跳起，落地后停步；移动鼠标未打断前进。13:14 仅把同一按钮改绑键盘空格，用户确认落地后继续前进，移动鼠标也未打断。Windows 在 13:14:27.081 和 13:14:27.112 分别采到空格按下和松开，两次 W 均为按下，直到单击 MOVE 停车才释放。[W 与空格采样](C:/Users/zhq/AppData/Local/Temp/LeftPadHorizonSpace-1795670038244/key-states.log)
+- **《瑞奇与叮当：时空跳转》键盘对照。** 游戏内前进绑定 W，右手 B 经 Steam 映射 W 可以前进。旧左手键盘模式下，MOVE 显示摇杆但人物未前进，普通 × 直接发送虚拟键 W 并按住约 3 秒也未前进。12:57 用同一左手机的普通 × 改发 W 扫描码（0x11），从 12:57:08.531 按到 12:57:11.533，用户确认人物移动。[普通 × 测试日志](C:/Users/zhq/AppData/Local/Temp/LeftPadWScan-1a59471c72704b0c9b44906f182c104b/trace.log)
+- **MOVE 键盘模式已在该游戏通过。** 13:02，左手机按住 MOVE 约 5 秒，右手向上选向，松开 MOVE 后接收器锁定方向并持续按住 W 扫描码（0x11）。用户确认松手后人物持续前进，右手跳跃落地后继续走，移动鼠标也能继续走。约 10 秒后单击 MOVE，日志记录 W 释放，用户确认人物停下。该轮使用临时扫描码输出，正式统一接收器仍待开发。[MOVE 测试日志](C:/Users/zhq/AppData/Local/Temp/LeftPadMoveScan-1795669270409/trace.log)
+- **已经验证。** 《哈迪斯》用 MOVE 选向，松手后持续行走，右手动作生效，移动鼠标可继续走，点 MOVE 停车。《赛博朋克 2077》用左手机 × 输出共享 Xbox X，经该游戏的 Steam 布局映射为左摇杆前推；用户确认前进中能跳跃，落地后继续走，滑动转视角也能持续前进。[2077 原始采样](C:/Users/zhq/AppData/Local/Temp/RightpadSharedTrial-8fe8bde765744a2896de522a43f8a9df/2077-cross.csv)
+- **开发进度。** 当前试验沿用旧左手机 App，验证了共享接收器上的 MOVE 和 ×；正式统一 App 的角色切换、完整左手功能和 Receiver 两页设置仍待实现。共享手柄的 Steam 布局保存及重启后加载、《地平线：西之绝境》在共享模式下的表现也待验。下一步由用户指定。[当前试验版源码](C:/Users/zhq/AppData/Local/Temp/RightpadSharedTrial-8fe8bde765744a2896de522a43f8a9df/src)
+
+> **开发期间的操作条件**　右手 rightpad 是用户控制这台电脑的唯一方式。开发中可以暂时断开连接，结束前必须恢复到用户能继续用右手操作电脑的状态。若中断输入，恢复过程须能在用户无法操作电脑时完成。[控制恢复](#43-运行实例与控制恢复)
+
+> **开发目标**　左右手各用一部手机，在同一局域网同时操作同一台 Windows 电脑。左手只能单指单击、双击和原地按住，右手在另一部竖屏手机上单指操作。新版将在 rightpad 中重写 LeftPad，两部手机使用同一个 App，连接同一个 Receiver，左右手的手柄输入合并到同一只 `libvirtualhid` Xbox 360，右手另行输出相对鼠标。[操作方式](#21-实际操作方式) · [统一接收器与新版左手方案](#24-统一接收器与新版左手方案)
 
 > **协作范围**　交接文档提供背景，具体行动按用户当轮要求。历史授权仅适用于对应任务。用户说“写提示词”时交付可复制提示词和执行建议。
 
@@ -177,12 +241,13 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 - **左手操作 LeftPad。** 左手在自己的手机上只用一根手指，能单击、双击和按住，无法滑动。LeftPad 的操作设计以这三种动作为基础。
 - **右手操作 rightpad。** 右手在另一部竖屏手机上只用一根手指，在很小的舒适范围内操作，负责鼠标移动、视角控制及 rightpad 的其他现有输入。
-- **两套输入配合使用。** 两个 Receiver 计划在同一台 Windows 电脑、同一局域网内同时运行，每部手机连接对应的 Receiver，供左右手同时操作。LeftPad 的径向菜单与 rightpad 的 Ring 每次只打开一个。两端同时运行及具体游戏体验由用户实测验收。
-- 日常操作不以实体鼠标、键盘或手柄为前提。本机可暂用其他方式操作，新电脑也有其他操作方式，切换时按当轮核对其可用性。
+- **两套输入配合使用。** 现有 LeftPad 和 rightpad 各有自己的 Receiver。新版由一个 Receiver 同时接收两部手机的输入。左手环形菜单和右手 Ring 同一时间只打开一个。
+- 开发期间，用户只能用右手 rightpad 控制本机。涉及短暂断连的步骤，由执行者负责恢复右手控制。
 - 通常看电脑，不看手机；需要适合盲操作的稳定位置与动作含义。
 - rightpad 同时承担日常桌面控制和游戏输入，主要用于支持手柄的 Steam 游戏。
+- **Steam Input 必须保持启用。** 用户依靠 Steam Input 的映射控制游戏。游戏测试、布局对照和新版左右手开发均以此为前提，包括临时排查。需要试验绑定时优先使用布局副本，保留可用布局和恢复入口。
 - 用户关心小幅移动控制视角、微调、转向、停止、长时间舒适度，以及单指条件下完成不同动作。
-- “一边前进一边移动视角”曾被提出为需求，但不等于授权新增摇杆、保持机制、宏或多指方案。
+- 新版用左手 MOVE 锁定共享 Xbox 360 的左摇杆方向，右手可同时移动视角或按键。左手 MOVE 的操作见[第 2.4 节](#24-统一接收器与新版左手方案)。
 
 ### 2.2 配置界面
 
@@ -191,7 +256,7 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 - 通过左键完成，不依赖右键、滚轮、实体键盘快捷键或 Enter。
 - 绑定选择提供可点击目录，不能要求手输扫描码、内部枚举或手改 JSON。
 - 不要求用户自己在失去输入时运行 PowerShell、ADB 或恢复命令。
-- 手机布局编辑采用电脑端完整、清晰、等比例的竖屏预览；用户接受独立大布局编辑窗口。
+- 右手手机布局编辑采用电脑端完整、清晰、等比例的竖屏预览，用户接受独立大布局编辑窗口。新版左手的整个操作区就是一个键，无需布局编辑器。
 - 用户不需要额外的局部放大和顶部/中部/底部定位功能。
 - 不自行增加多指、陀螺仪、加速度计、自动游戏识别、账号或云同步。
 
@@ -205,6 +270,68 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 - 不能靠调 Motion 参数掩盖日志、资源争用、线程或协议问题。
 - 用户重视稳定、可控、微调与长时间舒适度；不能只按最低延迟数字评判方案。
 - 不因代码量、开发难度或价格直接否定有明确收益的方案；金钱成本、供应商许可、离线可用性、驱动维护和恢复依赖应分别评估。
+
+### 2.4 统一接收器与新版左手方案
+
+**2026-11-26 已确定采用共享手柄方案。** 临时接收器已完成双手机实测，正式统一 App 和 Receiver 待开发。`C:\leftpad` 仅用于参考功能和操作行为。新版左手功能按 `C:\rightpad` 的架构独立实现，禁止照搬旧实现或直接复制粘贴旧项目代码。两份源码和仓库地址见[第 5 节](#5-主要路径与运行依赖)。
+
+- **手机选左右手。** 两部手机安装同一个 Android App，各自在 App 内点击选择左手或右手界面及功能。左手整块屏幕的触控区只作一个键，手指可始终停在同一位置。
+- **电脑选左手用途。** 同一个 Windows Receiver 提供左手、右手两页设置。切换设置页面时两部手机仍可同时输入。新版左手页可选 A、B、X、Y 或 MOVE。左手双击打开共用环形菜单。
+
+| 左手用途 | 整块触控区的操作 |
+|---|---|
+| Xbox 360 的 A、B、X、Y | 四项分别可选。第一次按下立即输出所选面键，按住期间持续输出，抬手释放。第一次短按后在设定间隔内再次按下时，菜单打开并接管第二次触摸。 |
+| MOVE | 左手按下时，以当时的 Windows 光标位置为中心。左手原地按住，右手移动光标，为共享 Xbox 360 的左摇杆指定方向。松手后锁定最后选中的方向并持续行走。再次按住并选向可以转向，点一下且期间未选出方向则松手停车。连续两次点击均未选出方向时，第二次松手打开左手环形菜单。 |
+
+菜单打开后，右手用光标选槽位，左手再按下确认并关闭菜单，松手释放所选动作。小米触控板单击也可关闭菜单，并照常发送一次鼠标左键。左手双击间隔在接收器设置，保存后应用到下一组双击。
+
+旧版行为参考取自 `feature/radial-action-press-release-v1` 的 `6dd1664`。[MOVE 选向与锁定](C:/leftpad/pc_ds4_server/PcDs4Server/VirtualJoystickController.cs) · [双击判定](C:/leftpad/pc_ds4_server/PcDs4Server/RadialTriggerRecognizers.cs) · [菜单动作按下与释放测试](C:/leftpad/pc_ds4_server/PcDs4Server.Tests/RadialActionPressSessionTests.cs)
+
+**统一 Receiver 的手柄输出。** 两部手机各自维护本手正在按住的键和摇杆状态，Receiver 合并后向同一只 `libvirtualhid` Xbox 360 提交完整报告。左手 MOVE 锁定时，右手按键或松键均保留该方向；两手同时按住同一个键时，直到两手都松开才释放。一部手机断开时清除该手的输入，另一手继续工作。右手触控板沿用相对鼠标输出。Steam Input 保持开启，每款游戏可为这只手柄设置布局。
+
+**共享方案的验收。** 《哈迪斯》已验证 MOVE 选向、松手锁定、右手动作、鼠标移动和点按停车。《赛博朋克 2077》已验证将共享 Xbox 的 X 映射为左摇杆前推时，右手跳跃和转视角能与持续前进配合。共享布局的保存与重启后加载，以及《地平线：西之绝境》在共享模式下的表现，仍待验证。
+
+**按游戏记录的鼠标与手柄兼容性。** 用户目前在《瑞奇与叮当：时空跳转》和《地平线：西之绝境》中遇到鼠标与手柄同时使用时的冲突，其他玩过的游戏暂未发现同类问题。《地平线》的双手柄对照中，左手持续前进时移动鼠标会停步，鼠标静止后恢复。改用左手 W 扫描码、右手在 Steam 布局中绑定键盘空格后，已验证跳跃落地和鼠标转视角时都能持续前进。《瑞奇与叮当》已验证一种可用组合：左手 MOVE 用 W 扫描码锁定前进，右手跳跃和鼠标转视角均可继续操作。现有结果仅适用于各自实测的游戏、布局和输入组合。
+
+**早期双手柄方案的背景。** 用户曾遇到共用手柄时前进被打断、Steam 布局无法保存，因此先测试了左 DS4 与右 Xbox 360。用户此前记得的一次成功组合是旧 LeftPad 的 DS4 配合 Moonlight 的 Xbox 360。以下按时间保留测试记录。
+
+**2026-11-25《地平线：西之绝境》对照。** 右手固定使用 rightpad 的 Xbox 360 和鼠标。左手先用独立验证程序通过 libvirtualhid 创建 DS4，再换回旧 LeftPad 的 ViGEmBus DS4。Steam 两次均识别出 PS4 手柄。用户反馈两轮均可锁定前进，但前进时右手按键失效，移动鼠标时人物暂停，鼠标停下后又继续前进。第二轮右手成功提交手柄报告的时间集中在 MOVE 松开前，单独在松开后按键仍需复测。两只手柄重启后的布局持久性也待验证。[旧 LeftPad 接收器说明](C:/leftpad/README.txt) · [rightpad 手柄创建代码](../windows/native/Rightpad.VirtualHid/gamepad_session.hpp)
+
+**Moonlight 对照与 MOVE 显示。** 同日在《地平线：西之绝境》换用 Moonlight 操作右手时，用户反馈按键与移动仍有相同现象。19:14 的 Steam 日志显示游戏同时加载了三只手柄：旧 LeftPad 的 DS4、Moonlight 的 Xbox 360 和仍在线的 rightpad Xbox 360。19:28:58 至 19:29:03，游戏保持前台，旧 LeftPad 的摇杆窗口在按住 MOVE 时可见约 5 秒，松手后隐藏。用户在电脑屏幕上看到了摇杆，并确认之前因图案较小而漏看。右手按键与鼠标移动对持续前进的影响仍待定位。
+
+**跳跃键的静止／行走对照。** 19:32 的同一游戏场景中，人物静止时按 Moonlight 手柄的跳跃键可以起跳。旧 LeftPad 于 19:32:55 松开 MOVE、人物保持前进后，再按同一个键无法起跳。用户确认正常游玩时可以边前进边跳跃。19:33:05 单击 MOVE 停车。全程游戏在前台，rightpad 手机断开，接收器的手柄提交计数保持 4375。Steam 为该游戏加载了三只手柄，左手 DS4（1）的布局日志为 `uses xinput: true`，Moonlight Xbox 360（2）为 `mapping uses xinput: false`。这次对照确认了跳跃失效的触发条件，尚未定位输入在哪一层被忽略。
+
+**同一只 DS4 的移动与跳跃对照通过。** 21:27 在《地平线：西之绝境》中，两次跳跃均由旧 LeftPad 的 DS4 × 发出。21:27:24 站立时点 ×，随后按住 MOVE 选向并松开，21:27:36 持续前进时再点 ×，21:27:39 点 MOVE 停车。用户确认这轮通过。19:32 和 21:27 两轮 Steam 均为该游戏加载三只手柄。在这组实测中，左 DS4 同时承担移动和跳跃可用，左 DS4 持续前进时由 Moonlight Xbox 360 发跳跃失败。Steam 映射、游戏对多手柄输入的处理和第三只手柄的影响尚未分开验证；鼠标移动打断前进仍是独立现象。
+
+**移除第三只手柄后仍复现。** 21:36 临时停止 rightpad 接收服务，释放其 Xbox 360。21:36:44 Steam 给《地平线：西之绝境》仅加载旧 LeftPad DS4（1）和 Moonlight Xbox 360（2）。用户确认，站立时 Moonlight 跳跃生效；21:37:06 松开 MOVE、左手锁定前进后，同一个跳跃键失效。移动鼠标时前进中断，鼠标静止后又自行恢复前进。21:37:16 单击 MOVE 停车，随后 rightpad 服务和原 500 Hz 档位已恢复。两只手柄足以复现这两项现象。测试期间尚未同时采集 Windows 实际收到的 DS4 摇杆值和 Xbox 按键状态，输入在哪一层受到影响仍待确认。
+
+**Windows 同时读到两只手柄的输入。** 21:44 在同一游戏前台，用后台非独占 DirectInput 读取旧 LeftPad DS4 和 Moonlight Xbox 360，并同步记录 Windows 光标位置。站立时 Xbox 多次出现按钮位 `0x0200`；松开 MOVE 后，同一按钮位仍多次按下和释放，此时 DS4 左摇杆保持在 (12288, 7168)。从松开到停车前选取的连续 262 条记录中，光标出现 24 个不同位置，左摇杆读数始终相同。21:44:49 单击 MOVE 停车，摇杆随后回中至 (32767, 32767)。用户确认同一轮游戏画面仍表现为前进时无法跳跃、移动鼠标时停步。Windows 设备层能同时观察到两个输入，Steam 映射和游戏如何处理它们仍待区分。正式 rightpad 已恢复 500 Hz。[原始采样](C:/rightpad-artifacts/test-results/20261125-leftpad-observe-1795614225571/input.csv)
+
+**左手 × 映射 W 的对照。** 21:59，Steam Input 保持启用。用户把旧 LeftPad 的 DS4 × 映射为键盘 W。本轮只按住 ×，DS4 摇杆居中，右手仍用 Moonlight。用户确认，移动鼠标时可以继续前进，按右手跳跃键后人物成功起跳，落地后站住；左手仍按着 ×，人物也未自行恢复前进。Windows 读到右手在 21:59:23.007 按下跳跃对应的按钮位 `0x0200`，左手 DS4 的 × 持续按下至 21:59:36.928。本轮采集的是手柄和光标状态，落地时 Windows 的 W 键状态仍待复测。[原始采样](C:/rightpad-artifacts/test-results/20261125-leftpad-cross-w-1795615132623/input.csv)
+
+**× → W 与右手跳跃的同步采样。** 22:19 的双手柄对照中，游戏保持前台。22:19:33.021 左手 DS4 × 与 Windows W 均为按下；22:19:34.499 右手 Xbox 跳跃按钮按下，22:19:34.530 松开。此后约 13.5 秒内，所有采样均显示 × 和 W 保持按下，直到 22:19:48.044 左手释放，两者一起归零。用户确认人物落地后仍站在原地。这次停步发生时，Windows 仍读到 W 持续按下。Steam 与游戏内部如何处理这段输入仍待区分。rightpad 接收服务已恢复 500 Hz。[原始采样](C:/rightpad-artifacts/test-results/20261125-leftpad-w-state-1795616344229/input.csv)
+
+**W + Space 对照通过。** 22:26 在《地平线：西之绝境》中保持 Steam Input 启用，旧 LeftPad DS4 的 × 仍映射为 W，用户把 Moonlight Xbox 360 的同一个跳跃按钮从游戏“跳跃”动作改为键盘空格。Windows 记录到 W 持续按下约 15 秒，期间三次 Space 按下与释放，W 始终保持。用户确认人物能在前进中起跳，落地后继续前进。此结果对应左手按住 ×、右手使用 Moonlight 的组合；新版 MOVE 的模拟摇杆选向、松手锁定以及右手换回 rightpad 后的表现仍待验证。[原始采样](C:/rightpad-artifacts/test-results/20261125-leftpad-w-space-1795616715957/input.csv)
+
+**旧 MOVE 锁定摇杆 + 右手 Space。** 22:29 同一游戏、同一双手柄组合，左手改回旧 MOVE 选向并松手锁定，右手保留 Moonlight 跳跃按钮到空格的映射。用户确认这时可以在前进中起跳，但移动鼠标仍会打断前进。停车前的 264 条采样中，DS4 摇杆保持同一前推值，W 始终未按下，Windows 记录到 5 次空格按下和释放。每次空格前后也有光标位置变化。结合 21:59 的 × → W 对照，目前在本游戏中，键盘前进与鼠标转视角可以并用，模拟摇杆锁定前进与鼠标转视角仍有冲突。右手换回 rightpad 以及用 Steam 布局把锁定摇杆映射成 WASD 均待实测。[本轮原始采样](C:/rightpad-artifacts/test-results/20261125-leftpad-move-space-1795616909573/input.csv)
+
+**22:39 右手换回 rightpad。** Steam Input 开启，旧 LeftPad 输出 DS4，右手 rightpad 输出相对鼠标和 Xbox 360。用户已将 Xbox B 绑定为游戏原生「跳跃／抓钩」。22:39:51 松开 MOVE 后，rightpad 接收器记录到多次 B 键成功提交，游戏保持前台。用户确认持续前进时跳跃无效，移动鼠标仍会打断前进。本轮未取得 Windows 左摇杆轴采样。后续用 rightpad 测右手，保留左手任意角度模拟移动。键盘映射仅作既有排查记录。
+
+用户确认，测试时右手 Xbox 360 在 Steam 界面里的「右摇杆行为」一直为「无」。此前根据布局文件中的 `Move` 条目推断右摇杆实际参与移动，证据不足。Steam 日志记录了该游戏的布局选择与激活，未记录本轮游戏实际采纳的摇杆动作。右摇杆保持现有设置。前进中右手原生跳跃无效、移动鼠标打断前进这两项现象均待定位。
+
+**《赛博朋克 2077》普通按键对照，两轮通过（2026-11-25）。** 用户在窗口模式下开启 Steam Input，把旧 LeftPad 的 DS4 × 映射为左摇杆前推（`LSTICK_UP`）。右手使用 rightpad 的相对鼠标和独立 Xbox 360。23:07 和 23:09 两轮，Windows 均读到左手 × 持续按住约 12 秒。用户确认两次都能在前进中用右手跳跃，滑动右手转视角也能持续前进。这验证了本游戏中普通左手按键与右手可同时工作。用户通常在第一人称游戏中使用普通按键，本轮验收范围为按住 × 期间的配合；新版 MOVE 的任意角度选向、松手锁定和统一接收器仍待验证。《西之绝境》的结果单独保留，两款游戏使用了不同的左手操作和 Steam 布局。
+
+**《哈迪斯》MOVE 配合测试通过（2026-11-25）。** Steam Input 开启，左手用旧 LeftPad 的 DS4，右手用 rightpad 的 Xbox 360 和相对鼠标。左手按住 MOVE 5 秒，右手滑动选向，松开 MOVE 后锁定行走，约 10 秒后单击 MOVE 停车。23:30 最后一轮，用户确认两个右手按键对应的动作均生效，动作结束后人物继续向左走，单独移动鼠标也未打断行走。Windows 在松手至停车采样窗口中记录到 220 次向左、1 次回中，以及两种右手按键状态；停车后 DS4 左摇杆回中。这组实测可作为统一接收器重写 MOVE 后在本游戏的验收基准。
+
+**《赛博朋克 2077》左手切换为 libvirtualhid 后复测通过（2026-11-25）。** 23:39，旧左手机 App 连接独立验证程序 `LeftPadDs4Probe`，由 libvirtualhid 创建 DS4；右手继续使用 rightpad 的 libvirtualhid Xbox 360 和相对鼠标。沿用 23:07、23:09 两轮 ViGEmBus DS4 对照的 Steam Input 绑定，左手 × 映射为左摇杆前推。Windows 读到 × 持续按住约 12 秒，其间右手 Xbox 按键生效于设备层，最后 × 释放。用户确认游戏中能在前进时跳跃、落地后继续走，移动鼠标转视角也未打断前进。该结果验证了两个独立接收器下的普通按键配合。《哈迪斯》前述 MOVE 测试使用的是旧 LeftPad 的 ViGEmBus DS4；libvirtualhid DS4 的 MOVE 选向与松手锁定仍待在该游戏复测。
+
+**《哈迪斯》左手 libvirtualhid DS4 的 MOVE 复测通过（2026-11-25）。** 23:46，旧左手机 App 连接独立验证程序 `LeftPadDs4Probe`，右手使用正式 rightpad 接收器的 Xbox 360 和相对鼠标，Steam Input 保持开启。用户确认：按住 MOVE 时用右手选方向，松手后人物持续沿该方向行走；行走中右手动作键生效；单独移动鼠标时人物继续走；最后单击 MOVE 能停车。松手后的 10 秒内，Windows 的 224 次采样均记录到同一左摇杆轴值 (65015, 27391)，期间也读到右手 Xbox 按键，停车后左摇杆回中至 (32767, 32767)。统一接收器接入左手功能后，可沿用这四项作为 MOVE 的游戏验收条件。
+
+**《哈迪斯》共享一只 libvirtualhid Xbox 360 的对照通过（2026-11-25 23:55）。** 临时接收器同时接收两部手机，把左手 MOVE 的摇杆轴与右手按键合成一份完整报告。右手相对鼠标照常输出。Windows 在测试中枚举到一只 Xbox 360。MOVE 松手后的 221 次采样中，左摇杆始终为 (1024, 40310)，其中右手无键 189 次、按钮位 `0x0080` 26 次、`0x0400` 6 次。点 MOVE 后摇杆回中。用户确认游戏中右手两个动作均生效，动作结束后人物继续沿锁定方向行走，单独移动鼠标也未打断行走。共享设备的 Steam 布局保存与重启后是否保留仍待验证。试验后已恢复左 libvirtualhid DS4、右正式 Xbox 360 和 500 Hz，两部手机重连，设置文件哈希一致。
+
+**11 月 26 日 00:00 共享手柄继续试用。** 用户要求保持共享模式，等其明确要求再恢复。两部手机已连接同一试验接收器，Windows 枚举到一只 libvirtualhid Xbox 360，右手保持 500 Hz。本轮《哈迪斯》MOVE 松手后的 223 次采样中，摇杆方向保持不变，期间出现两种右手按键状态，点 MOVE 后摇杆回中。此轮游戏画面待用户反馈。已取消健康运行时的定时回退，故障恢复保护仍运行。接手时先查实时状态；本轮独立恢复程序读取[本轮计划](C:/Users/zhq/AppData/Local/Temp/RightpadSharedTrial-bbdaf4d11a4049d089a093eeb1954422/plan.json)。
+
+**11 月 26 日 00:09，《赛博朋克 2077》共享 Xbox 的左手 × 测试通过。** 临时共享接收器已从上一轮 MOVE 版直接切到支持普通 × 的版本。左手机 × 输出 Xbox X，当前游戏的 Xbox 布局将 X 映射为左摇杆前推，Y 映射为空格。Windows 仅枚举到一只 Xbox 360，读到 X 连续按住约 12 秒，其间有 11 条采样同时读到另一个手柄按键，最后 X 释放。用户确认前进中可以跳跃，落地后继续走，单独滑动右手转视角也能持续前进。继续保持共享模式及 500 Hz，用户要求恢复时使用[当前试验计划](C:/Users/zhq/AppData/Local/Temp/RightpadSharedTrial-8fe8bde765744a2896de522a43f8a9df/plan.json)。
 
 ## 3. 协作、授权与提示词习惯
 
@@ -233,9 +360,29 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 ### 3.2 实际测试由用户完成
 
-用户已明确“实际测试我自己来”。最近任务没有授权代理操作游戏、ADB 触摸注入或合成生产鼠标/键盘/手柄输入。
+用户负责游戏内的实际操作和验收。普通开发、排查和阅读交接文档沿用这一约定。用户明确发起的倒计时对照采用第 3.3 节的分工，Codex 执行当轮约定的左手机动作。
 
 优先用 fake 输出、隔离端口和回环通信验证故障。用户自然使用产生的日志用于只读分析，真人验收按用户实际反馈记录。故障复现不要求用户用第二根手指或切断正在使用的输入链路。
+
+### 3.3 桌面倒计时游戏对照
+
+倒计时用来提示双方何时操作。每轮的测试内容、倒计时长、按住多久、何时松开或单击、由谁操作及要观察什么，都可按用户最新要求随时调整，屏幕提示也随之更新。用户只说“再来一次”时，沿用上一轮安排；同时提出改动时，按新要求执行。用户玩窗口模式时偏好把提示放在桌面右上角，也接受屏幕中间。提示窗保持游戏焦点，开始前给用户留出切回游戏的时间。
+
+**历史示例：《地平线》的 MOVE 对照。** 当时约定倒计时 10 秒、按住 5 秒、松开后等 10 秒再单击。该轮先核对左手机上的 MOVE 位置，等手机连接且游戏在前台后开始计时。Codex 通过 ADB 操作左手机，用户用右手选向、跳跃和转视角。下表记录该轮实际安排。
+
+| 从倒计时开始 | Codex 与屏幕提示 | 用户操作与观察 |
+|---|---|---|
+| 0–10 秒 | 显示 10 秒倒计时。 | 切回后保持游戏在前台，让人物站定。 |
+| 10–15 秒 | 按住左手 MOVE 5 秒，提示选方向。 | 看到虚拟摇杆后，用右手在 rightpad 上向上滑，选定前进方向。 |
+| 15–20 秒 | 松开 MOVE，提示“测跳跃”。 | 先看松手后能否持续前进，再按一次右手跳跃，观察能否起跳、落地后是否继续走。 |
+| 20–25 秒 | 提示“移动鼠标”。 | 单独用右手转视角，观察前进是否中断；若停步，留意鼠标静止后是否恢复。 |
+| 约 25 秒 | 距松开 MOVE 已过 10 秒，单击一次 MOVE 停车。 | 观察人物是否停下。 |
+
+普通 × 按键另按当轮指定时长按住再松开。例如《赛博朋克 2077》测的是按住 × 前进期间的右手动作。这类对照的起止点按普通按键记录，MOVE 的松手锁定和点按停车仅适用于 MOVE 轮次。
+
+**记录和收尾。** 记下游戏、Steam Input 布局中的实际绑定、左右手输出方式，以及当轮所测动作的关键时间。例如测 MOVE 时记录按下、锁定和停车。测 W 与空格时，对齐两键的按下和释放，查看跳跃发生时 W 是否仍保持。日志说明接收器或 Windows 收到了什么，人物能否前进、跳跃落地、转视角和停车由用户看画面确认。若游戏失去焦点或连接中断，结束该轮并释放测试按键。若临时切换了左手接收器，结束后恢复原接收器，核对左手机重新连接和右手正式接收器状态。最近一次的[倒计时工具源码](C:/Users/zhq/AppData/Local/Temp/LeftPadHorizonMove-1795669785183/Program.cs)、[MOVE 日志](C:/Users/zhq/AppData/Local/Temp/LeftPadHorizonSpace-1795670038244/trace.log)和[W 与空格采样](C:/Users/zhq/AppData/Local/Temp/LeftPadHorizonSpace-1795670038244/key-states.log)可供参照。
+
+**后续复测的程序路径。** 前几轮把监听左手机连接的测试接收器复制到不同临时目录，Windows 按 EXE 完整路径匹配防火墙规则，因此在倒计时开始前重复弹窗。后续同类复测从同一个固定完整路径启动测试接收器，每轮日志单独保存；就绪标记按本轮实际连接重新生成。上面的临时目录是历史证据，固定启动路径尚待首次采用。
 
 ## 4. 可能中断输入时的恢复要求
 
@@ -264,6 +411,7 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 ### 4.3 运行实例与控制恢复
 
+- 若开发中暂时断开右手 rightpad，执行者应在本轮结束前恢复右手手机与 Receiver 的连接及桌面输入。若候选版本无法恢复控制，使用已验证可用的版本恢复。用户重新能用右手移动光标、点击桌面，是实际控制恢复的判断依据。
 - 持久 Receiver 应通过批准的独立启动方式运行，避免继承 agent shell 的终止生命周期。
 - 核对实际 PID、创建时间、EXE 路径、DLL 哈希、当前用户、与 explorer 对应的交互 Session、Medium 权限和 Default 桌面。
 - 停止旧实例后核对退出及 UDP 50000／50001 释放，再核对新实例和监听归属。
@@ -274,9 +422,15 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 ## 5. 主要路径与运行依赖
 
+两个项目的本地源码目录都直接位于 **C 盘根目录 `C:\`**。
+
+| 项目 | 本地源码目录 | GitHub 仓库地址 |
+|---|---|---|
+| rightpad（右手） | `C:\rightpad` | [https://github.com/zhqxbmgit/rightpad.git](https://github.com/zhqxbmgit/rightpad) |
+| LeftPad（左手） | `C:\leftpad` | [https://github.com/zhqxbmgit/leftpad.git](https://github.com/zhqxbmgit/leftpad) |
+
 | 类别 | 位置或说明 |
 |---|---|
-| 主项目源码 | `C:\rightpad` |
 | 当前推荐开发入口 | `C:\rightpad\tools\Invoke-Development.ps1` |
 | 外部产物根配置 | `C:\rightpad\artifact-root.txt`，当前默认 `C:\rightpad-artifacts` |
 | Windows 安装版入口 | 安装完成后为 `C:\Program Files\rightpad Receiver\app\Rightpad.Receiver.exe`，从开始菜单打开 **rightpad Receiver** |
@@ -288,8 +442,6 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 | 手机包名 | `com.rightpad.capture` |
 | 手机主界面 | `com.rightpad.capture/.MainActivity` |
 | 手机布局 | App 私有 `files/screen-controls.properties` |
-| 左手配套项目 | `C:\leftpad`，与 rightpad 组成双手机输入，源码单独维护 |
-| LeftPad GitHub 仓库 | <https://github.com/zhqxbmgit/leftpad.git> |
 
 核对 LeftPad 的实现时优先查看 `C:\leftpad`，版本以当轮分支和提交为准。用户指出 DeepSeek 不方便访问 GitHub。[LeftPad 连接说明](C:/leftpad/README.txt)
 
@@ -709,12 +861,12 @@ Windows 已有自包含安装包和本机覆盖实测。现用 Android 继续使
 - 开发脚本、local.properties 和本轮恢复脚本存在本机路径、用户、会话、设备地址假设，不能原样当跨机安装器。
 - 继续开发还需恢复 SDK/JDK/编译工具及相关路径；只运行现成版不需要完整开发环境。
 
-用户已明确新电脑有其他操作方法。本机切换前按当轮核对实际可用的备用操作与恢复入口。[Windows 安装、覆盖与恢复](WINDOWS_INSTALLER.md)
+用户曾说明新电脑有其他操作方法。当前开发用电脑只靠右手 rightpad 控制，本机切换前按第 4 节准备独立恢复入口。[Windows 安装、覆盖与恢复](WINDOWS_INSTALLER.md)
 
 ### 12.2 换手机
 
 - 当前仅 Android 客户端，没有 iPhone 版本。
-- 当前 `minSdk=34`，即 Android 14；`targetSdk=36`。最低版本满足不代表所有机型、系统限制和触觉体验都已验证。
+- 统一 App 的 `minSdk=31`、`targetSdk=36`。三星 SM-G9910 使用 Android 12。Android 12／12L／13 直接进入左手模式，Android 14 及以上可选左右手。用户决定保留 Android 12 支持，等以后换新手机后再结束。正式右手旧 APK 的最低版本仍为 Android 14。
 - 用户明确不需要保存或迁移布局。换新手机可从默认布局开始，布局导入导出已从计划移除。现用手机的布局由现有 App 正常保存。Manifest 当前为 `allowBackup=false`。
 - **Android 正式签名与发布 APK 继续暂缓。** 原版调试签名 APK 曾与 0.1.0.2 在本机联机，最新运行组合见第 8 节。用户目前继续使用小米 14，暂不考虑换手机和 iPhone 移植。
 - 触摸采样、密度和振动硬件可能不同，相同参数不保证完全相同体感；不因此自动改 Motion 或加补偿。
@@ -780,7 +932,7 @@ Windows 已有自包含安装包和本机覆盖实测。现用 Android 继续使
 
 ## 15. 可直接贴给新对话的开场文字
 
-> 请先完整阅读 `C:\rightpad\docs\NEW_CHAT_HANDOFF.md`，再按我的当轮要求继续。LeftPad 和 rightpad 是一套组合。我左手用一部手机单指操作 LeftPad，可以单击、双击和按住，无法滑动。我右手用另一部竖屏手机单指操作 rightpad。以后两个 Receiver 会在同一台 Windows 电脑、同一局域网内同时运行，两部手机各连对应的 Receiver。两个环形菜单每次只打开一个。涉及中断输入时，先核对当轮的备用操作和独立恢复。先建立上下文，暂不修改程序、配置或运行环境。说“写提示词”时，请给出可复制的提示词及执行者、模式、推理强度和速度建议。日常使用和游戏体验由我验收。
+> 请先完整阅读 `C:\rightpad\docs\NEW_CHAT_HANDOFF.md`，重点看开头的“2026-11-26 新对话接手状态”、第 2.4 节的统一方案和第 3.3 节的桌面倒计时游戏对照。倒计时实验的内容和时间可随时按我当轮的要求调整。`C:\leftpad` 仅用于参考功能和操作行为。新版左手功能按 `C:\rightpad` 的架构独立实现，禁止照搬旧实现或直接复制粘贴旧项目代码。正式方案是两部手机共用同一只 `libvirtualhid` Xbox 360。《瑞奇与叮当：时空跳转》的 MOVE 扫描码测试已通过。最近一轮《地平线：西之绝境》使用相同的 W 扫描码，右手跳跃按钮改绑键盘空格后，落地继续前进，移动鼠标也未打断。右手 rightpad 是我控制电脑的唯一方式。先建立上下文，只读核对当前状态，等我给出下一项具体任务。
 
 ## 16. 后续维护约定
 

@@ -105,13 +105,40 @@ internal sealed class SettingsFileStore(string path)
                     CField("velocityThreshold", 2, Cz1Parameters.StopVelocityRange));
             }
             var modeControl = new ModeBinding();
+            if (root.TryGetProperty("leftMoveEnabled", out var move))
+            {
+                if (move.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    settings = settings with { LeftMoveEnabled = move.GetBoolean() };
+                else fallback = true;
+            }
+            if (root.TryGetProperty("leftFaceButton", out var left))
+            {
+                if (left.ValueKind == JsonValueKind.Number && left.TryGetUInt16(out var value) &&
+                    RuntimeSettings.IsFaceButton((XboxGamepadButtons)value))
+                    settings = settings with { LeftFaceButton = (XboxGamepadButtons)value };
+                else fallback = true;
+            }
+            if (root.TryGetProperty("leftRing", out var ring))
+            {
+                try
+                {
+                    var loaded = ring.Deserialize<LeftRingSettings>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (loaded?.IsValid == true) settings = settings with { LeftRing = loaded };
+                    else fallback = true;
+                }
+                catch (JsonException) { fallback = true; }
+            }
             if(root.TryGetProperty("modeControl",out var mc)) {
                 try {
                     var loaded=mc.Deserialize<ModeBinding>(new JsonSerializerOptions { PropertyNameCaseInsensitive=true });
                     if(loaded?.IsValid==true) modeControl=loaded; else fallback=true;
                 } catch(JsonException) { fallback=true; }
             }
-            settings = settings with { Controls = controls, TouchMode = touchMode, Cz1 = cz1, ModeControl = modeControl };
+            settings = settings with {
+                Controls = controls, TouchMode = touchMode, Cz1 = cz1, ModeControl = modeControl,
+                LeftDoubleTapIntervalMs = (int)ReadOptional("leftMoveDoubleTapIntervalMs", RuntimeSettings.DefaultLeftDoubleTapIntervalMs,
+                    RuntimeSettings.MinLeftDoubleTapIntervalMs, RuntimeSettings.MaxLeftDoubleTapIntervalMs, true)
+            };
             string? warning = fallback ? "Some settings were invalid or missing. Defaults were used for those fields." : null;
             if (cz1Fallback) warning = (warning is null ? "" : warning + " ") + "C-Z1 settings were invalid or incomplete; invalid fields use production defaults.";
             return (settings, warning);
@@ -218,9 +245,9 @@ internal sealed class SettingsFileStore(string path)
                         catch (JsonException) { }
                     }
                     Merge(merged, known);
-                    // This is a known retired field, not an unknown extension.
-                    // Preserve the existing migration contract on explicit Save.
+                    // Remove retired fields on Save while retaining unrelated extensions.
                     merged.Remove("motionCadenceHz");
+                    if (merged["leftRing"] is JsonObject leftRing) leftRing.Remove("enabled");
                     string json = merged.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
                     await File.WriteAllTextAsync(temporary, json).ConfigureAwait(false);
                     File.Move(temporary, target, overwrite: true);

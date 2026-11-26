@@ -1,5 +1,119 @@
 # GAMEPAD_STATE v2 (current Phases 3–6B contract)
 
+## Left-hand contact stream (2026-11-26)
+
+Both roles use the same Android package, discovery responder and UDP 50000.
+On Android 12 and 13 (API 31–33), the App opens directly in left-hand mode.
+The Back menu offers continue and exit. On Android 14 and later, a fresh
+installation waits for role selection before discovery. An existing
+right-hand layout selects the right-hand startup path on upgrade. Role choice
+is local to the phone. Right-hand Settings and the left-hand system Back menu
+allow changing it on Android 14 and later. In the Receiver's left-hand page,
+Save selects Xbox A, B, X, Y or MOVE for the full-screen button. The default is
+X. Each accepted face press keeps its binding until release. Page navigation is
+independent of either phone's input.
+
+The left-hand role sends only its contact stream after discovery. Each datagram
+is 19 bytes, little-endian, with unsigned fields:
+
+| Offset | Bytes | Value |
+|---|---|---|
+| 0 | 1 | Version 2 |
+| 1 | 1 | Type 11, left-hand contact |
+| 2 | 8 | Random sender run for this route |
+| 10 | 4 | Serial, advancing for every new state or refresh |
+| 14 | 4 | Contact number, incremented on DOWN |
+| 18 | 1 | Idle (0), down (1), held refresh (2), end route (3), confirmed UP (4) |
+
+Edges use three identical datagrams. The worker refreshes a held contact every
+100 ms and idle presence every 500 ms. The receiver uses a separate left-hand
+run, source address, uint32 serial window and 300 ms hold lease. It admits idle
+or DOWN for a new run. A held refresh can sustain an admitted contact. After
+expiry a new DOWN is needed to press again. Explicit retirement or replacement
+releases the left contribution and fences that run. Idle presence expires after
+two seconds. Backgrounding, target loss and role changes retire the old route.
+As with other UDP edges, delivery of a short tap is best effort.
+
+Receiver combines the left button with the existing right Screen Controls and
+Mode contributions under the same device lock. A release affects only its source.
+The right-hand presence, touch, feedback, relative mouse and type5 paths retain
+their independent identities. The cross-language isolated fixture is available
+via the Windows test executable's `--shared-phone-loopback <java> <jvm-tests-dir>`
+after the Android host suite compiles the two production senders.
+
+### Left-hand MOVE
+
+Saving MOVE uses the same left-hand surface, discovery and shared Xbox. The
+Receiver anchors its non-activating stick overlay at the real Windows cursor on
+DOWN and snapshots the right-hand mouse's cumulative submitted X/Y counts.
+While held it samples both totals together at up to 60 Hz and once more on confirmed UP.
+The difference from the DOWN totals drives the overlay knob and the stick, including
+when a game pins the cursor. The mouse continues to receive its normal relative reports.
+Beyond a radius of two mouse counts it writes a full-magnitude left-stick
+direction (positive Y is up). Returning to the neutral circle after a selection
+centers the stick while held. On UP it locks the last selected direction. A new
+hold retains the old lock until a direction is selected or a stationary tap
+releases it. Right-hand buttons and relative mouse continue independently.
+
+The new left sender emits phase 4 for a normal UP and then immediately sends
+the legacy idle edge for face-only receivers. Both edges carry the same contact
+number and distinct advancing serials. Cancellation retires the run. Only an
+UP matching an admitted, unexpired MOVE contact may lock it. A legacy idle
+can release a face or cancel a selection, and idle heartbeats after a confirmed
+UP preserve the lock. A lost hold lease, lost left presence, run retirement,
+cursor failure, or switching away from MOVE clears the left contribution.
+Left-stick ownership returns to the right report when MOVE is neutral.
+The saved face selection is preserved separately from the MOVE option.
+
+### Left-hand Ring
+
+The current left purpose also opens the Ring on a qualifying double tap.
+
+- With **A, B, X or Y**, the first DOWN presses the face button immediately.
+  Its matching UP releases it. If the first press lasted at most 300 ms and
+  the next DOWN is within the double-tap interval, the second DOWN opens the
+  Ring. The Ring consumes that whole contact, including its UP.
+- With **MOVE**, both contacts must stay within the two-count neutral radius
+  and last at most 300 ms each. The first UP stops the stick immediately. The
+  second confirmed UP opens the Ring. A direction sampled during either contact
+  uses the ordinary MOVE selection and lock behavior.
+
+The **左手双击间隔** setting on the **左手** page measures the gap from the first
+UP to the second DOWN. The range is 50 to 1000 whole milliseconds, with 150 ms
+by default. Save uses the existing `leftMoveDoubleTapIntervalMs` field and
+applies the new interval to fresh pairs. An open Ring or a held slot can finish
+normally. A contact gap, canceled or expired hold, invalid MOVE sample,
+connection loss, saved purpose change, or opening the right Ring clears the
+incomplete pair.
+
+The same slot editor is available for all five choices. Each of the six slots
+can bind a keyboard key or an Xbox button or trigger. The common Save persists
+the slots and size under `leftRing`. Old standalone menu settings keep their
+slots, size and saved face selection. The retired `enabled` flag is removed on
+Save.
+
+The Ring opens at the current system cursor. Right Touch moves the cursor
+through the selected Motion engine. A fresh left DOWN samples the current
+cursor position, closes the Ring and presses the selected binding. A matching
+UP releases that binding, even if the cursor has moved.
+Confirming within the inclusive 12 DIP center or on an unbound slot just closes
+the Ring. A game that holds the system cursor at the opening point keeps this
+menu in its neutral zone.
+
+The receiver grants menu ownership to the first hand to open it. The left
+hand confirms its own slot. A fresh tap on the right touchpad also closes the
+left Ring from any cursor position and sends the ordinary Windows left click.
+The tap closes the menu without executing the highlighted slot. Tap duration
+and movement use the receiver's normal right touchpad limits. A swipe
+continues to navigate. A contact already in progress when the menu opens
+cannot dismiss it. The following fresh contact starts ordinary right touchpad
+input.
+Right screen buttons keep contributing to the shared Xbox. Both hands can hold
+the same output until its final owner releases it. Changing slots or size takes
+effect on the next opening. Changing the saved left purpose, losing the left
+lease or retiring its route clears the pending menu or held left action. Both
+entries use the existing type 11 phases.
+
 2026-10-17 addition: Receiver-local Mode contributes independently to the same
 single Xbox360 device. Android type5 remains the original complete Screen
 Controls state; Mode contact facts arrive in independent type8. Runtime unions

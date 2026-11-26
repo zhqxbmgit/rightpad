@@ -168,6 +168,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     public long LastOutputAtTicks => Interlocked.Read(ref lastOutput);
     public long TotalDx => Interlocked.Read(ref totalX);
     public long TotalDy => Interlocked.Read(ref totalY);
+    public (long X, long Y) SubmittedDisplacement() { lock (gate) return (totalX, totalY); }
     public (long Generation, long? Deadline) Schedule { get { lock (gate) return (generation, nextDeadline == 0 ? null : nextDeadline); } }
     public (double X, double Y) Pending { get { lock (gate) return (targetX - playedX, targetY - playedY); } }
     public (double X, double Y) Position { get { lock (gate) return (playedX, playedY); } }

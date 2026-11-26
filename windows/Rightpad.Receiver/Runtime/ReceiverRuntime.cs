@@ -16,7 +16,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     Func<TimeSpan, CancellationToken, Task>? gamepadStartupDelay = null,
     Func<long>? gamepadStartupTimestamp = null,
     Func<TimeSpan, CancellationToken, Task>? mouseStartupDelay = null,
-    Func<long>? mouseStartupTimestamp = null)
+    Func<long>? mouseStartupTimestamp = null, IModeMenuCursor? leftMoveCursor = null,
+    Func<IModeKeyboard>? modeKeyboardFactory = null)
 {
     internal static readonly TimeSpan MouseStartupRetryInterval = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan MouseStartupRetryWindow = TimeSpan.FromSeconds(120);
@@ -95,7 +96,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         public IMouseOutput? Mouse;
         public readonly object GamepadGate = new();
         public IVirtualGamepad? Gamepad;
-        public XboxGamepadState ScreenGamepad, ModeGamepad;
+        public XboxGamepadState ScreenGamepad, ModeGamepad, LeftGamepad;
         public ModeSession? Mode;
         public GamepadSessionProcessor? GamepadSession;
         public bool GamepadClosed;
@@ -116,8 +117,11 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
 
     // The session processor submits each accepted full state through the independent gamepad backend.
     public bool SetGamepadState(XboxGamepadState state)
-        => SetMergedGamepadState(state, false);
-    private bool SetMergedGamepadState(XboxGamepadState state, bool mode)
+        => SetMergedGamepadState(state, GamepadSource.Right);
+    public bool LeftHandConnected => Volatile.Read(ref current)?.Receiver?.LeftHandConnected == true;
+    public LeftMoveView? LeftMoveView => Volatile.Read(ref current)?.Receiver?.LeftMoveView;
+    private enum GamepadSource { Right, Mode, Left }
+    private bool SetMergedGamepadState(XboxGamepadState state, GamepadSource source)
     {
         var run = Volatile.Read(ref current);
         if (run is null) return false;
@@ -126,8 +130,15 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             var runtimeState = (ReceiverState)Volatile.Read(ref run.State);
             if ((runtimeState != ReceiverState.Running && !(runtimeState == ReceiverState.Stopping && state == XboxGamepadState.Neutral))
                 || run.Gamepad is null || run.GamepadClosed || run.GamepadError is not null) return false;
-            if(mode) run.ModeGamepad=state;else run.ScreenGamepad=state;
-            var merged=ModeKeys.Merge(run.ScreenGamepad,run.ModeGamepad);
+            switch (source)
+            {
+                case GamepadSource.Right: run.ScreenGamepad = state; break;
+                case GamepadSource.Mode: run.ModeGamepad = state; break;
+                case GamepadSource.Left: run.LeftGamepad = state; break;
+            }
+            var merged = ModeKeys.Merge(ModeKeys.Merge(run.ScreenGamepad, run.ModeGamepad), run.LeftGamepad);
+            if (run.LeftGamepad.LeftThumbX != 0 || run.LeftGamepad.LeftThumbY != 0)
+                merged = merged with { LeftThumbX = run.LeftGamepad.LeftThumbX, LeftThumbY = run.LeftGamepad.LeftThumbY };
             try { return run.Gamepad.SetState(merged); }
             catch (Exception e)
             {
@@ -529,27 +540,35 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 output.WriteLine, run.Cancellation.Cancel, initial.ClickHoldMs);
             // Hold belongs to the request, which can occur after the packet's motion output.
             haptics = new(output);
-            gesture = buttons is null ? null : new((_, packet) =>
+            Action<TouchPacket>? submitMouseClick = null;
+            if (buttons is not null)
+            {
+                submitMouseClick = packet =>
                 {
                     // Capture the accepted packet's route now, not the presence at timer execution.
                     var address = IPAddress.Parse(receiver!.Presence.RemoteIp!);
                     var h = packet.Header;
                     var feedback = new ClickFeedback(h.SenderRunId, h.SessionId, h.Sequence);
                     buttons.Click(settings.Current.ClickHoldMs, () => haptics!.TryEnqueue(address, feedback));
-                }, initial,
-                () => { buttons.BeginDrag(); output.WriteLine("gesture: drag_start"); },
-                () => { buttons.EndDrag(); output.WriteLine("gesture: drag_end"); });
+                };
+                gesture = new((_, packet) => submitMouseClick(packet), initial,
+                    () => { buttons.BeginDrag(); output.WriteLine("gesture: drag_start"); },
+                    () => { buttons.EndDrag(); output.WriteLine("gesture: drag_end"); });
+            }
             output.WriteLine(FormattableString.Invariant($"startup: runId={run.Id} mode={(rawMouse ? "raw_mouse" : "diagnostic")} sensitivityX={initial.SensitivityX} sensitivityY={initial.SensitivityY} timeoutAction=diagnostic_only"));
             if (gesture is not null)
                 output.WriteLine(FormattableString.Invariant($"gesture: singleTap=enabled doubleTapDrag=enabled tapMaxDurationMs={initial.TapMaxDurationMs} tapMovementThresholdPx={initial.TapMovementThresholdPx} clickHoldMs={initial.ClickHoldMs} doubleTapIntervalMs={initial.DoubleTapIntervalMs}"));
-            if(rawMouse && mouseFactory is null) run.Mode=new ModeSession(settings,
-                state=>SetMergedGamepadState(state,true),haptics.TryEnqueueConfig,log:output.WriteLine,
+            if(rawMouse && (mouseFactory is null || modeKeyboardFactory is not null)) run.Mode=new ModeSession(settings,
+                state=>SetMergedGamepadState(state,GamepadSource.Mode),haptics.TryEnqueueConfig,modeKeyboardFactory,log:output.WriteLine,
                 gamepadReady:()=> {lock(run.GamepadGate) return run.Gamepad?.Available==true && !run.GamepadClosed && run.GamepadError is null;},
-                haptic:haptics.TryEnqueue,
-                mouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Mode,button,down));
+                menuCursor:leftMoveCursor,haptic:haptics.TryEnqueue,leftGamepad:state=>SetMergedGamepadState(state, GamepadSource.Left),
+                mouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Mode,button,down),
+                submitMouseClick:submitMouseClick);
             receiver = new UdpReceiver(endpoint ?? new(IPAddress.Any, UdpReceiver.Port), output,
                 motion: motion, detailedLogging: !rawMouse, gesture: gesture, settings: settings,
                 controlSend: haptics.TryEnqueueConfig,
+                leftHand: motion is null ? null : new LeftHandSession(() => settings.Current.LeftPurpose,
+                    state => SetMergedGamepadState(state, GamepadSource.Left), motion.SubmittedDisplacement, leftMoveCursor, output.WriteLine, run.Mode),
                 hitchTrace: HitchTrace, runtimeRun: run.Id, mode:run.Mode,
                 cancelButtons: buttons is null ? null : reason => buttons.CancelPendingAndRelease(reason), flightRecorder: flightRecorder, motionTrace: motionTrace,
                 gamepad: run.GamepadSession = rawMouse ? new GamepadSessionProcessor(SetGamepadState, message =>

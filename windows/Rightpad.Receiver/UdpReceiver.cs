@@ -28,6 +28,9 @@ internal sealed class UdpReceiver : IDisposable
     private readonly TextWriter output;
     private readonly FlightRecorder? flightRecorder;
     private readonly GamepadSessionProcessor? gamepad;
+    private readonly LeftHandSession? leftHand;
+    public bool LeftHandConnected => leftHand?.Connected == true;
+    public LeftMoveView? LeftMoveView => leftHand?.MoveView;
     public ModeSession? Mode { get; }
     private readonly ControlConfigChannel? controls;
     public RemoteLayoutClient? Layout { get; }
@@ -63,7 +66,8 @@ internal sealed class UdpReceiver : IDisposable
         ITouchMotion? motion = null, bool detailedLogging = true, GestureProcessor? gesture = null,
         RuntimeSettingsStore? settings = null, Action<string>? cancelButtons = null, FlightRecorder? flightRecorder = null,
         MotionTrace? motionTrace = null, GamepadSessionProcessor? gamepad = null,
-        Action<IPAddress, byte[]>? controlSend = null, HitchTraceRecorder? hitchTrace = null, long runtimeRun = 0, ModeSession? mode = null)
+        Action<IPAddress, byte[]>? controlSend = null, HitchTraceRecorder? hitchTrace = null, long runtimeRun = 0, ModeSession? mode = null,
+        LeftHandSession? leftHand = null)
     {
         inputTimeout = timeout ?? InputTimeout;
         if (inputTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
@@ -81,11 +85,15 @@ internal sealed class UdpReceiver : IDisposable
         this.output = output;
         this.flightRecorder = flightRecorder;
         this.gamepad = gamepad;
+        this.leftHand = leftHand;
         Mode = mode;
-        if(Mode is not null) Mode.MenuBoundary = open => {
-            ClearInput(open ? "menu_enter" : "menu_exit");
-            gamepad?.SetInputModal(open);
-        };
+        if(Mode is not null) {
+            Mode.MenuBoundary = open => {
+                ClearInput(open ? "menu_enter" : "menu_exit");
+                gamepad?.SetInputModal(open);
+            };
+            Mode.LeftMenuBoundary = open => ClearInput(open ? "left_ring_enter" : "left_ring_exit");
+        }
         if (settings is not null && controlSend is not null) controls = new(settings, () => Presence, controlSend, output);
         if (controlSend is not null) {
             Layout = new(() => Presence, controlSend);
@@ -118,6 +126,8 @@ internal sealed class UdpReceiver : IDisposable
                 Mode?.Tick(now);
                 long? deadline = Mode is null ? touchDeadline : Math.Min(touchDeadline ?? long.MaxValue, now + Stopwatch.Frequency / 100);
                 var p = Presence;
+                if (leftHand?.Deadline is long leftDeadline)
+                    deadline = Math.Min(deadline ?? long.MaxValue, leftDeadline);
                 if (p.Connected)
                 {
                     long presenceDeadline = p.LastSeenAtTicks + Ticks(PresenceTimeout);
@@ -176,6 +186,7 @@ internal sealed class UdpReceiver : IDisposable
                 // Return cleanup to the pool before ReceiverRuntime joins that dedicated writer.
                 await Task.Yield();
                 gamepad?.Stop();
+                leftHand?.Retire();
                 Mode?.Dispose();
                 controls?.Dispose();
                 ClearInput("receiver_stop");
@@ -205,6 +216,7 @@ internal sealed class UdpReceiver : IDisposable
     // These methods run only on the sequential input loop. Explicit time supports deterministic tests.
     internal void CheckTimeouts(long now)
     {
+        leftHand?.CheckTimeout(now);
         if (touchDeadline is long deadline && now >= deadline)
         {
             touchDeadline = null;
@@ -225,6 +237,12 @@ internal sealed class UdpReceiver : IDisposable
 
     internal void ProcessDatagram(byte[] bytes, IPEndPoint remote, long now, double elapsedMs = 0)
     {
+        if (bytes.Length >= 2 && bytes[0] == 2 && bytes[1] == 11)
+        {
+            CheckTimeouts(now);
+            if (leftHand?.Receive(bytes, remote.Address, now) == false) Statistics.RecordInvalid();
+            return;
+        }
         if(bytes.Length>=2 && bytes[0]==2 && bytes[1] is 8 or 10) {
             bool valid=bytes[1]==8 ? ModeProtocol.TryDecode(bytes,out var modePacket) : ModeGestureProtocol.TryDecode(bytes,out modePacket);
             if(valid) Mode?.Process(modePacket,remote.Address,now);
@@ -415,6 +433,7 @@ internal sealed class UdpReceiver : IDisposable
         controls?.Dispose();
         socket.Dispose();
         gamepad?.Stop();
+        leftHand?.Retire();
         Mode?.Dispose();
         ClearInput("dispose");
     }

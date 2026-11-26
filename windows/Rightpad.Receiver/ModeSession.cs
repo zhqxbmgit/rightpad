@@ -28,7 +28,7 @@ internal static class ModeProtocol
 
 // Generations fence safety breaks. Ordered acknowledgements make retransmitted
 // DOWN/UP idempotent and keep the contact history bounded on both peers.
-internal sealed class ModeSession : IDisposable
+internal sealed partial class ModeSession : IDisposable
 {
     private readonly object gate=new();
     private readonly RuntimeSettingsStore settings;
@@ -70,18 +70,29 @@ internal sealed class ModeSession : IDisposable
     private long presentationUntil;
     private readonly record struct MenuFeedback(IPAddress Address,ClickFeedback Click);
     internal Action<bool>? MenuBoundary { get; set; }
-    internal ModeMenuSnapshot? MenuSnapshot { get { lock(gate) return menu.Snapshot; } }
-    internal ModeMenuObservation? MenuObservation { get { lock(gate) return menu.Observation; } }
-    internal bool MenuOpen { get { lock(gate) return menu.Open; } }
+    internal ModeMenuSnapshot? MenuSnapshot { get { lock(gate) return menu.Snapshot ?? leftMenu.Snapshot; } }
+    internal ModeMenuObservation? MenuObservation { get { lock(gate) return menu.Observation ?? leftMenu.Observation; } }
+    internal bool MenuOpen { get { lock(gate) return menu.Open || leftMenu.Open; } }
     public static readonly TimeSpan Lease=TimeSpan.FromMilliseconds(600);
     public ModeSession(RuntimeSettingsStore settings,Func<XboxGamepadState,bool> gamepad,Action<IPAddress,byte[]> send,
         Func<IModeKeyboard>? keyboardFactory=null,Action<string>? log=null,Func<long>? clock=null,Func<bool>? gamepadReady=null,
-        IModeMenuCursor? menuCursor=null,Action<IPAddress,ClickFeedback>? haptic=null,Action<ModeMouseButton,bool>? mouse=null)
+        IModeMenuCursor? menuCursor=null,Action<IPAddress,ClickFeedback>? haptic=null,Action<ModeMouseButton,bool>? mouse=null,
+        Func<XboxGamepadState,bool>? leftGamepad=null,Action<TouchPacket>? submitMouseClick=null)
     {
+        var initial=settings.Current;
         this.settings=settings;this.gamepad=gamepad;this.send=send;this.keyboardFactory=keyboardFactory??(()=>new NativeModeKeyboard());
-        this.log=log;this.clock=clock??Stopwatch.GetTimestamp;binding=settings.Current.ModeControl;settings.Published+=Configure;
+        this.log=log;this.clock=clock??Stopwatch.GetTimestamp;binding=initial.ModeControl;
         this.gamepadReady=gamepadReady??(()=>true);this.haptic=haptic;this.mouse=mouse;
-        menu=new(menuCursor??new WindowsModeMenuCursor(),Pulse,UnboundTap,log);
+        var cursor=menuCursor??new WindowsModeMenuCursor();
+        menu=new(cursor,Pulse,UnboundTap,log);
+        leftMenu=new(cursor,log);this.leftGamepad=leftGamepad;leftPurpose=initial.LeftPurpose;
+        leftDoubleTapIntervalMs=initial.LeftDoubleTapIntervalMs;
+        leftMenuTap=new((_,packet)=> {
+            CloseLeftMenu();
+            log?.Invoke("left_ring_mouse_dismiss");
+            submitMouseClick?.Invoke(packet);
+        },RuntimeSettings.Default,()=>{},()=>{});
+        settings.Published+=Configure;
     }
     public string Status { get { lock(gate) return binding.Summary+" · "+(error is not null?"输出失败："+error:stopped?"已停止":!presence.Connected?"未连接":!armed?"等待同步 / 新接触":menu.Open?"菜单已打开 · 再点 Mode 关闭":held?"保持中（已提交）":"已释放"); } }
     internal bool Held { get { lock(gate) return held; } }
@@ -90,7 +101,16 @@ internal sealed class ModeSession : IDisposable
     private void Configure()
     {
         lock(gate) {
-            var next=settings.Current.ModeControl;
+            var current=settings.Current;
+            if(current.LeftPurpose!=leftPurpose) {
+                leftPurpose=current.LeftPurpose;
+                CancelLeftRing();
+            }
+            if (current.LeftDoubleTapIntervalMs != leftDoubleTapIntervalMs) {
+                leftDoubleTapIntervalMs = current.LeftDoubleTapIntervalMs;
+                ClearLeftTaps();
+            }
+            var next=current.ModeControl;
             if(next==binding || stopped) return;
             if((binding with {MenuSizePercent=next.MenuSizePercent})==next) {
                 binding=next;
@@ -108,6 +128,10 @@ internal sealed class ModeSession : IDisposable
     {
         lock(gate) {
             if(next.RunId!=presence.RunId || next.RemoteIp!=presence.RemoteIp || next.Connected!=presence.Connected) {
+                if(presence.Connected) {
+                    ClearLeftTaps();
+                    CloseLeftMenu();
+                }
                 Reset("presence_change");geometry=null;geometryAt=0;extended=false;
             }
             presence=next;
@@ -178,7 +202,7 @@ internal sealed class ModeSession : IDisposable
         var key=next ? selected??binding.Selected : outputKey;
         if(key is null) return;
         try {
-            if(key.Kind==ModeBindingKind.Keyboard) { keyboard??=keyboardFactory();keyboard.Set(key,next); }
+            if(key.Kind==ModeBindingKind.Keyboard) SetKeyboard(key,next,leftRingHeld);
             else if(key.Kind==ModeBindingKind.Mouse) {
                 // Only this session's contribution changes; the shared mouse device
                 // keeps every other source's still-required buttons.
@@ -192,8 +216,7 @@ internal sealed class ModeSession : IDisposable
         } catch(Exception e) {
             menuEnvironmentFault=false; // A device release failure must keep its output latch.
             error=e.Message;
-            try { keyboard?.Dispose(); } catch(Exception cleanup) { error+=" | "+cleanup.Message; }
-            keyboard=null;held=false;outputKey=null;
+            held=false;outputKey=null;
             try { gamepad(default); } catch { }
             // Revoke only this session's mouse contribution. A failed attempt may
             // still have reached the device, and the output layer keeps that
@@ -206,6 +229,7 @@ internal sealed class ModeSession : IDisposable
     private void TickLocked(long now)
     {
         if(stopped) return;
+        MaintainLeftRing(now);
         if(menu.Open) {
             try {menu.Refresh();}
             catch(Exception e) {MenuException(e,"maintenance","menu_cursor_error");}
@@ -245,6 +269,7 @@ internal sealed class ModeSession : IDisposable
     }
     private void ToggleMenu(ModeBinding? snapshot=null)
     {
+        if(leftMenu.Open) return;
         if(menu.Open) {CloseMenu();SetHeld(false);return;}
         try {
             // Do not invalidate RPMD here: opening is an ordinary accepted DOWN.
@@ -253,6 +278,7 @@ internal sealed class ModeSession : IDisposable
             // size belongs to the Ring being opened now.
             var configuration=snapshot is null ? binding : snapshot with {MenuSizePercent=binding.MenuSizePercent};
             freshTouch=true;ClearMenuAction();MenuBoundary?.Invoke(true);menu.Show(configuration);presentationUntil=clock()+2*Stopwatch.Frequency;
+            ClearLeftTaps();
             error=null;menuEnvironmentFault=false;
             log?.Invoke("mode_menu_open");
         } catch(Exception e) {
@@ -307,11 +333,22 @@ internal sealed class ModeSession : IDisposable
         log?.Invoke("mode_menu_unbound_complete: unbound selection confirmed");
         CloseMenu();
     }
-    internal void CancelTouch() { lock(gate) { menu.CancelTouch(); freshTouch=true; } }
+    internal void CancelTouch()
+    {
+        lock(gate) { menu.CancelTouch(); leftMenuTap.Reset(); freshTouch=true; }
+    }
     internal void RouteTouch(TouchPacket packet,RuntimeSettings snapshot,Action movement,Action gestures)
     {
         lock(gate) {
             if(stopped) return;
+            if(leftMenu.Open) {
+                movement();
+                // A fresh right-hand tap closes the left menu and uses the normal
+                // click output. Menu entry/exit fences the ordinary drag chain.
+                leftMenuTap.Process(packet, snapshot.TapMaxDurationMs, snapshot.TapMovementThresholdPx, snapshot.ClickHoldMs);
+                if(packet.Header.EventType==TouchEventType.Up) leftMenuTap.Reset();
+                return;
+            }
             if(menu.Open) {
                 // Every accepted packet enters the original Motion/HID movement path
                 // exactly once. Only ordinary Gesture/button output is withheld, so a
@@ -333,14 +370,28 @@ internal sealed class ModeSession : IDisposable
         log?.Invoke($"mode_menu_fault: phase={phase} closeReason={reason} exception={e.GetType().FullName} message={e.Message}");
         error=e.Message;menuEnvironmentFault=true;Reset(reason);
     }
-    internal void MenuFault(string message) { lock(gate) {error=message;menuEnvironmentFault=true;Reset("menu_display_error");} }
-    internal void MenuPresented() { lock(gate) {if(menu.Open) presentationUntil=clock()+2*Stopwatch.Frequency;} }
+    internal void MenuFault(string message, MenuPlacement? displayed=null)
+    {
+        lock(gate) {
+            if(displayed is not null && !ReferenceEquals(displayed, MenuSnapshot?.Placement)) return;
+            if(leftMenu.Open) {LeftMenuFault(message);return;}
+            error=message;menuEnvironmentFault=true;Reset("menu_display_error");
+        }
+    }
+    internal void MenuPresented(MenuPlacement? displayed=null)
+    {
+        lock(gate) {
+            var active=MenuSnapshot;
+            if(active is not null && (displayed is null || ReferenceEquals(displayed,active.Placement)))
+                presentationUntil=clock()+2*Stopwatch.Frequency;
+        }
+    }
     internal void MenuPresentationDiagnostic(string line) {lock(gate) {try {log?.Invoke(line);} catch { /* Diagnostics must not control input. */ }}}
     public void Dispose()
     {
         lock(gate) {
             if(stopped) return;
-            settings.Published-=Configure;Reset("stop");stopped=true;
+            settings.Published-=Configure;CancelLeftRing();Reset("stop");stopped=true;
             try {keyboard?.Dispose();} catch(Exception e) {error=e.Message;}
             keyboard=null;
         }

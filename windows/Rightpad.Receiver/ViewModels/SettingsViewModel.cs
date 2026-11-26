@@ -125,9 +125,23 @@ internal sealed class SettingsViewModel : ObservableModel
     public NumericField MovementThreshold { get; }
     public NumericField ClickHold { get; }
     public NumericField DoubleTapInterval { get; }
+    public NumericField LeftDoubleTapInterval { get; }
     public IReadOnlyList<ControlSettingsViewModel> Controls { get; }
     public Cz1SettingsViewModel Cz1 { get; }
     public ModeSettingsViewModel Mode { get; }
+    public ModeSettingsViewModel LeftRing { get; }
+    public LeftPurpose[] LeftPurposes { get; } = Enum.GetValues<LeftPurpose>();
+    public LeftPurpose LeftPurpose
+    {
+        get => draftSettings.LeftPurpose;
+        set
+        {
+            if (IsSaving || isRestarting || !Enum.IsDefined(value)) return;
+            UpdateDraft(draftSettings with { LeftMoveEnabled = value == LeftPurpose.MOVE,
+                LeftFaceButton = value == LeftPurpose.MOVE ? draftSettings.LeftFaceButton : (XboxGamepadButtons)value });
+            Changed(nameof(LeftPurpose));
+        }
+    }
     internal Func<ModeGeometry?> ModeGeometry { get; set; } = () => null;
     internal string? ValidateModeGeometry(ModeBinding binding) => binding.Purpose!=ModePurpose.GestureBinding ? null :
         ModeGeometry() is { } geometry ? geometry.Error(binding.Gesture) : "手机布局／输入坐标空间尚未同步，不能应用手势绑定";
@@ -137,6 +151,8 @@ internal sealed class SettingsViewModel : ObservableModel
         this.store = store; this.file = file; loadWarning = warning;
         committedSettings = draftSettings = store.Current;
         Mode = new(()=>draftSettings.ModeControl, value=>UpdateDraft(draftSettings with {ModeControl=value}));
+        LeftRing = new(() => draftSettings.LeftRing.MenuBinding, value => UpdateDraft(draftSettings with {
+            LeftRing = draftSettings.LeftRing with { Slots = value.Slots, MenuSizePercent = value.MenuSizePercent } }));
         SensitivityX = new("Sensitivity X", "", draftSettings.SensitivityX, .1, 30, .5, "F1", false,
             x => UpdateDraft(draftSettings with { SensitivityX = x }), Recalculate, 1);
         SensitivityY = new("Sensitivity Y", "", draftSettings.SensitivityY, .1, 30, .5, "F1", false,
@@ -153,11 +169,15 @@ internal sealed class SettingsViewModel : ObservableModel
             x => UpdateDraft(draftSettings with { ClickHoldMs = (int)x }), Recalculate);
         DoubleTapInterval = new("Double Tap Interval", "ms", draftSettings.DoubleTapIntervalMs, 50, 1000, 10, "0", true,
             x => UpdateDraft(draftSettings with { DoubleTapIntervalMs = (int)x }), Recalculate);
+        LeftDoubleTapInterval = new("左手双击间隔", "ms", draftSettings.LeftDoubleTapIntervalMs,
+            RuntimeSettings.MinLeftDoubleTapIntervalMs, RuntimeSettings.MaxLeftDoubleTapIntervalMs, 10, "0", true,
+            x => UpdateDraft(draftSettings with { LeftDoubleTapIntervalMs = (int)x }), Recalculate);
         Controls = ControlDefinitions.All.Select(d => new ControlSettingsViewModel(d,
             () => d.Get(draftSettings.Controls),
             value => UpdateDraft(draftSettings with { Controls = d.Set(draftSettings.Controls, value) }), Recalculate)).ToArray();
         fields = [SensitivityX, SensitivityY, SmoothingTau, SmoothingSupport,
-            TapMaxDuration, MovementThreshold, ClickHold, DoubleTapInterval, .. Controls.SelectMany(c => c.Fields)];
+            TapMaxDuration, MovementThreshold, ClickHold, DoubleTapInterval, LeftDoubleTapInterval,
+            .. Controls.SelectMany(c => c.Fields)];
         Cz1 = new(store, file, () => IsSaving || isRestarting, SetSaving, parameters =>
         {
             committedSettings = committedSettings with { Cz1 = parameters };
@@ -199,9 +219,12 @@ internal sealed class SettingsViewModel : ObservableModel
         RuntimeSettings snapshot = draftSettings with { Cz1 = store.Current.Cz1 };
         if (!snapshot.IsProductValid) return false;
         var committedMode=committedSettings.ModeControl;
-        bool sizeOnly=snapshot.ModeControl.MenuSizePercent!=committedMode.MenuSizePercent &&
-            (snapshot with {ModeControl=snapshot.ModeControl with {MenuSizePercent=committedMode.MenuSizePercent}})==committedSettings;
-        if(!sizeOnly && ValidateModeGeometry(snapshot.ModeControl) is { } geometryError) {Notice=geometryError;return false;}
+        var rightSettings = snapshot with { LeftFaceButton = committedSettings.LeftFaceButton,
+            LeftMoveEnabled = committedSettings.LeftMoveEnabled, LeftRing = committedSettings.LeftRing,
+            LeftDoubleTapIntervalMs = committedSettings.LeftDoubleTapIntervalMs };
+        bool checkGeometry = (rightSettings with {
+            ModeControl = rightSettings.ModeControl with { MenuSizePercent = committedMode.MenuSizePercent } }) != committedSettings;
+        if(checkGeometry && ValidateModeGeometry(snapshot.ModeControl) is { } geometryError) {Notice=geometryError;return false;}
         SetSaving(true);
         try
         {
@@ -210,13 +233,14 @@ internal sealed class SettingsViewModel : ObservableModel
                 Notice = file.SaveError ?? "Settings save failed. Changes were not applied.";
                 return false;
             }
-            if(!sizeOnly && ValidateModeGeometry(snapshot.ModeControl) is { } changedGeometry) {
+            if(checkGeometry && ValidateModeGeometry(snapshot.ModeControl) is { } changedGeometry) {
                 bool restored=await file.SaveNowAsync(committedSettings);
                 Notice=changedGeometry+(restored?"；保存期间几何改变，已保留原正式设置。":"；磁盘恢复失败，行为未发布："+file.SaveError);
                 return false;
             }
             store.Publish(snapshot);
             committedSettings = snapshot;
+            Changed(nameof(CommittedSettings));
             draftSettings = draftSettings with { Cz1 = snapshot.Cz1 };
             SensitivityX.SetCommitted(snapshot.SensitivityX);
             SensitivityY.SetCommitted(snapshot.SensitivityY);
@@ -226,8 +250,10 @@ internal sealed class SettingsViewModel : ObservableModel
             MovementThreshold.SetCommitted(snapshot.TapMovementThresholdPx);
             ClickHold.SetCommitted(snapshot.ClickHoldMs);
             DoubleTapInterval.SetCommitted(snapshot.DoubleTapIntervalMs);
+            LeftDoubleTapInterval.SetCommitted(snapshot.LeftDoubleTapIntervalMs);
             foreach (var control in Controls) control.SetCommitted(control.Definition.Get(snapshot.Controls));
             Mode.Committed(snapshot.ModeControl);
+            LeftRing.Committed(snapshot.LeftRing.MenuBinding);
             loadWarning = null;
             Notice = "";
             return true;

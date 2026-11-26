@@ -49,6 +49,7 @@ internal static class ModeMenuTests
         ,("Mode menu diagnostic metrics distinguish sampling from callback stalls without position output",PresentationMetrics)
     }.Select(t=>(t.Item1,(Func<Task>)(()=> {t.Item2();return Task.CompletedTask;})))
         .Append(("Mode menu WPF render ring at small and scaled viewports",()=>Sta(Render)))
+        .Append(("left MOVE overlay clips to fixed anchor and shows steering knob",()=>Sta(RenderLeftMove)))
         .Append(("Mode menu size WPF render 100 70 50 percent, fixed neutral and DPI",()=>Sta(RenderSizes)))
         .Append(("Mode menu observed arrow hotspot and DIP size across origins DPI and small overlays",()=>Sta(CursorRenderCoordinates)))
         .Append(("Mode menu hollow ring highlights and topmost arrow clips without clamping",()=>Sta(CursorRenderLayers)))
@@ -56,6 +57,7 @@ internal static class ModeMenuTests
         .Append(("Mode menu retained arrow updates latest snapshot without rebuilding unchanged labels",()=>Sta(CursorRetainedUpdates)))
         .Append(("Mode menu hidden HWND uses software rendering only for overlay and preserves no-activation",()=>Sta(OverlaySoftwareRendering)))
         .Append(("Mode menu settings fixed ring preview no Islands and six-slot Save",()=>Sta(SettingsWindow)))
+        .Append(("left hand page edits MOVE double-tap interval and independent Ring slots",()=>Sta(LeftRingSettingsPage)))
         .Append(("Mode menu legacy Islands appearance normalizes ring preserves all and load is read-only",()=> {LegacyAppearance();return Task.CompletedTask;}));
     private static void Check(bool condition,string message) {if(!condition)throw new Exception(message);}
     private static ModeBinding Config() => new(ModeBindingKind.Keyboard,"G") {
@@ -897,6 +899,42 @@ internal static class ModeMenuTests
             } finally { window.Close(); }
         } finally { Directory.Delete(root,true); }
     }
+    private static void LeftRingSettingsPage()
+    {
+        var store = new RuntimeSettingsStore();
+        var vm = new SettingsViewModel(store,new SettingsFileStore(Path.Combine(Path.GetTempPath(),"left-ring-view-unused.json")));
+        var page = new LeftHandView { DataContext = new { Settings = vm, LeftConnection = "左手机已连接" } };
+        page.Resources.MergedDictionaries.Add(new ResourceDictionary {
+            Source = new Uri("/Rightpad.Receiver;component/Resources/DarkTheme.xaml", UriKind.Relative)
+        });
+        page.Measure(new Size(640,480)); page.Arrange(new Rect(0,0,640,480)); page.UpdateLayout();
+        var choice = (ComboBox)page.FindName("FaceButton");
+        var configure = Logical(page).OfType<Button>().Single(button => Equals(button.Content, "配置左手菜单槽位"));
+        var timing = Logical(page).OfType<NumericEditor>().Single();
+        var input = (TextBox)timing.FindName("Input");
+        Check(choice.Items.Count == 5 && choice.SelectedItem is LeftPurpose.X && configure.Visibility == Visibility.Visible,
+            "left page loads X and offers Ring settings for the selected face button");
+        Check(timing.Visibility == Visibility.Visible && input.Text == "150", "left double-tap interval is available while X is selected");
+        input.SetCurrentValue(TextBox.TextProperty, "225");
+        input.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
+        Check(vm.LeftDoubleTapInterval.Text == "225" && vm.CanSave && store.Current.LeftDoubleTapIntervalMs == 150,
+            "interval editor updates only the draft");
+        vm.LeftDoubleTapInterval.Restore();
+        choice.SelectedItem = LeftPurpose.MOVE;
+        Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+        Check(vm.LeftPurpose == LeftPurpose.MOVE && configure.Visibility == Visibility.Visible && store.Current.LeftPurpose == LeftPurpose.X,
+            "MOVE can configure its shared left menu before applying the draft");
+        var editor = new ModeMenuSettingsWindow(vm.LeftRing,leftHand:true);
+        try
+        {
+            var buttons = Logical(editor).OfType<Button>().ToArray();
+            Check(buttons.Count(b=>AutomationProperties.GetAutomationId(b).StartsWith("MenuSlot_")) == 6 && editor.Title.Contains("左手"),
+                "left editor exposes all slots");
+            buttons.Single(b=>AutomationProperties.GetAutomationId(b) == "MenuSizeDecrease").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(vm.LeftRing.Draft.MenuSizePercent == 95 && vm.Mode.Draft.MenuSizePercent == 100, "click edits only left preview");
+        }
+        finally { editor.Close(); }
+    }
     private static IEnumerable<object> Logical(DependencyObject obj) {
         yield return obj;
         foreach(var child in LogicalTreeHelper.GetChildren(obj)) if(child is DependencyObject childObject)
@@ -906,6 +944,23 @@ internal static class ModeMenuTests
         var done=new TaskCompletionSource();var t=new Thread(()=>{try{action();done.SetResult();}catch(Exception e){done.SetException(e);}finally{Dispatcher.CurrentDispatcher.InvokeShutdown();}});
         t.SetApartmentState(ApartmentState.STA);t.Start();return done.Task;
     }
+    private static void RenderLeftMove()
+    {
+        const int size = 120;
+        var anchor = MenuPlacement.Create(new(-200, 100, size, size), -194, 155);
+        var v = new LeftMoveWindow.StickVisual { Width = size, Height = size,
+            State = new(new(anchor), 100, 0) };
+        v.Measure(new(size, size)); v.Arrange(new(0, 0, size, size)); v.UpdateLayout();
+        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(v);
+        var pixels = new byte[size * size * 4];
+        bitmap.CopyPixels(pixels, size * 4, 0);
+        int Pixel(int x) => (55 * size + x) * 4;
+        Check(pixels[Pixel(6) + 3] > 0 && pixels[Pixel(32)] == 255 &&
+            pixels[Pixel(32) + 2] == 0 && pixels[Pixel(60) + 3] == 0,
+            "disk stays at true monitor-local anchor, knob clamps to rim and outside stays transparent");
+    }
+
     private static void Render() {
         string root=Path.Combine(TestPaths.EvidenceDirectory,"render");Directory.CreateDirectory(root);
         foreach(int size in new[]{280,480,720}) {

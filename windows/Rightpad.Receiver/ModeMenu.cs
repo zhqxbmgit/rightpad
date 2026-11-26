@@ -51,41 +51,26 @@ internal interface IModeMenuCursor
 // only through the original Motion/HID path; this class never writes a position.
 // Highlight and tap selection keep observing the actual system cursor so the
 // asynchronous Motion output is visible without predicting it.
-internal sealed class ModeMenu
+internal class RingNavigation(IModeMenuCursor cursor, Action<string>? log)
 {
-    private readonly IModeMenuCursor cursor;
-    private readonly Action<ModeKey,ClickFeedback> execute;
-    private readonly Action<ClickFeedback>? unbound;
-    private readonly Action<string>? log;
-    private readonly GestureProcessor gestures;
-    private ModeMenuSnapshot? snapshot;
-    private RuntimeSettings contactSettings = RuntimeSettings.Default;
     private long revision;
     private long reads,changes,lastReadTicks;
-    public bool Open => snapshot is not null;
-    public ModeMenuSnapshot? Snapshot => snapshot;
-    public ModeMenuObservation? Observation=>snapshot is { } s?new(s,reads,changes,lastReadTicks):null;
-    internal string Operation { get; private set; } = "capture";
-    public ModeMenu(IModeMenuCursor cursor, Action<ModeKey,ClickFeedback> execute, Action<ClickFeedback>? unbound = null, Action<string>? log = null)
+    public bool Open => Snapshot is not null;
+    public ModeMenuSnapshot? Snapshot { get; private set; }
+    public ModeMenuObservation? Observation=>Snapshot is { } s?new(s,reads,changes,lastReadTicks):null;
+    internal string Operation { get; private protected set; } = "capture";
+    public virtual void Show(ModeBinding binding)
     {
-        this.cursor = cursor; this.execute = execute; this.unbound = unbound; this.log = log;
-        // Ordinary click/drag gestures are deliberately not attached here: a menu
-        // tap executes only one slot pulse and can never produce a mouse button.
-        gestures = new GestureProcessor((int _,TouchPacket packet) => Click(packet), RuntimeSettings.Default, () => { }, () => { });
-    }
-    public void Show(ModeBinding binding)
-    {
-        ClearContact(); var p = cursor.Capture(binding.MenuSizePercent);
+        var p = cursor.Capture(binding.MenuSizePercent);
         reads=1;changes=0;lastReadTicks=Stopwatch.GetTimestamp();
-        snapshot = new(p, binding, p.CenterX, p.CenterY, -1, -1, ++revision);
+        Snapshot = new(p, binding, p.CenterX, p.CenterY, -1, -1, ++revision);
         log?.Invoke($"mode_menu_anchor: x={p.CenterX} y={p.CenterY} dpi={p.Area.Scale * 96} neutralRadius={p.NeutralRadius}");
     }
-    public void Close() { snapshot = null; ClearContact(); }
-    private void ClearContact() => gestures.Reset();
-    internal void CancelTouch() => ClearContact();
+    public virtual void Close() => Snapshot = null;
+    protected void MarkPressed(ModeMenuSnapshot s) => Snapshot = s with { Pressed = s.Hovered, Revision = ++revision };
     public void Refresh()
     {
-        if (snapshot is not { } s) return;
+        if (Snapshot is not { } s) return;
         Operation = "refresh";
         var p = cursor.Read(s.Placement);
         reads++;lastReadTicks=Stopwatch.GetTimestamp();
@@ -93,12 +78,31 @@ internal sealed class ModeMenu
         if (selected != s.Hovered) log?.Invoke($"mode_menu_selection: slot={selected} cursor={p.X},{p.Y} anchor={s.Placement.CenterX},{s.Placement.CenterY}");
         if (p.X != s.CursorX || p.Y != s.CursorY || selected != s.Hovered) {
             changes++;
-            snapshot = s with { CursorX = p.X, CursorY = p.Y, Hovered = selected, Pressed = -1, Revision = ++revision };
+            Snapshot = s with { CursorX = p.X, CursorY = p.Y, Hovered = selected, Pressed = -1, Revision = ++revision };
         }
     }
+}
+
+// The right-hand menu qualifies a right Touch tap. Left confirmation arrives
+// on the independent left-hand contact stream and uses only RingNavigation.
+internal sealed class ModeMenu : RingNavigation
+{
+    private readonly Action<ModeKey,ClickFeedback> execute;
+    private readonly Action<ClickFeedback>? unbound;
+    private readonly GestureProcessor gestures;
+    private RuntimeSettings contactSettings = RuntimeSettings.Default;
+    public ModeMenu(IModeMenuCursor cursor, Action<ModeKey,ClickFeedback> execute, Action<ClickFeedback>? unbound = null, Action<string>? log = null)
+        : base(cursor, log)
+    {
+        this.execute = execute; this.unbound = unbound;
+        gestures = new GestureProcessor((int _,TouchPacket packet) => Click(packet), RuntimeSettings.Default, () => { }, () => { });
+    }
+    public override void Show(ModeBinding binding) { gestures.Reset(); base.Show(binding); }
+    public override void Close() { base.Close(); gestures.Reset(); }
+    internal void CancelTouch() => gestures.Reset();
     public void Process(TouchPacket packet, RuntimeSettings settings)
     {
-        if (snapshot is null) return;
+        if (Snapshot is null) return;
         if (packet.Header.EventType == TouchEventType.Down) contactSettings = settings;
         // Movement for this accepted packet has already entered the original
         // Motion/HID path exactly once. Only tap qualification is decided here.
@@ -111,8 +115,8 @@ internal sealed class ModeMenu
     {
         Operation = "tap_read";
         Refresh();
-        if (snapshot is not { } s) return;
-        snapshot = s with { Pressed = s.Hovered, Revision = ++revision };
+        if (Snapshot is not { } s) return;
+        MarkPressed(s);
         Operation = "tap_output";
         if (s.Hovered < 0) return; // Center/neutral: no action and no close.
         // The accepted UP packet is the event identity the phone already

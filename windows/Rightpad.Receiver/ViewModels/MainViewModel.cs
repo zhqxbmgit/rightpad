@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Rightpad.Receiver;
 
-internal enum ReceiverPage { Overview, Motion, Tap, Diagnostics, Controls }
+internal enum ReceiverPage { Overview, Motion, Tap, Diagnostics, Controls, LeftHand }
 
 internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel settings, StartupViewModel startup) : ObservableModel
 {
@@ -83,6 +83,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     public ReceiverPage CurrentPage { get => currentPage; set => Set(ref currentPage, value); }
     public SettingsViewModel Settings { get; } = settings;
     public string ModeStatus => runtime.ModeStatus;
+    public string LeftConnection => runtime.LeftHandConnected ? "左手机已连接" : "等待左手机";
     public StartupViewModel Startup { get; } = startup;
     public RuntimeStatsViewModel Stats { get; } = new();
     public string ActionText => running ? "Stop Receiver" : starting ? "Cancel Startup" : "Start Receiver";
@@ -123,6 +124,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         Set(ref canToggle, !busy && snapshot.RuntimeState != ReceiverState.Stopping, nameof(CanToggle));
         Settings.RefreshNotice();
         Changed(nameof(ModeStatus));
+        Changed(nameof(LeftConnection));
         Settings.Cz1.Refresh(runtime.CaptureCz1State(), runtime.CaptureCz1CadenceState());
         foreach (string name in new[] { nameof(ActiveTauMs), nameof(ActiveSupportMs), nameof(ActiveMotionText),
             nameof(RestartRequired), nameof(CanRestart),

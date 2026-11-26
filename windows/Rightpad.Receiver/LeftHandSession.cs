@@ -1,0 +1,153 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Net;
+
+namespace Rightpad.Receiver;
+
+// Owned by the UDP receive loop. Runtime disposal joins that loop before disposal.
+internal sealed class LeftHandSession(Func<LeftPurpose> binding, Func<XboxGamepadState, bool> submit,
+    Func<(long X, long Y)> submittedDisplacement, IModeMenuCursor? cursor = null, Action<string>? log = null,
+    ModeSession? menus = null)
+{
+    private enum Phase : byte { Idle, Down, Held, End, Up }
+    private enum ContactOwner { None, Face, Move, Ring }
+    private readonly LeftMove move = new(cursor ?? new WindowsModeMenuCursor(), submittedDisplacement, submit, log);
+    public LeftMoveView? MoveView => move.View;
+    private readonly HashSet<ulong> retired = [];
+    private ulong? run;
+    private IPAddress? address;
+    private uint sequence, contact;
+    private ContactOwner owner;
+    private bool contactKnown;
+    private long lastSeen;
+    public bool Connected => Volatile.Read(ref address) != null;
+    private long LeaseDeadline => lastSeen + (long)(Stopwatch.Frequency *
+        (owner != ContactOwner.None ? GamepadSessionProcessor.Lease : UdpReceiver.PresenceTimeout).TotalSeconds);
+    public long? Deadline => address == null ? null : Math.Min(LeaseDeadline, move.NextSample ?? long.MaxValue);
+
+    public bool Receive(ReadOnlySpan<byte> bytes, IPAddress source, long now)
+    {
+        if (bytes.Length != 19 || bytes[0] != 2 || bytes[1] != 11 || bytes[18] > (byte)Phase.Up) return false;
+        var phase = (Phase)bytes[18];
+        ulong incoming = BinaryPrimitives.ReadUInt64LittleEndian(bytes[2..]);
+        uint serial = BinaryPrimitives.ReadUInt32LittleEndian(bytes[10..]);
+        uint finger = BinaryPrimitives.ReadUInt32LittleEndian(bytes[14..]);
+        if (retired.Contains(incoming))
+        {
+            if (phase == Phase.Down) log?.Invoke($"left_down_retired: run={incoming:X16} contact={finger}");
+            return true;
+        }
+        if (incoming != run)
+        {
+            if (phase == Phase.End) { retired.Add(incoming); return true; }
+            if (phase is Phase.Held or Phase.Up) return true;
+            Retire();
+            run = incoming;
+        }
+        else if ((address != null && !source.Equals(address)) || unchecked((int)(serial - sequence)) <= 0)
+            return true;
+
+        int contactDelta = unchecked((int)(finger - contact));
+        if (contactKnown && phase != Phase.End && (contactDelta < 0 || phase == Phase.Down && contactDelta == 0))
+            return true;
+        sequence = serial;
+        Volatile.Write(ref address, source);
+        lastSeen = now;
+        switch (phase)
+        {
+            case Phase.Idle:
+                if (owner != ContactOwner.None || finger != contact) Release();
+                break;
+            case Phase.Up:
+                if (finger != contact) Release();
+                else FinishContact(now);
+                break;
+            case Phase.Down:
+                var purpose = binding();
+                if (owner != ContactOwner.None || (move.Active && purpose != LeftPurpose.MOVE)) Release();
+                else if (contactKnown && contactDelta > 1) menus?.CancelLeftRing();
+                owner = AdmitDown(purpose, now);
+                log?.Invoke($"left_down: run={incoming:X16} contact={finger} purpose={purpose} admitted={owner != ContactOwner.None} anchor={move.View?.Placement.CenterX},{move.View?.Placement.CenterY}");
+                break;
+            case Phase.Held:
+                if (finger != contact) Release();
+                break;
+            case Phase.End: Retire(); return true;
+        }
+        contact = finger;
+        contactKnown = true;
+        return true;
+    }
+
+    public void CheckTimeout(long now)
+    {
+        if (address == null) return;
+        if (now >= LeaseDeadline)
+        {
+            Release();
+            if (Stopwatch.GetElapsedTime(lastSeen, now) >= UdpReceiver.PresenceTimeout)
+                Volatile.Write(ref address, null); // Keep serial watermark across silence.
+        }
+        else if (move.Active && (move.PresentationFailed || binding() != LeftPurpose.MOVE)) Release();
+        else if (move.NextSample is long next && now >= next && !move.Sample(now)) Release();
+    }
+
+    private ContactOwner AdmitDown(LeftPurpose purpose, long now)
+    {
+        // While the left Ring is open, its confirmation owns this entire contact.
+        if (menus?.ConfirmLeftRing(purpose) == true) return ContactOwner.Ring;
+        if (purpose == LeftPurpose.MOVE)
+        {
+            if (move.Begin(now))
+            {
+                menus?.BeginLeftTap(purpose, now);
+                return ContactOwner.Move;
+            }
+        }
+        else
+        {
+            if (menus?.BeginLeftTap(purpose, now) == true) return ContactOwner.Ring;
+            if (submit(new((XboxGamepadButtons)purpose))) return ContactOwner.Face;
+        }
+        menus?.CancelLeftRing();
+        return ContactOwner.None;
+    }
+
+    private void FinishContact(long now)
+    {
+        var finished = owner;
+        owner = ContactOwner.None;
+        switch (finished)
+        {
+            case ContactOwner.Face:
+                bool released = submit(default);
+                menus?.FinishLeftTap(now, released);
+                break;
+            case ContactOwner.Move when move.View != null:
+                bool stayedNeutral = move.Finish(now);
+                menus?.FinishLeftTap(now, stayedNeutral);
+                break;
+            case ContactOwner.Ring:
+                menus?.LeftRingUp();
+                break;
+        }
+    }
+
+    private void Release()
+    {
+        menus?.CancelLeftRing();
+        if (move.Active) move.Clear();
+        else if (owner == ContactOwner.Face) submit(default);
+        owner = ContactOwner.None;
+    }
+
+    public void Retire()
+    {
+        Release();
+        if (run.HasValue) retired.Add(run.Value);
+        run = null;
+        contact = 0;
+        contactKnown = false;
+        Volatile.Write(ref address, null);
+    }
+}

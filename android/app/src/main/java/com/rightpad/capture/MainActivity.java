@@ -7,16 +7,19 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.os.Bundle;
+import android.os.Build;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 public final class MainActivity extends Activity {
+    private LeftHandScreen leftScreen;
+    private boolean choosingHand;
     private TouchCaptureView captureView;
     private android.widget.FrameLayout root;
     private ScreenControlEditorPanel editorPanel;
-    private final android.window.OnBackInvokedCallback editorBack = this::closeEditor;
+    private Runnable removeEditorBack;
     private TouchDiagnostics diagnostics;
     private UdpTouchSender udpSender;
     private ReceiverDiscoveryClient discovery;
@@ -43,6 +46,31 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         configureEdgeToEdge();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        var preferences = getPreferences(MODE_PRIVATE);
+        Boolean savedLeft = preferences.contains("leftHand") ? preferences.getBoolean("leftHand", false) : null;
+        HandRole role = HandRole.onStartup(Build.VERSION.SDK_INT, savedLeft,
+                new java.io.File(getFilesDir(), "screen-controls.properties").exists());
+        if (role == HandRole.LEFT_ONLY || role == HandRole.LEFT) {
+            leftScreen = new LeftHandScreen(this, role == HandRole.LEFT_ONLY ? null : () -> selectHand(false));
+            applyImmersiveMode();
+            return;
+        }
+        // A new second phone must not announce itself as a right-hand sender before selection.
+        // A phone with an existing right-hand layout keeps its working startup path on upgrade.
+        if (role == HandRole.CHOOSE) {
+            choosingHand = true;
+            android.widget.LinearLayout choices = new android.widget.LinearLayout(this);
+            choices.setOrientation(android.widget.LinearLayout.VERTICAL);
+            choices.setGravity(android.view.Gravity.CENTER);
+            for (boolean left : new boolean[] {true, false}) {
+                android.widget.Button button = new android.widget.Button(this);
+                button.setText(left ? "使用左手" : "使用右手");
+                button.setOnClickListener(view -> selectHand(left));
+                choices.addView(button);
+            }
+            setContentView(choices);
+            return;
+        }
         boolean diagnosticRequested = savedInstanceState == null
                 && getIntent().getBooleanExtra(TouchDiagnostics.EXTRA, false);
         getIntent().removeExtra(TouchDiagnostics.EXTRA); // One launch only, never persistent.
@@ -104,6 +132,18 @@ public final class MainActivity extends Activity {
         window.setAttributes(attributes);
     }
 
+    private void selectHand(boolean left) {
+        getPreferences(MODE_PRIVATE).edit().putBoolean("leftHand", left).apply();
+        recreate();
+    }
+
+    // API 31/32 dispatch Back here. Modern Android has a registered platform callback.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed() {
+        if (leftScreen != null) leftScreen.showMenu();
+        else super.onBackPressed();
+    }
+
     private void applyImmersiveMode() {
         WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
         if (controller != null) {
@@ -121,7 +161,9 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyImmersiveMode();
-        if (!batteryReceiverRegistered) {
+        if (choosingHand) return;
+        if (leftScreen != null) { leftScreen.resume(); return; }
+        if (Build.VERSION.SDK_INT >= 34 && !batteryReceiverRegistered) {
             Intent stickyBattery = registerReceiver(batteryReceiver, batteryFilter,
                     Context.RECEIVER_NOT_EXPORTED);
             batteryReceiverRegistered = true;
@@ -139,6 +181,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (choosingHand) { super.onPause(); return; }
+        if (leftScreen != null) { leftScreen.pause(); super.onPause(); return; }
         if (diagnostics != null) diagnostics.stop("activity_paused");
         remoteLayout.abort();
         if (batteryReceiverRegistered) {
@@ -160,6 +204,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (choosingHand) { super.onDestroy(); return; }
+        if (leftScreen != null) { leftScreen.close(); super.onDestroy(); return; }
         remoteLayout.abort();
         haptics.close();
         discovery.close();
@@ -212,7 +258,9 @@ public final class MainActivity extends Activity {
         captureView.setInputModal(true);
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
                 .setTitle("Settings")
-                .setItems(new String[] {"Edit Controls Layout"}, (d, which) -> openEditor())
+                .setItems(new String[] {"Edit Controls Layout", "切换为左手"}, (d, which) -> {
+                    if (which == 0) openEditor(); else selectHand(true);
+                })
                 .create();
         dialog.setOnDismissListener(d -> {
             if (editorPanel == null) captureView.setInputModal(false);
@@ -229,8 +277,7 @@ public final class MainActivity extends Activity {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.Gravity.BOTTOM);
         root.addView(editorPanel, p);
-        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, editorBack);
+        removeEditorBack = BackRegistration.register(this, this::closeEditor);
         captureView.invalidate();
     }
 
@@ -240,7 +287,8 @@ public final class MainActivity extends Activity {
         ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                 .hideSoftInputFromWindow(editorPanel.getWindowToken(), 0);
         root.removeView(editorPanel);
-        getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(editorBack);
+        removeEditorBack.run();
+        removeEditorBack = null;
         editorPanel = null;
         captureView.controls.draftChanged = () -> { };
         captureView.setInputModal(false);

@@ -9,6 +9,10 @@ $sourceDirectory = Join-Path $androidRoot 'app/src/main/java/com/rightpad/captur
 New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
 $javacPath = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/javac.exe' } else { 'javac' }
 $javaPath = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/java.exe' } else { 'java' }
+& $javacPath --release 17 -encoding UTF-8 -d $outputDirectory (Join-Path $sourceDirectory 'HandRole.java') (Join-Path $PSScriptRoot 'HandRoleTest.java')
+if ($LASTEXITCODE -ne 0) { throw 'Hand role test compilation failed.' }
+& $javaPath -cp $outputDirectory com.rightpad.capture.HandRoleTest
+if ($LASTEXITCODE -ne 0) { throw 'Hand role tests failed.' }
 & $javacPath --release 17 -encoding UTF-8 -d $outputDirectory (Join-Path $PSScriptRoot 'stubs/android/os/Looper.java') (Join-Path $PSScriptRoot 'stubs/android/os/Handler.java') (Join-Path $sourceDirectory 'TouchCancellation.java')
 if ($LASTEXITCODE -ne 0) { throw 'Cancellation support compilation failed.' }
 & $javacPath --release 17 -encoding UTF-8 -d $outputDirectory (Join-Path $sourceDirectory 'ControlRect.java') (Join-Path $sourceDirectory 'ModeFixedRegions.java') (Join-Path $sourceDirectory 'ModeContactStream.java') (Join-Path $PSScriptRoot 'ModeContactTests.java')
@@ -31,6 +35,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Encoder test compilation failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Encoder tests failed.' }
 & $javacPath --release 17 -cp $outputDirectory -d $outputDirectory (Join-Path $PSScriptRoot 'stubs/android/util/Log.java') (Join-Path $sourceDirectory 'SlideControlGesture.java') (Join-Path $sourceDirectory 'SlideControlLRGesture.java') (Join-Path $sourceDirectory 'ControlConfigProtocol.java') (Join-Path $sourceDirectory 'ControlConfigCache.java') (Join-Path $sourceDirectory 'GamepadState.java') (Join-Path $sourceDirectory 'GamepadStateSubmission.java') (Join-Path $sourceDirectory 'GamepadProtocol.java') (Join-Path $sourceDirectory 'GamepadSendState.java') (Join-Path $sourceDirectory 'HeartbeatSchedule.java') (Join-Path $sourceDirectory 'MotionProfileProtocol.java') (Join-Path $sourceDirectory 'TouchRecordWriter.java') (Join-Path $sourceDirectory 'TouchSampleLogger.java') (Join-Path $sourceDirectory 'TouchDiagnostics.java') (Join-Path $sourceDirectory 'UdpTouchSender.java') (Join-Path $PSScriptRoot 'UdpTouchSenderTest.java')
 if ($LASTEXITCODE -ne 0) { throw 'Sender test compilation failed.' }
+& $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $sourceDirectory 'LeftHandSender.java') (Join-Path $PSScriptRoot 'SharedPhoneLoopback.java')
+if ($LASTEXITCODE -ne 0) { throw 'Shared phone loopback compilation failed.' }
 & $javaPath -cp $outputDirectory com.rightpad.capture.UdpTouchSenderTest
 if ($LASTEXITCODE -ne 0) { throw 'Sender tests failed.' }
 & $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $PSScriptRoot 'TouchDiagnosticsTests.java')

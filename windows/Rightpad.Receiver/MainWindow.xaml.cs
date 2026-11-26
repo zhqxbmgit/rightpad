@@ -25,12 +25,12 @@ public partial class MainWindow : Window
         SettingsFileStore settingsFile)
     {
         this.runtime = runtime;
-        menuPresenter = new(() => runtime.ModeSession);
+        menuPresenter = new(() => runtime.ModeSession, () => runtime.LeftMoveView);
         this.settingsFile = settingsFile;
         settings.ModeGeometry=()=>runtime.ModeSession?.Geometry;
         model = new(runtime, settings, startup);
         InitializeComponent();
-        pages = [new OverviewView(), new MotionView(), new TapView(), new DiagnosticsView(), new ControlsView()];
+        pages = [new OverviewView(), new MotionView(), new TapView(), new DiagnosticsView(), new ControlsView(), new LeftHandView()];
         DataContext = model;
         PageContent.Content = pages[(int)ReceiverPage.Motion];
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);

@@ -118,7 +118,8 @@ final class RemoteLayoutSession {
             if (previous != null && x > previous) {
                 final int left = previous, right = x;
                 var spans = rects.stream().filter(r -> r.x <= left && r.right() >= right)
-                        .sorted(java.util.Comparator.comparingInt(r -> r.y)).toList();
+                        .sorted(java.util.Comparator.comparingInt(r -> r.y))
+                        .collect(java.util.stream.Collectors.toList());
                 int covered = 0;
                 for (var r : spans) { if (r.y > covered) break; covered = Math.max(covered, r.bottom()); }
                 if (covered < height) return true;

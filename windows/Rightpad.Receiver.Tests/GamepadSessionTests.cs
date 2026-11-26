@@ -9,6 +9,10 @@ internal static class GamepadSessionTests
 {
     public static readonly (string Name, Func<Task> Run)[] Cases =
     [
+        ("gamepad shared left and right phones on loopback", SharedPhones),
+        Sync("left contact ordering, retirement and lease", LeftLifecycle),
+        Sync("MOVE anchor, steering, lock, stop and cancellation", LeftMoveLifecycle),
+        ("gamepad left face disk-first settings round trip", LeftSettings),
         Sync("authority before admission and source correlation", Authority),
         Sync("Neutral/B/Y/A full replacements", Replacements),
         Sync("duplicate ignored without lease renewal", Duplicate),
@@ -193,6 +197,351 @@ internal static class GamepadSessionTests
         public void SetState(XboxGamepadState state) { lock (States) States.Add(state); if (Fail) throw new IOException("gamepad transport failure"); }
         public void Dispose() { Disposals++; }
     }
+    internal static byte[] Left(ulong run, uint sequence, uint contact, byte phase)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write((byte)2); writer.Write((byte)11); writer.Write(run);
+        writer.Write(sequence); writer.Write(contact); writer.Write(phase);
+        return stream.ToArray();
+    }
+
+    private static void LeftLifecycle()
+    {
+        var reports = new List<XboxGamepadState>();
+        var session = new LeftHandSession(() => LeftPurpose.B, s => { reports.Add(s); return true; }, () => default);
+        bool Send(ulong run, uint seq, uint contact, byte phase, int ms) =>
+            session.Receive(Left(run, seq, contact, phase), Ip, T(ms));
+        Check(!session.Receive(new byte[18], Ip, 0) && !Send(2, 0, 1, 5, 0), "reject malformed");
+        Send(2, uint.MaxValue, 1, 1, 0);
+        Send(2, 0, 1, 2, 90);
+        Send(2, 0, 1, 2, 380);
+        session.CheckTimeout(T(391));
+        Send(2, 1, 1, 2, 400); // A late refresh cannot re-press an expired hold.
+        Send(2, 2, 2, 1, 410);
+        Send(3, 0, 0, 0, 420);
+        Send(2, 3, 3, 1, 430); // Retired run.
+        Send(3, 1, 1, 1, 440);
+        Send(3, 2, 1, 3, 450);
+        Send(3, 3, 2, 1, 460);
+        Check(!session.Connected && reports.SequenceEqual(new[] { B, default, B, default, B, default }),
+            "lease, run replacement and departure release exactly their contributions");
+    }
+
+    private static async Task LeftSettings()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            var store = new RuntimeSettingsStore();
+            var vm = new SettingsViewModel(store, new SettingsFileStore(path));
+            foreach (var purpose in vm.LeftPurposes)
+            {
+                var previous = store.Current.LeftPurpose;
+                vm.LeftPurpose = purpose;
+                Equal(previous, store.Current.LeftPurpose, "draft isolated");
+                Check(await vm.SaveAsync(), "explicit save");
+                Equal(purpose, SettingsFileStore.Load(path).Settings.LeftPurpose, "reload binding");
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
+    internal sealed class MoveCursor : IModeMenuCursor
+    {
+        public volatile int X, Y;
+        public bool Failed;
+        public volatile Func<System.Windows.Point>? DesktopPosition;
+        private System.Windows.Point Position => Failed ? throw new IOException("cursor unavailable") :
+            DesktopPosition?.Invoke() ?? new(X, Y);
+        public MenuPlacement Capture(int size)
+        {
+            var position = Position;
+            return MenuPlacement.Create(new(0, 0, 1920, 1080), position.X, position.Y, size);
+        }
+        public System.Windows.Point Read(MenuPlacement placement) => Position;
+    }
+
+    private static void LeftMoveLifecycle()
+    {
+        var cursor = new MoveCursor { X = 100, Y = 100 };
+        var purpose = LeftPurpose.MOVE;
+        XboxGamepadState state = default;
+        (long X, long Y) submitted = (7000, -1100);
+        var session = new LeftHandSession(() => purpose, s => { state = s; return true; }, () => submitted, cursor);
+        uint sequence = 0, contact = 0;
+        void Frame(byte phase, int ms) => session.Receive(Left(1, ++sequence, phase == 1 ? ++contact : contact, phase), Ip, T(ms));
+        Frame(1, 0);
+        submitted.X += 2; session.CheckTimeout(T(18));
+        Equal(default(XboxGamepadState), state, "inclusive two-count neutral");
+        submitted.X += 2; submitted.Y -= 3; session.CheckTimeout(T(38));
+        Equal(new XboxGamepadState(LeftThumbX:26214, LeftThumbY:19660), state, "normalized diagonal, Windows y inverted");
+        var view = session.MoveView!;
+        Equal((4d, -3d), (view.OffsetX, view.OffsetY), "knob follows relative output with cursor fixed");
+        Equal((100d, 100d), (view.Placement.CenterX, view.Placement.CenterY), "overlay anchor remains at opening cursor");
+        submitted.X -= 4; submitted.Y += 3; session.CheckTimeout(T(59));
+        Equal(default(XboxGamepadState), state, "return to center while held");
+        Frame(4, 70); Frame(0, 71);
+        Check(state.LeftThumbX == 26214 && session.MoveView == null, "last direction locked after UP and idle");
+        cursor.X = 400; Frame(1, 80);
+        Check(state.LeftThumbX == 26214 && session.MoveView!.Placement.CenterX == 400, "new anchor preserves old lock until selection");
+        cursor.X = 900; session.CheckTimeout(T(97));
+        Check(session.MoveView!.OffsetX == 0 && state.LeftThumbX == 26214, "cursor warp alone cannot select");
+        submitted.X -= 20; Frame(4, 98);
+        Equal(short.MinValue, state.LeftThumbX, "final UP samples redirection");
+        Frame(1, 99); Frame(4, 100);
+        Equal(default(XboxGamepadState), state, "tap stops on UP");
+        Frame(1, 110); submitted.Y -= 20; Frame(4, 115); session.CheckTimeout(T(2120));
+        Equal(default(XboxGamepadState), state, "lost idle presence clears locked movement");
+        Frame(1, 2140); submitted.Y -= 20; session.CheckTimeout(T(2160)); Frame(0, 2170);
+        Equal(default(XboxGamepadState), state, "unconfirmed release cannot lock");
+        Frame(1, 2200); submitted.Y -= 20; session.CheckTimeout(T(2220)); session.CheckTimeout(T(2501)); Frame(4, 2510);
+        Equal(default(XboxGamepadState), state, "expired lease and late UP cannot lock");
+        Frame(1, 2520); submitted.X += 8; Frame(4, 2530); purpose = LeftPurpose.A; session.CheckTimeout(T(2540));
+        Equal(default(XboxGamepadState), state, "switching away clears the lock");
+        purpose = LeftPurpose.MOVE; Frame(1, 2550); submitted.X += 9; session.CheckTimeout(T(2570));
+        cursor.Failed = true; Frame(4, 2580);
+        Check(state == default && session.MoveView == null, "cursor fault clears output and overlay");
+        cursor.Failed = false; Frame(1, 2600); submitted.Y -= 15;
+        var contactView = session.MoveView!;
+        Frame(4, 2610); contactView.Contact.PresentationFailed = true; session.CheckTimeout(T(2620));
+        Equal(default(XboxGamepadState), state, "presentation fault also clears a just-locked contact");
+    }
+
+    private static async Task SharedPhones()
+    {
+        var native = new Native();
+        var mouse = new VirtualHidTests.FakeNative();
+        var settings = new RuntimeSettingsStore();
+        int devices = 0;
+        var runtime = new ReceiverRuntime(settings, TextWriter.Null, MouseBackend.VirtualHid, new(Ip, 0),
+            () => new LibVirtualHidMouseOutput(mouse), gamepadFactory: () =>
+            { devices++; return new LibVirtualHidXboxGamepad(native); });
+        using var left = new UdpClient();
+        using var right = new UdpClient();
+        async Task Expect(XboxGamepadState state) => await RuntimeTests.Until(() =>
+        { lock (native.States) return native.States.Count > 0 && native.States[^1] == state; });
+        try
+        {
+            await runtime.StartAsync();
+            var endpoint = runtime.LocalEndpoint!;
+            await right.SendAsync(PresenceTests.Heartbeat(8), endpoint);
+            uint seq = 0;
+            foreach (var face in new[] { XboxGamepadButtons.A, XboxGamepadButtons.B, XboxGamepadButtons.X, XboxGamepadButtons.Y })
+            {
+                settings.Publish(settings.Current with { LeftFaceButton = face });
+                await left.SendAsync(Left(9, ++seq, seq, 1), endpoint);
+                await Expect(new(face));
+                await left.SendAsync(Left(9, ++seq, seq - 1, 0), endpoint);
+                await Expect(default);
+            }
+            uint finger = ++seq;
+            await left.SendAsync(Left(9, seq, finger, 1), endpoint);
+            await Expect(Y);
+            settings.Publish(settings.Current with { LeftFaceButton = XboxGamepadButtons.A });
+            var axis = new XboxGamepadState(XboxGamepadButtons.Y | XboxGamepadButtons.B, LeftThumbX:12345);
+            await right.SendAsync(GamepadPacketTests.Encode(8, 1, axis), endpoint);
+            await Expect(axis);
+            await right.SendAsync(GamepadPacketTests.Encode(8, 2, B), endpoint);
+            await Expect(new(XboxGamepadButtons.Y | XboxGamepadButtons.B));
+            await left.SendAsync(Left(9, ++seq, finger, 3), endpoint);
+            await Expect(B);
+            await right.SendAsync(PresenceTests.Touch(8, TouchEventType.Down, 0, 0, 0), endpoint);
+            await right.SendAsync(PresenceTests.Touch(8, TouchEventType.Move, 1, 10, 1000), endpoint);
+            await RuntimeTests.Until(() => mouse.Events.Any(e => e.Kind == "move"));
+            await right.SendAsync(GamepadPacketTests.Encode(8, 3, default), endpoint);
+            await Expect(default);
+            await left.SendAsync(Left(10, 0, 1, 1), endpoint);
+            await Expect(A);
+            await Expect(default); // No more traffic; left lease fires on the real socket loop.
+            Equal(1, devices, "one virtual Xbox created");
+            Equal(8UL, runtime.CaptureSnapshot().Presence!.RunId!.Value, "right run preserved");
+        }
+        finally { await runtime.StopAsync(); }
+    }
+
+    internal static async Task SharedJavaPhones(string java, string classes)
+    {
+        await SharedJavaPhones(java, classes, TouchMode.C_Z1);
+        await SharedJavaPhones(java, classes, TouchMode.M_R1);
+    }
+
+    private static async Task SharedJavaPhones(string java, string classes, TouchMode profile)
+    {
+        var native = new Native();
+        var mouse = new VirtualHidTests.FakeNative();
+        int created = 0;
+        var settings = new RuntimeSettingsStore(RuntimeSettings.Default with { TouchMode = profile });
+        var cursor = new MoveCursor { X = 960, Y = 540 };
+        var runtime = new ReceiverRuntime(settings, TextWriter.Null, MouseBackend.VirtualHid, new(Ip, 0),
+            () => new LibVirtualHidMouseOutput(mouse), gamepadFactory: () =>
+            { created++; return new LibVirtualHidXboxGamepad(native); }, leftMoveCursor:cursor,
+            motionMode: MotionMode.M_R1, useProductMotionSettings: true,
+            modeKeyboardFactory: () => new LeftRingTests.Keyboard());
+        await runtime.StartAsync();
+        try
+        {
+            var start = new ProcessStartInfo(java) { UseShellExecute = false, RedirectStandardInput = true,
+                RedirectStandardOutput = true, CreateNoWindow = true };
+            foreach (var arg in new[] { "-cp", classes, "com.rightpad.capture.SharedPhoneLoopback", runtime.LocalEndpoint!.Port.ToString() })
+                start.ArgumentList.Add(arg);
+            using var phones = Process.Start(start)!;
+            try
+            {
+                async Task Send(string command) => await phones.StandardInput.WriteLineAsync(command);
+                async Task Swipe(string command)
+                {
+                    await Send(command);
+                    Equal("swiped", await phones.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)),
+                        "Android sender completed the swipe");
+                }
+                async Task Expect(XboxGamepadButtons buttons) => await RuntimeTests.Until(() =>
+                { lock (native.States) return native.States.Last().Buttons == buttons; });
+                await RuntimeTests.Until(() => runtime.LeftHandConnected && runtime.CaptureSnapshot().Presence?.Connected == true);
+                await Send("left-down"); await Expect(XboxGamepadButtons.X);
+                await Send("right-b"); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);
+                await Task.Delay(650); // Exceeds both hold leases; actual sender refreshes must sustain both.
+                await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);
+                await Send("right-x"); await Expect(XboxGamepadButtons.X);
+                await Send("left-up");
+                await Send("right-b"); await Expect(XboxGamepadButtons.B);
+                settings.Publish(settings.Current with { LeftMoveEnabled = true });
+                async Task Stick(short y) => await RuntimeTests.Until(() =>
+                { lock (native.States) return native.States.Last() == new XboxGamepadState(XboxGamepadButtons.B, LeftThumbY:y); });
+                await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
+                await Swipe("swipe-up"); await Stick(short.MaxValue);
+                await RuntimeTests.Until(() => runtime.LeftMoveView is { OffsetX: 0, OffsetY: < -2 } view
+                    && view.OffsetY == mouse.Events.Sum(e => e.Y));
+                var selected = runtime.LeftMoveView!;
+                Equal((960d, 540d), (selected.Placement.CenterX, selected.Placement.CenterY), "fixed cursor anchor");
+                await Send("left-up"); await RuntimeTests.Until(() => runtime.LeftMoveView == null);
+                await Task.Delay(650); await Stick(short.MaxValue);
+                int beforeCamera;
+                lock (native.States) beforeCamera = native.States.Count;
+                await Swipe("swipe-right");
+                await RuntimeTests.Until(() => mouse.Events.Any(e => e.Kind == "move" && e.X > 0));
+                await Send("right-up");
+                await RuntimeTests.Until(() => {lock(native.States) return native.States.Last() == new XboxGamepadState(LeftThumbY:short.MaxValue);});
+                lock (native.States)
+                    Check(native.States.Skip(beforeCamera).All(s => s.LeftThumbX == 0 && s.LeftThumbY == short.MaxValue),
+                        "lateral right mouse output and button release preserve the forward lock");
+                await Send("right-b"); await Stick(short.MaxValue);
+                await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
+                await Send("left-up"); await Stick(0);
+                await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
+                await Swipe("swipe-up"); await Stick(short.MaxValue);
+                await Send("left-cancel"); await Stick(0);
+                // The MOVE experiment above pins the cursor. Here the simulated desktop
+                // applies the real receiver's submitted mouse counts to its cursor.
+                cursor.DesktopPosition = () => {
+                    var events = mouse.Events.ToArray();
+                    return new(cursor.X + events.Sum(e => e.X), cursor.Y + events.Sum(e => e.Y));
+                };
+                settings.Publish(settings.Current with { LeftRing = new() {
+                    Slots = new() { Top = new(ModeBindingKind.Gamepad, "X") } } });
+                await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
+                await Swipe("swipe-up"); await Stick(short.MaxValue);
+                await Send("left-up"); await RuntimeTests.Until(() => runtime.LeftMoveView == null);
+                await Task.Delay(450); await Stick(short.MaxValue);
+                async Task DoubleTapLeft()
+                {
+                    await Send("left-double-tap");
+                    Equal("double-tapped", await phones.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)),
+                        "Android contact sender completed both taps");
+                }
+                async Task OpenMoveRing()
+                {
+                    await DoubleTapLeft();
+                    await RuntimeTests.Until(() => runtime.ModeSession!.MenuOpen && runtime.LeftMoveView == null);
+                    await Stick(0);
+                    await Swipe("swipe-up"); await RuntimeTests.Until(() => runtime.ModeSession!.MenuSnapshot?.Hovered == 0);
+                }
+                async Task DismissWithRightTap()
+                {
+                    int beforePad;
+                    lock (native.States) beforePad = native.States.Count;
+                    int beforeMouse = mouse.Events.Count;
+                    await Send("right-tap");
+                    await RuntimeTests.Until(() => !runtime.ModeSession!.MenuOpen &&
+                        mouse.Events.Skip(beforeMouse).Any(e => e.Kind == "up"));
+                    var edges = mouse.Events.Skip(beforeMouse).Where(e => e.Kind is "down" or "up").Select(e => e.Kind);
+                    Check(edges.SequenceEqual(new[] {"down","up"}), "one normal mouse click closes the left Ring");
+                    await Stick(0);
+                    lock (native.States)
+                        Check(native.States.Skip(beforePad).All(s => s == new XboxGamepadState(XboxGamepadButtons.B)),
+                            "right tap never executes the highlighted left X");
+                }
+                await OpenMoveRing(); await DismissWithRightTap();
+                await OpenMoveRing();
+                await Send("left-down"); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);
+                Check(runtime.LeftMoveView == null && !runtime.ModeSession!.MenuOpen, "MOVE double-tap Ring confirms without steering");
+                await Send("left-up"); await Stick(0);
+                Equal(LeftPurpose.MOVE, settings.Current.LeftPurpose, "confirmation keeps the saved MOVE purpose");
+                Console.WriteLine($"PASS {profile}: Android MOVE double tap stops the locked stick, opens the shared left Ring, " +
+                    "right tap dismisses with one mouse click, left confirmation selects and releases X while retaining right B");
+
+                settings.Publish(settings.Current with { LeftMoveEnabled = false, LeftFaceButton = XboxGamepadButtons.Y });
+                async Task OpenFaceRing()
+                {
+                    int beforePad;
+                    lock (native.States) beforePad = native.States.Count;
+                    await DoubleTapLeft();
+                    await RuntimeTests.Until(() => runtime.ModeSession!.MenuOpen);
+                    await Stick(0);
+                    lock (native.States)
+                    {
+                        var last = XboxGamepadButtons.B;
+                        var changes = new List<XboxGamepadButtons>();
+                        foreach (var state in native.States.Skip(beforePad))
+                        {
+                            if (state.Buttons == last) continue;
+                            last = state.Buttons;
+                            changes.Add(last);
+                        }
+                        Check(changes.SequenceEqual(new[] { XboxGamepadButtons.Y | XboxGamepadButtons.B, XboxGamepadButtons.B }),
+                            "face double tap passes one Y press/release and reserves the second contact for the Ring");
+                    }
+                    await Swipe("swipe-up");
+                    await RuntimeTests.Until(() => runtime.ModeSession!.MenuSnapshot?.Hovered == 0);
+                }
+                await OpenFaceRing(); await DismissWithRightTap();
+                await OpenFaceRing();
+                await Send("left-down"); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);
+                Check(!runtime.ModeSession!.MenuOpen, "left confirmation closes");
+                await Task.Delay(650); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);
+                await Send("right-x"); await Expect(XboxGamepadButtons.X);
+                int beforeLeftUp;
+                lock (native.States) beforeLeftUp = native.States.Count;
+                await Send("left-up");
+                await RuntimeTests.Until(() => { lock (native.States) return native.States.Count > beforeLeftUp; });
+                lock (native.States)
+                    Check(native.States.Skip(beforeLeftUp).All(s => s.Buttons == XboxGamepadButtons.X), "left release preserves right X");
+                await Send("right-b"); await Expect(XboxGamepadButtons.B);
+                await OpenFaceRing(); await Send("left-down"); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);
+                await Send("left-cancel"); await Expect(XboxGamepadButtons.B);
+                Console.WriteLine($"PASS {profile}: face double tap passes one Y press and opens Ring, right tap dismisses with one mouse click, " +
+                    "left confirms X, holds past lease, overlaps right X, route cancellation preserves right B");
+                settings.Publish(settings.Current with { LeftFaceButton = XboxGamepadButtons.X });
+                await Send("left-down"); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);
+                await Send("left-off"); await Expect(XboxGamepadButtons.B);
+                await Send("right-up"); await Expect(XboxGamepadButtons.None);
+                int clicksBefore = mouse.Events.Count(e => e.Kind == "up");
+                await Send("right-tap");
+                await RuntimeTests.Until(() => mouse.Events.Count(e => e.Kind == "up") == clicksBefore + 1);
+                Equal(1, created, "one shared fake Xbox");
+                Console.WriteLine($"PASS {profile}: fixed cursor (960,540), knob=(0,{selected.OffsetY}), forward=32767, " +
+                    "locked during relative mouse and right button, tap/cancel neutral, one Xbox, right click");
+            }
+            finally
+            {
+                phones.StandardInput.Close();
+                await phones.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Equal(0, phones.ExitCode, "host phone fixture exit");
+            }
+        }
+        finally { await runtime.StopAsync(); }
+    }
+
     private static async Task RuntimeFailure()
     {
         var native = new Native(); var mouse = new VirtualHidTests.FakeNative();

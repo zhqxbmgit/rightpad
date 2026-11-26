@@ -15,17 +15,16 @@ namespace Rightpad.Receiver;
 
 // A click-through, non-activating renderer. Selection never depends on Windows
 // mouse messages: the input owner routes accepted phone packets to ModeMenu.
-internal sealed class ModeMenuWindow : Window
+internal class CursorOverlayWindow : Window
 {
-    private readonly ModeMenuVisual visual = new();
     private MenuArea? area;
     private HwndTarget? renderTarget;
     internal RenderMode? OverlayRenderMode=>renderTarget?.RenderMode;
-    public ModeMenuWindow()
+    protected CursorOverlayWindow(string title)
     {
-        Title="rightpad · 电脑快捷菜单";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+        Title=title;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
         AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;
-        ShowActivated=false;Focusable=false;Topmost=true;IsHitTestVisible=false;Content=visual;
+        ShowActivated=false;Focusable=false;Topmost=true;IsHitTestVisible=false;
         SourceInitialized+=(_,_)=> {
             var h=new WindowInteropHelper(this).Handle;
             // Keep this one transparent overlay off the game's GPU drawing queue.
@@ -35,19 +34,30 @@ internal sealed class ModeMenuWindow : Window
             SetWindowLongPtr(h,-20,new IntPtr(GetWindowLongPtr(h,-20).ToInt64()|0x08000000|0x00000020|0x00000080));
         };
     }
-    public void Present(ModeMenuSnapshot state)
+    protected void ShowOn(MenuArea target)
     {
-        visual.State=state;
         if(!IsVisible) Show();
-        if(area!=state.Placement.Area) {
-            area=state.Placement.Area;var a=area.Value;
+        if(area!=target) {
+            var a=target;
             if(!SetWindowPos(new WindowInteropHelper(this).Handle,new IntPtr(-1),(int)a.X,(int)a.Y,(int)a.Width,(int)a.Height,0x0010|0x0040))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            area=target;
         }
     }
     [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd,int index);
     [DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr hwnd,int index,IntPtr value);
     [DllImport("user32.dll",SetLastError=true)] private static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
+}
+
+internal sealed class ModeMenuWindow : CursorOverlayWindow
+{
+    private readonly ModeMenuVisual visual = new();
+    public ModeMenuWindow() : base("rightpad · 电脑快捷菜单") { Content = visual; }
+    public void Present(ModeMenuSnapshot state)
+    {
+        visual.State = state;
+        ShowOn(state.Placement.Area);
+    }
 }
 
 internal sealed class ModeMenuPresenter : IDisposable
@@ -58,18 +68,39 @@ internal sealed class ModeMenuPresenter : IDisposable
     private bool rendering;
     private readonly ModeMenuFrameMetrics metrics=new();
     private ModeSession? metricsOwner;
-    public ModeMenuPresenter(Func<ModeSession?> session)
+    private readonly Func<LeftMoveView?>? readMove;
+    private LeftMoveWindow? moveWindow;
+    private LeftMoveView? shownMove;
+    public ModeMenuPresenter(Func<ModeSession?> session, Func<LeftMoveView?>? readMove = null)
     {
-        this.session=session;timer.Tick+=(_,_)=>Refresh();timer.Start();
+        this.session=session;this.readMove=readMove;timer.Tick+=(_,_)=>Refresh();timer.Start();
     }
     private void Refresh()
     {
+        var move = readMove?.Invoke();
+        if (move != shownMove)
+        {
+            shownMove = move;
+            if (move == null) moveWindow?.Hide();
+            else
+            {
+                try { (moveWindow ??= new()).Present(move); }
+                catch (Exception e)
+                {
+                    move.Contact.PresentationFailed = true;
+                    Trace.TraceWarning("MOVE overlay: {0}", e.Message);
+                    moveWindow?.Hide();
+                }
+            }
+        }
         long fetchStart=Stopwatch.GetTimestamp();
         var owner=session();
+        MenuPlacement? displayed=null;
         try {
             if(owner?.MenuObservation is { } observation) {
+                displayed=observation.Snapshot.Placement;
                 long start=Stopwatch.GetTimestamp();
-                window??=new();window.Present(observation.Snapshot);owner.MenuPresented();
+                window??=new();window.Present(observation.Snapshot);owner.MenuPresented(displayed);
                 metricsOwner=owner;
                 long end=Stopwatch.GetTimestamp();
                 if(metrics.Record(observation,end,end-start,start-fetchStart) is { } report)
@@ -80,7 +111,7 @@ internal sealed class ModeMenuPresenter : IDisposable
                     rendering=true;timer.Stop();CompositionTarget.Rendering+=RenderFrame;
                 }
             } else StopRendering();
-        } catch(Exception e) {owner?.MenuFault(e.Message);StopRendering();}
+        } catch(Exception e) {owner?.MenuFault(e.Message,displayed);StopRendering();}
     }
     private void RenderFrame(object? sender,EventArgs e)=>Refresh();
     private void StopRendering()
@@ -90,6 +121,7 @@ internal sealed class ModeMenuPresenter : IDisposable
         if(rendering) {CompositionTarget.Rendering-=RenderFrame;rendering=false;timer.Start();}
     }
     public void Dispose() {
+        moveWindow?.Close();
         FlushMetrics("dispose");
         timer.Stop();if(rendering) {CompositionTarget.Rendering-=RenderFrame;rendering=false;}
         window?.Close();

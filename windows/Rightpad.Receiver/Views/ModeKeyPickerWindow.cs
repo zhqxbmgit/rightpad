@@ -14,12 +14,12 @@ internal sealed class ModeKeyPickerWindow : Window
     private readonly WrapPanel keys=new();
     private readonly TextBlock selection=new() {FontSize=20,TextWrapping=TextWrapping.Wrap,Margin=new(12)};
     private readonly List<Button> keyButtons=new();
-    public ModeKeyPickerWindow(ModeSettingsViewModel model,ModeBindingKind kind,int? slot=null,int? gesture=null)
+    public ModeKeyPickerWindow(ModeSettingsViewModel model,ModeBindingKind kind,int? slot=null,int? gesture=null,string ownerLabel="Mode")
     {
         // Ring slots never accept the single-binding mouse kind.
         if(slot.HasValue && !ModeKeys.IsMenuKind(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         this.model=model;this.kind=kind;this.slot=slot;this.gesture=gesture;
-        Title=kind switch { ModeBindingKind.Keyboard=>"Mode · 选择键盘键", ModeBindingKind.Mouse=>"Mode · 选择鼠标键", _=>"Mode · 选择 Xbox360 按钮" };
+        Title=ownerLabel+" · "+(kind switch { ModeBindingKind.Keyboard=>"选择键盘键", ModeBindingKind.Mouse=>"选择鼠标键", _=>"选择 Xbox360 按钮" });
         Width=900;Height=720;MaxWidth=SystemParameters.WorkArea.Width;MaxHeight=SystemParameters.WorkArea.Height;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;Background=new SolidColorBrush(Color.FromRgb(20,29,44));Foreground=Brushes.White;
         var root=new DockPanel {Margin=new(12)};Content=root;

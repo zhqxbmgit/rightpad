@@ -52,7 +52,11 @@ internal static class SettingsTests
         await store.FlushAsync();
         Equal(value, SettingsFileStore.Load(files.PathName).Settings, "round trip");
         using var doc = JsonDocument.Parse(File.ReadAllText(files.PathName));
-        Equal(12, doc.RootElement.EnumerateObject().Count(), "eight existing fields plus controls, Receiver touchMode, C parameters and Mode binding");
+        Equal(16, doc.RootElement.EnumerateObject().Count(), "known settings including MOVE double-tap interval");
+        Check(!doc.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "there is no saved standalone Ring switch");
+        Check(!doc.RootElement.GetProperty("leftMoveEnabled").GetBoolean(), "existing face-button default");
+        Equal(150, doc.RootElement.GetProperty("leftMoveDoubleTapIntervalMs").GetInt32(), "default left MOVE gap");
+        Equal(4, doc.RootElement.GetProperty("leftFaceButton").GetInt32(), "default Xbox X");
         Equal(24, doc.RootElement.GetProperty("smoothingTauMs").GetInt32(), "default Tau serialized");
         Equal(120, doc.RootElement.GetProperty("smoothingSupportMs").GetInt32(), "default Support serialized");
     }
@@ -382,7 +386,8 @@ internal static class SettingsTests
             using var saved = JsonDocument.Parse(File.ReadAllText(files.PathName));
             Check(!saved.RootElement.TryGetProperty("motionCadenceHz", out _),
                 $"legacy cadence {legacyCadence} removed on normal save");
-            Equal(12, saved.RootElement.EnumerateObject().Count(), "saved schema includes controls, local touchMode, C parameters and Mode binding");
+            Equal(16, saved.RootElement.EnumerateObject().Count(), "saved schema includes MOVE double-tap interval");
+            Check(!saved.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "legacy save uses the shared Ring settings");
             Equal("M_R1", saved.RootElement.GetProperty("touchMode").GetString(), "legacy cadence cannot restore M-F1");
         }
     }
