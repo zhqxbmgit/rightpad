@@ -3,8 +3,20 @@ using System.Text.Json.Serialization;
 
 namespace Rightpad.Receiver;
 
-internal enum LeftPurpose { A = 1, B = 2, X = 4, Y = 8, MOVE = 16 }
+internal enum LeftPurpose { A = 1, B = 2, X = 4, Y = 8, MOVE = 16, Custom = 32 }
+internal enum LeftMoveOutputMode { XboxLeftStick = 0, KeyboardWasd = 1 }
 internal enum LeftRingNavigationMode { SystemCursor = 0, RelativeMotion = 1 }
+
+internal sealed record LeftButtonBinding(ModeBindingKind Kind = ModeBindingKind.Unbound, string Key = "")
+{
+    internal ModeKey? Selected => ModeKeys.LeftButtons.FirstOrDefault(k => k.Kind == Kind && k.Id == Key);
+    internal bool IsValid => Kind == ModeBindingKind.Unbound ? Key == "" : Selected != null;
+    public string DisplayName => Selected is not { } key ? "未选择按键" : Kind switch {
+        ModeBindingKind.Keyboard => "键盘 · " + key.Name,
+        ModeBindingKind.Gamepad => "Xbox 360 · " + key.Name,
+        _ => key.Name
+    };
+}
 
 internal sealed record LeftRingSettings
 {
@@ -44,11 +56,22 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
     public ModeBinding ModeControl { get; init; } = new();
     public XboxGamepadButtons LeftFaceButton { get; init; } = XboxGamepadButtons.X;
     public bool LeftMoveEnabled { get; init; }
+    public LeftMoveOutputMode LeftMoveOutput { get; init; } = LeftMoveOutputMode.XboxLeftStick;
+    public bool LeftCustomEnabled { get; init; }
+    public LeftButtonBinding LeftCustomBinding { get; init; } = new();
     [JsonPropertyName("leftMoveDoubleTapIntervalMs")]
     public int LeftDoubleTapIntervalMs { get; init; } = DefaultLeftDoubleTapIntervalMs;
     public LeftRingSettings LeftRing { get; init; } = new();
-    public LeftPurpose LeftPurpose => LeftMoveEnabled ? LeftPurpose.MOVE : (LeftPurpose)LeftFaceButton;
-    private bool ValidLeftHand => IsFaceButton(LeftFaceButton) && LeftRing?.IsValid == true &&
+    public LeftPurpose LeftPurpose => LeftMoveEnabled ? LeftPurpose.MOVE :
+        LeftCustomEnabled ? LeftPurpose.Custom : (LeftPurpose)LeftFaceButton;
+    public string LeftPurposeName => LeftPurpose switch
+    {
+        LeftPurpose.Custom => LeftCustomBinding.DisplayName,
+        LeftPurpose.MOVE => LeftMoveOutput == LeftMoveOutputMode.KeyboardWasd ? "MOVE · 键盘 WASD" : "MOVE · Xbox 360 左摇杆",
+        _ => "Xbox 360 · " + LeftFaceButton
+    };
+    private bool ValidLeftHand => IsFaceButton(LeftFaceButton) && Enum.IsDefined(LeftMoveOutput) &&
+        LeftCustomBinding?.IsValid == true && LeftRing?.IsValid == true &&
         LeftDoubleTapIntervalMs is >= MinLeftDoubleTapIntervalMs and <= MaxLeftDoubleTapIntervalMs;
     internal static bool IsFaceButton(XboxGamepadButtons button) =>
         button is XboxGamepadButtons.A or XboxGamepadButtons.B or XboxGamepadButtons.X or XboxGamepadButtons.Y;

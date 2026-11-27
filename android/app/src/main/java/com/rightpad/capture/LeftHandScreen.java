@@ -1,9 +1,11 @@
 package com.rightpad.capture;
 
 import android.app.Activity;
+import android.graphics.Insets;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.widget.Button;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import java.net.InetSocketAddress;
 import java.util.Objects;
 
@@ -11,6 +13,7 @@ final class LeftHandScreen {
     private final LeftHandSender sender = new LeftHandSender();
     private final ReceiverDiscoveryClient discovery;
     private final FaceButton surface;
+    private final LeftExitButton exit;
     private final Activity activity;
     private final Runnable switchToRight;
     private final Runnable removeBack;
@@ -22,16 +25,40 @@ final class LeftHandScreen {
         this.activity = activity;
         this.switchToRight = switchToRight;
         surface = new FaceButton(activity);
-        surface.setGravity(Gravity.CENTER);
-        surface.setTextSize(24);
-        updateLabel();
-        activity.setContentView(surface);
+        surface.setConnected(false);
+        exit = new LeftExitButton(activity, surface.batteryPower, activity::finishAndRemoveTask);
+        FrameLayout root = new FrameLayout(activity);
+        root.setMotionEventSplittingEnabled(false);
+        root.addView(surface);
+        float density = activity.getResources().getDisplayMetrics().density;
+        int size = Math.round(38 * density);
+        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.RIGHT);
+        place.rightMargin = Math.round(17 * density);
+        place.topMargin = Math.round(25.5f * density);
+        root.addView(exit, place);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets safe = insets.getInsets(WindowInsets.Type.displayCutout());
+            int right = safe.right + Math.round(17 * density);
+            int top = Math.max(Math.round(25.5f * density), safe.top + Math.round(4 * density));
+            if (place.rightMargin != right || place.topMargin != top) {
+                place.rightMargin = right;
+                place.topMargin = top;
+                exit.setLayoutParams(place);
+            }
+            return insets;
+        });
+        exit.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (l != oldL || t != oldT || r != oldR || b != oldB) exit.cancelGesture();
+            surface.positionBattery(l, (t + b) / 2f);
+        });
+        activity.setContentView(root);
         removeBack = android.os.Build.VERSION.SDK_INT >= 33
                 ? BackRegistration.register(activity, this::showMenu) : null;
         discovery = new ReceiverDiscoveryClient(activity, this::setReceiver);
     }
 
     void showMenu() {
+        exit.cancelGesture();
         pointer = -1;
         sender.resetContactRoute();
         String[] actions = switchToRight == null ? new String[] {"继续使用左手", "退出"}
@@ -43,13 +70,7 @@ final class LeftHandScreen {
                 }).show();
     }
 
-    private void updateLabel() {
-        int state = target == null ? R.string.left_waiting : R.string.left_button;
-        int back = switchToRight == null ? R.string.left_back_exit : R.string.left_back_role;
-        surface.setText(activity.getString(R.string.left_surface, activity.getString(state), activity.getString(back)));
-    }
-
-    private final class FaceButton extends Button {
+    private final class FaceButton extends LeftBeaconButton {
         FaceButton(Activity activity) { super(activity); }
         @Override public boolean onTouchEvent(MotionEvent event) {
             switch (event.getActionMasked()) {
@@ -94,11 +115,13 @@ final class LeftHandScreen {
         target = next;
         receiverId = id;
         sender.setTarget(next);
-        updateLabel();
+        surface.setConnected(next != null);
     }
 
     void resume() { discovery.setForeground(true); }
+    void setBatteryLevel(int level, int scale) { surface.setBatteryLevel(level, scale); }
     void pause() {
+        exit.cancelGesture();
         discovery.setForeground(false);
         setReceiver(null, null);
     }

@@ -1,7 +1,7 @@
 <resources>
-    <string name="left_waiting">左手 · 等待接收器</string>
-    <string name="left_button">左手整屏控制</string>
-    <string name="left_back_exit">返回可退出</string>
-    <string name="left_back_role">返回可切换角色</string>
-    <string name="left_surface">%1$s\n%2$s</string>
+    <string name="left_hand_label">左手</string>
+    <string name="left_connected">已连接电脑</string>
+    <string name="left_disconnected">未连接电脑</string>
+    <string name="left_accessible_surface">左手整屏控制，%1$s。电量 %2$s。按返回键打开菜单。</string>
+    <string name="left_exit">退出</string>
 </resources>

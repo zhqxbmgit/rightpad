@@ -20,9 +20,18 @@ internal static class LeftRingTests
         ("left Ring mouse dismissal fences old contacts, swipes, long presses and cancellation", () => { RightTapFences(); return Task.CompletedTask; }),
         ("face buttons pass the first tap and reserve the second contact for the Ring", () => { FaceDoubleTap(); return Task.CompletedTask; }),
         ("face double taps require a short first hold, a fresh gap and matching release", () => { FaceTapTiming(); return Task.CompletedTask; }),
+        ("left custom button catalog routes one DOWN and UP per key", () => { CustomButtons(); return Task.CompletedTask; }),
+        ("left custom binding snapshots, ring and loss boundaries", () => { CustomLifecycle(); return Task.CompletedTask; }),
+        ("left custom buttons share keys and mouse buttons with the right hand", () => { CustomOverlap(); return Task.CompletedTask; }),
+        ("left custom settings, legacy migration and disk-first save", CustomSettings),
+        ("left custom picker preserves saved keys from removed groups until explicitly rebound", RemovedPickerGroups),
         ("MOVE stops on first UP, opens on second UP, and confirms through the left Ring", () => { MoveMenuSequence(); return Task.CompletedTask; }),
         ("MOVE double-tap gap and short-hold boundaries", () => { MoveTapTiming(); return Task.CompletedTask; }),
         ("MOVE direction during either tap suppresses the Ring", () => { MoveDirectionCancelsTap(); return Task.CompletedTask; }),
+        ("MOVE keyboard eight directions, re-steering, stop and Ring", () => { WasdSteering(); return Task.CompletedTask; }),
+        ("MOVE keyboard overlapping owners and partial device failures", () => { WasdOwnership(); return Task.CompletedTask; }),
+        ("MOVE output switches, contact cancellation and lost senders", () => { MoveOutputLifecycle(); return Task.CompletedTask; }),
+        ("MOVE output defaults, invalid files and disk-first Save", MoveOutputSettings),
         ("MOVE double taps cannot bridge contact, connection, or purpose loss", () => { MoveTapFences(); return Task.CompletedTask; }),
         ("MOVE Ring shares menu ownership and releases on purpose change", () => { MoveRingOwnership(); return Task.CompletedTask; }),
         ("MOVE double-tap interval saves live for fresh pairs only", MoveIntervalSave),
@@ -31,12 +40,17 @@ internal static class LeftRingTests
 
     internal sealed class Keyboard : IModeKeyboard
     {
-        internal readonly List<(string Key, bool Down)> Edges = [];
+        internal readonly System.Collections.Concurrent.ConcurrentQueue<(string Key, bool Down)> Edges = new();
         public bool FailNext;
+        public string? FailPress;
         public void Set(ModeKey key, bool down)
         {
-            Edges.Add((key.Id, down));
-            if (FailNext) { FailNext = false; throw new IOException("simulated keyboard loss"); }
+            Edges.Enqueue((key.Id, down));
+            if (FailNext || down && key.Id == FailPress)
+            {
+                FailNext = false; FailPress = null;
+                throw new IOException("simulated keyboard loss");
+            }
         }
         public void Dispose() { }
     }
@@ -53,6 +67,8 @@ internal static class LeftRingTests
         public readonly List<XboxGamepadState> LeftPad = [];
         public readonly List<XboxGamepadState> PrimaryPad = [];
         public readonly List<TouchPacket> MouseClicks = [];
+        public readonly ModeMouseButtonTests.Output Mouse = new();
+        public readonly MouseButtonMerge MouseButtons;
         public bool FailNextPad;
         public readonly RuntimeSettingsStore Store;
         public readonly ModeSession Mode;
@@ -72,17 +88,20 @@ internal static class LeftRingTests
             Store = new(RuntimeSettings.Default with { LeftMoveEnabled = move, LeftFaceButton = face,
                 LeftRing = new() { Slots = slots, NavigationMode = navigation },
                 ModeControl = right ?? new() { Purpose = ModePurpose.ShortcutMenu } });
+            MouseButtons = new(Mouse);
             Mode = new(Store, _ => true, (_, _) => { }, () => Keys, clock: () => Now,
                 menuCursor: Cursor, leftGamepad: s => {
                     LeftPad.Add(s);
                     if (!FailNextPad) return true;
                     FailNextPad = false; return false;
-                }, submitMouseClick: MouseClicks.Add, submittedDisplacement: () => SubmittedDisplacement);
+                }, submitMouseClick: MouseClicks.Add, submittedDisplacement: () => SubmittedDisplacement,
+                mouse: (key, down) => MouseButtons.Set(MouseButtonSource.Mode, key, down),
+                leftMouse: (key, down) => MouseButtons.Set(MouseButtonSource.Left, key, down));
             Mode.LeftMenuBoundary = open =>
             {
                 if (open) ringOrigin = SubmittedDisplacement;
             };
-            Left = new(() => Store.Current.LeftPurpose, s => { PrimaryPad.Add(s); return true; },
+            Left = new(() => Store.Current, s => { PrimaryPad.Add(s); return true; },
                 () => SubmittedDisplacement, Cursor, menus: Mode);
             Mode.UpdatePresence(new(7, Now, true, "127.0.0.1"));
             Right(ModeContactPhase.Idle);
@@ -91,6 +110,8 @@ internal static class LeftRingTests
             Left.Receive(GamepadSessionTests.Left(run ?? LeftRun, serial ?? ++Serial, finger ?? Finger, phase), IPAddress.Loopback, Now);
         public void Down() => Frame(1, ++Finger);
         public void Up() => Frame(4);
+        public void Bind(ModeBindingKind kind, string id) => Store.Publish(Store.Current with {
+            LeftMoveEnabled = false, LeftCustomEnabled = true, LeftCustomBinding = new(kind, id) });
         public void Open()
         {
             Tap(this); Advance(30); Tap(this);
@@ -123,6 +144,160 @@ internal static class LeftRingTests
             Left.CheckTimeout(Now); Mode.Tick(Now);
         }
         public void Dispose() { Left.Retire(); Mode.Dispose(); }
+    }
+
+    private static void CustomButtons()
+    {
+        using var h = new Harness();
+        var keys = ModeKeys.LeftButtons;
+        Equal(keys.Count, keys.Select(k => (k.Kind, k.Id)).Distinct().Count(), "unique device and key pairs");
+        Check(keys.Count(k => k.Kind == ModeBindingKind.Keyboard) == 123 && keys.Count(k => k.Kind == ModeBindingKind.Mouse) == 5 &&
+            keys.Count(k => k.Kind == ModeBindingKind.Gamepad) == 17, "keyboard catalog, five-button mouse and the shared Xbox");
+        foreach (var key in keys)
+        {
+            h.Bind(key.Kind, key.Id);
+            h.Down(); h.Frame(1); h.Frame(2); h.Advance(40); h.Up(); h.Up();
+            switch (key.Kind)
+            {
+                case ModeBindingKind.Keyboard:
+                    Check(h.Keys.Edges.SequenceEqual(new[] { (key.Id, true), (key.Id, false) }), "keyboard " + key.Id);
+                    break;
+                case ModeBindingKind.Mouse:
+                    Check(h.Mouse.Events.SequenceEqual(new[] { key.Mouse + " down", key.Mouse + " up" }), "mouse " + key.Id);
+                    break;
+                case ModeBindingKind.Gamepad:
+                    Check(h.LeftPad.SequenceEqual(new[] { key.Gamepad, XboxGamepadState.Neutral }), "Xbox " + key.Id);
+                    break;
+            }
+            Check(h.Keys.Edges.Count + h.Mouse.Events.Count + h.LeftPad.Count == 2 && h.PrimaryPad.Count == 0,
+                "only the configured device receives edges");
+            h.Keys.Edges.Clear(); h.Mouse.Events.Clear(); h.LeftPad.Clear();
+        }
+    }
+
+    private static void CustomLifecycle()
+    {
+        using var h = new Harness();
+        h.Bind(ModeBindingKind.Keyboard, "W"); h.Down(); h.Advance(40);
+        h.Bind(ModeBindingKind.Mouse, "x2"); h.Frame(2); h.Up();
+        Check(h.Keys.Edges.SequenceEqual(new[] { ("W", true), ("W", false) }) && h.Mouse.Events.Count == 0,
+            "a binding Save during a hold releases the original key on UP");
+        Tap(h); h.Advance(20); h.Down();
+        Check(h.Mode.MenuOpen && h.Mouse.Events.SequenceEqual(new[] { "X2 down", "X2 up" }),
+            "fresh first tap passes through and second DOWN opens the Ring without a second mouse press");
+        h.Up(); h.Aim(0); h.Down(); h.Up();
+        Check(!h.Mode.MenuOpen && h.Keys.Edges.TakeLast(2).SequenceEqual(new[] { ("F13", true), ("F13", false) }),
+            "confirming a slot owns the contact and releases its own output");
+        Tap(h); h.Bind(ModeBindingKind.Keyboard, "Space"); h.Down(); h.Advance(301); h.Frame(2); h.Up();
+        Check(!h.Mode.MenuOpen && h.Keys.Edges.TakeLast(2).SequenceEqual(new[] { ("Space", true), ("Space", false) }),
+            "a new binding fences the prior tap pair and lease loss releases without replay");
+        h.Bind(ModeBindingKind.Mouse, "x1"); h.Down(); h.Down(); h.Frame(3); h.Up();
+        Check(h.Mouse.Events.TakeLast(4).SequenceEqual(new[] { "X1 down", "X1 up", "X1 down", "X1 up" }),
+            "replacement contact and sender retirement release exactly once");
+        h.LeftRun++; h.Mouse.FailButton = ModeMouseButton.X1; h.Mouse.FailOnlyDown = true;
+        h.Down(); h.Frame(2); h.Up();
+        Check(h.Mouse.Events.TakeLast(2).SequenceEqual(new[] { "X1 down", "X1 up" }) && h.MouseButtons.DeviceMask == 0,
+            "ambiguous press is cleaned up without a replay");
+        h.Mouse.FailButton = null;
+        h.Down(); h.Mode.Dispose(); h.Up();
+        Check(h.Mouse.Events.TakeLast(2).SequenceEqual(new[] { "X1 down", "X1 up" }) && h.MouseButtons.DeviceMask == 0,
+            "stop releases an ordinary held side button");
+    }
+
+    private static void CustomOverlap()
+    {
+        foreach (bool leftFirstUp in new[] { true, false })
+        {
+            using var h = new Harness(new(ModeBindingKind.Keyboard, "W"));
+            h.Bind(ModeBindingKind.Keyboard, "W"); h.Down(); h.Right(ModeContactPhase.Down); h.Advance(40);
+            if (leftFirstUp) { h.Up(); h.Right(ModeContactPhase.Up); }
+            else { h.Right(ModeContactPhase.Up); h.Up(); }
+            Check(h.Keys.Edges.SequenceEqual(new[] { ("W", true), ("W", false) }), "two owners of W, either release order");
+        }
+        using var mouse = new Harness(new(ModeBindingKind.Mouse, "left"));
+        mouse.Bind(ModeBindingKind.Mouse, "left");
+        mouse.Down(); mouse.Right(ModeContactPhase.Down);
+        mouse.MouseButtons.Set(MouseButtonSource.Gesture, ModeMouseButton.Left, true);
+        mouse.Advance(40); mouse.Right(ModeContactPhase.Up); mouse.Left.Retire();
+        Equal(1, mouse.Mouse.Events.Count, "the touchpad still owns its drag after both phones release their bindings");
+        mouse.MouseButtons.Set(MouseButtonSource.Gesture, ModeMouseButton.Left, false);
+        Check(mouse.Mouse.Events.SequenceEqual(new[] { "Left down", "Left up" }), "last mouse owner releases the device");
+    }
+
+    private static async Task CustomSettings()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            var original = RuntimeSettings.Default with { LeftMoveEnabled = true, LeftFaceButton = XboxGamepadButtons.B,
+                ModeControl = new() { Purpose = ModePurpose.GestureBinding }, LeftRing = new() { Slots = slots } };
+            var store = new RuntimeSettingsStore(original);
+            var file = new SettingsFileStore(path);
+            Check(await file.SaveNowAsync(original), "create old config");
+            var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            json.Remove("leftCustomEnabled"); json.Remove("leftCustomBinding"); json["extraField"] = 17;
+            string oldBytes = json.ToJsonString(); File.WriteAllText(path, oldBytes);
+            var legacy = SettingsFileStore.Load(path);
+            Check(legacy.Warning == null && legacy.Settings == original && File.ReadAllText(path) == oldBytes,
+                "old MOVE and face bindings load without rewriting the file");
+            var vm = new SettingsViewModel(store, file) { LeftPurpose = LeftPurpose.Custom };
+            Check(!vm.CanSave && vm.LeftSelectedKey == null, "first custom binding requires choosing a key");
+            vm.LeftKeyGroup = "鼠标"; vm.LeftSelectedKey = vm.LeftKeyChoices.Single(k => k.Id == "x1");
+            vm.LeftKeyGroup = "Xbox 360 手柄";
+            Check(vm.LeftSelectedKey == null && vm.DraftSettings.LeftCustomBinding.Key == "x1", "browsing another group retains the draft");
+            Check(store.Current == original && File.ReadAllText(path) == oldBytes && await vm.SaveAsync(),
+                "left-only disk-first Save works with right geometry unavailable");
+            var saved = SettingsFileStore.Load(path);
+            Check(saved.Warning == null && saved.Settings == store.Current && saved.Settings.LeftCustomBinding.Selected?.Mouse == ModeMouseButton.X1 &&
+                saved.Settings.LeftFaceButton == XboxGamepadButtons.B && saved.Settings.LeftRing == original.LeftRing &&
+                saved.Settings.ModeControl == original.ModeControl, "specific key round-trips without changing other controls");
+            foreach (var purpose in new[] { LeftPurpose.MOVE, LeftPurpose.Y, LeftPurpose.Custom })
+            {
+                vm.LeftPurpose = purpose;
+                Check(await vm.SaveAsync() && SettingsFileStore.Load(path).Settings.LeftCustomBinding == saved.Settings.LeftCustomBinding,
+                    "switching purpose remembers the chosen key");
+            }
+            var failing = new SettingsViewModel(store, new SettingsFileStore(Path.Combine(path, "failed")));
+            failing.LeftKeyGroup = "Xbox 360 手柄"; failing.LeftSelectedKey = failing.LeftKeyChoices.Single(k => k.Id == "RT");
+            Check(!await failing.SaveAsync() && store.Current.LeftCustomBinding.Key == "x1", "failed write cannot activate a draft");
+            json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            Equal(17, json["extraField"]!.GetValue<int>(), "unrelated disk fields survive");
+            json["leftCustomBinding"]!["key"] = "unrecognized"; File.WriteAllText(path, json.ToJsonString());
+            var damaged = SettingsFileStore.Load(path);
+            Check(damaged.Warning != null && damaged.Settings.LeftPurpose == LeftPurpose.Custom && damaged.Settings.LeftCustomBinding.Selected == null &&
+                damaged.Settings.LeftRing == original.LeftRing, "unknown active key stays silent and other settings survive");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static async Task RemovedPickerGroups()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            var file = new SettingsFileStore(path);
+            foreach (string id in new[] { "VolumeMute", "Home", "F13" })
+            {
+                var binding = new LeftButtonBinding(ModeBindingKind.Keyboard, id);
+                Check(await file.SaveNowAsync(RuntimeSettings.Default with { LeftCustomEnabled = true, LeftCustomBinding = binding }),
+                    "create an existing binding for " + id);
+                var loaded = SettingsFileStore.Load(path);
+                var store = new RuntimeSettingsStore(loaded.Settings);
+                var vm = new SettingsViewModel(store, file);
+                Check(loaded.Warning == null && vm.LeftDraftKeyName == binding.DisplayName && !vm.HasUnsavedChanges &&
+                    vm.LeftKeyGroup == "键盘 · 字母" && vm.LeftSelectedKey == null, "open a visible group and preserve " + id);
+                vm.LeftKeyGroup = "键盘 · " + binding.Selected!.Group;
+                vm.LeftSelectedKey = binding.Selected;
+                Check(vm.LeftKeyGroup == "键盘 · 字母" && vm.LeftSelectedKey == null, "a removed group cannot be selected");
+                vm.LeftDoubleTapInterval.Text = "300";
+                Check(await vm.SaveAsync() && SettingsFileStore.Load(path).Settings.LeftCustomBinding == binding,
+                    "an unrelated Save preserves the original key");
+                vm.LeftSelectedKey = vm.LeftKeyChoices.Single(k => k.Id == "W");
+                Check(await vm.SaveAsync() && SettingsFileStore.Load(path).Settings.LeftCustomBinding.Key == "W",
+                    "explicit replacement persists");
+            }
+        }
+        finally { File.Delete(path); }
     }
 
     private static void Selection()
@@ -461,6 +636,143 @@ internal static class LeftRingTests
             "right dismissal while the opener is held consumes its UP and leaves the slot idle");
     }
 
+    private static void SetMoveOutput(Harness h, LeftMoveOutputMode mode) =>
+        h.Store.Publish(h.Store.Current with { LeftMoveOutput = mode });
+
+    private static void WasdSteering()
+    {
+        using var h = new Harness(move: true);
+        SetMoveOutput(h, LeftMoveOutputMode.KeyboardWasd);
+        h.Down();
+        void Aim(int x, int y) { h.SubmittedDisplacement = (x, y); h.Advance(20); }
+        string Held() => string.Concat(h.Keys.Edges.GroupBy(edge => edge.Key)
+            .Where(group => group.Last().Down).Select(group => group.Key).Order());
+        Aim(0, -2); Equal("", Held(), "inclusive two-count neutral");
+        foreach (var (x, y, keys) in new[] {
+            (0, -20, "W"), (8, -20, "W"), (9, -20, "DW"), (20, -20, "DW"),
+            (20, 0, "D"), (20, 20, "DS"), (0, 20, "S"), (-20, 20, "AS"),
+            (-20, 0, "A"), (-20, -20, "AW") })
+        {
+            Aim(x, y); Equal(keys, Held(), $"keyboard direction at {x},{y}");
+        }
+        int before = h.Keys.Edges.Count;
+        Aim(20, -20); Aim(21, -22);
+        Check(h.Keys.Edges.Skip(before).SequenceEqual(new[] { ("A", false), ("D", true) }),
+            "re-steering releases the old side first, keeps W held, and de-duplicates one sector");
+        Aim(0, 0); Equal("", Held(), "return to center temporarily releases the selected directions");
+        h.Up(); h.Frame(0); Equal("DW", Held(), "UP locks the last selected diagonal");
+        h.Advance(40); h.Down(); h.Advance(30); Equal("DW", Held(), "neutral DOWN keeps the lock");
+        h.Up(); Equal("", Held(), "neutral UP stops immediately");
+        h.Advance(30); h.Down(); h.Up();
+        Check(h.Mode.MenuOpen && h.PrimaryPad.Count == 0 && h.LeftPad.Count == 0, "second neutral UP opens the Ring without Xbox output");
+    }
+
+    private static void WasdOwnership()
+    {
+        foreach (bool rightFirst in new[] { false, true })
+        foreach (bool rightFirstUp in new[] { false, true })
+        {
+            using var h = new Harness(new(ModeBindingKind.Keyboard, "W"), move: true);
+            SetMoveOutput(h, LeftMoveOutputMode.KeyboardWasd);
+            if (rightFirst) h.Right(ModeContactPhase.Down);
+            h.Down(); h.SubmittedDisplacement = (0, -20); h.Up();
+            if (!rightFirst) h.Right(ModeContactPhase.Down);
+            h.Advance(35);
+            if (rightFirstUp) { h.Right(ModeContactPhase.Up); h.Left.Retire(); }
+            else { h.Left.Retire(); h.Right(ModeContactPhase.Up); }
+            Check(h.Keys.Edges.SequenceEqual(new[] { ("W", true), ("W", false) }),
+                "one physical W until the final owner releases, including left disconnect");
+        }
+        using var failed = new Harness(new(ModeBindingKind.Keyboard, "W"), move: true);
+        SetMoveOutput(failed, LeftMoveOutputMode.KeyboardWasd);
+        failed.Down(); failed.SubmittedDisplacement.Y -= 20; failed.Advance(20);
+        failed.Right(ModeContactPhase.Down); failed.Keys.FailPress = "D";
+        failed.SubmittedDisplacement.X += 20; failed.Advance(20); failed.Frame(2); failed.Up();
+        Check(failed.Left.MoveView == null && !failed.Mode.Held &&
+            failed.Keys.Edges.SequenceEqual(new[] { ("W", true), ("D", true), ("W", false), ("D", false) }),
+            "ambiguous diagonal failure withdraws both keys, cancels all their owners and never replays on UP");
+        failed.Down(); failed.SubmittedDisplacement.Y -= 20; failed.Up();
+        Equal(("W", true), failed.Keys.Edges.Last(), "a fresh MOVE can use a recovered keyboard");
+
+        using var rightLoss = new Harness(new(ModeBindingKind.Keyboard, "Q"), move: true);
+        SetMoveOutput(rightLoss, LeftMoveOutputMode.KeyboardWasd);
+        rightLoss.Down(); rightLoss.SubmittedDisplacement.Y -= 20; rightLoss.Advance(20);
+        rightLoss.Keys.FailPress = "Q"; rightLoss.Right(ModeContactPhase.Down);
+        rightLoss.SubmittedDisplacement.X += 60; rightLoss.Up();
+        Check(rightLoss.Left.MoveView == null && rightLoss.Keys.Edges.Count(edge => edge.Down) == 2 &&
+            rightLoss.Keys.Edges.Contains(("W", false)), "a failure on the other hand cannot re-arm MOVE on the old contact");
+
+        // The settings thread can close the shared device just before a new MOVE begins.
+        using var restart = new Harness(new(ModeBindingKind.Keyboard, "Q"), move: true);
+        var move = new LeftMove(restart.Cursor, () => restart.SubmittedDisplacement, _ => false, restart.Mode);
+        move.Begin(restart.Now, LeftMoveOutputMode.KeyboardWasd);
+        restart.SubmittedDisplacement.Y -= 20; move.Finish(restart.Now);
+        restart.Keys.FailPress = "Q"; restart.Right(ModeContactPhase.Down);
+        move.Begin(restart.Now, LeftMoveOutputMode.KeyboardWasd);
+        restart.SubmittedDisplacement.Y -= 20; move.Finish(restart.Now);
+        Equal(2, restart.Keys.Edges.Count(edge => edge == ("W", true)), "a fresh selection of the same direction reaches the new device");
+        move.Clear();
+    }
+
+    private static void MoveOutputLifecycle()
+    {
+        using var h = new Harness(move: true);
+        h.Down(); h.SubmittedDisplacement.Y -= 20; h.Up();
+        SetMoveOutput(h, LeftMoveOutputMode.KeyboardWasd); h.Advance(10);
+        Check(h.PrimaryPad.Last() == default && h.Keys.Edges.IsEmpty, "switching a locked stick withdraws only the old output");
+        h.Down(); h.SubmittedDisplacement.Y -= 20; h.Advance(20);
+        SetMoveOutput(h, LeftMoveOutputMode.XboxLeftStick);
+        h.Frame(2); h.SubmittedDisplacement.X += 20; h.Up();
+        Check(h.Left.MoveView == null && h.Keys.Edges.SequenceEqual(new[] { ("W", true), ("W", false) }) &&
+            h.PrimaryPad.Count == 2 && !h.Mode.MenuOpen, "a mid-contact switch cancels old HELD and UP without sending to the new device");
+
+        SetMoveOutput(h, LeftMoveOutputMode.KeyboardWasd);
+        h.Down(); h.SubmittedDisplacement.X -= 20; h.Up();
+        h.Store.Publish(h.Store.Current with { LeftDoubleTapIntervalMs = 300 }); h.Advance(20);
+        Equal(("A", true), h.Keys.Edges.Last(), "unrelated Save preserves locked walking");
+        h.Advance(2100); Equal(("A", false), h.Keys.Edges.Last(), "lost idle presence releases locked movement");
+        h.Down(); h.SubmittedDisplacement.Y += 20; h.Advance(20); h.Advance(400); h.Up();
+        Equal(("S", false), h.Keys.Edges.Last(), "expired contact releases movement and late UP cannot re-lock it");
+        h.Down(); h.SubmittedDisplacement.Y -= 20; h.Up();
+        h.Store.Publish(h.Store.Current with { LeftMoveEnabled = false }); h.Advance(10);
+        Equal(("W", false), h.Keys.Edges.Last(), "changing purpose releases the keyboard lock");
+    }
+
+    private static async Task MoveOutputSettings()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            var original = RuntimeSettings.Default with { LeftMoveEnabled = true, LeftDoubleTapIntervalMs = 300,
+                ModeControl = new() { Purpose = ModePurpose.GestureBinding }, LeftRing = new() { Slots = slots } };
+            var file = new SettingsFileStore(path);
+            Check(await file.SaveNowAsync(original), "seed old file");
+            var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            json.Remove("leftMoveOutput"); json["futureSetting"] = 17;
+            string bytes = json.ToJsonString(); File.WriteAllText(path, bytes);
+            var legacy = SettingsFileStore.Load(path);
+            Check(legacy.Settings == original && legacy.Warning == null && File.ReadAllText(path) == bytes,
+                "the missing field preserves MOVE, 300 ms and the shared menu without rewriting");
+            var store = new RuntimeSettingsStore(legacy.Settings);
+            var vm = new SettingsViewModel(store, file) { LeftMoveOutput = LeftMoveOutputMode.KeyboardWasd };
+            Check(store.Current == original && await vm.SaveAsync(), "MOVE-only edit is disk-first even with the right phone offline");
+            var expected = original with { LeftMoveOutput = LeftMoveOutputMode.KeyboardWasd };
+            Check(store.Current == expected && store.Current.LeftPurposeName == "MOVE · 键盘 WASD" &&
+                SettingsFileStore.Load(path).Settings == expected &&
+                JsonNode.Parse(File.ReadAllText(path))!["futureSetting"]!.GetValue<int>() == 17, "selection survives reload and preserves other fields");
+            var failing = new SettingsViewModel(store, new SettingsFileStore(Path.Combine(path, "invalid"))) {
+                LeftMoveOutput = LeftMoveOutputMode.XboxLeftStick };
+            Check(!await failing.SaveAsync() && store.Current == expected, "failed Save leaves the committed output in force");
+            foreach (JsonNode? invalid in new JsonNode?[] { 19, "W", new JsonObject(), null })
+            {
+                json["leftMoveOutput"] = invalid; File.WriteAllText(path, json.ToJsonString());
+                var result = SettingsFileStore.Load(path);
+                Check(result.Warning != null && result.Settings == original, "an invalid output falls back to stick without resetting other fields");
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
     private static void MoveMenuSequence()
     {
         using var h = new Harness(move: true);
@@ -681,6 +993,8 @@ internal static class LeftRingTests
                 ModeControl = new() { Purpose = ModePurpose.GestureBinding, Slots = slots.With(0,new(ModeBindingKind.Keyboard,"F12")) } };
             Check(await file.SaveNowAsync(legacy), "fixture save");
             var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            json.Remove("leftCustomBinding");
+            json.Remove("leftCustomEnabled");
             json.Remove("leftRing");
             json.Remove("leftMoveDoubleTapIntervalMs");
             json["otherSetting"] = 19; File.WriteAllText(path,json.ToJsonString());
@@ -688,8 +1002,8 @@ internal static class LeftRingTests
             Check(loaded.Warning is null && loaded.Settings == legacy, "older MOVE file retains all settings");
             var store = new RuntimeSettingsStore(loaded.Settings);
             var vm = new SettingsViewModel(store, file);
-            Check(vm.LeftPurposes.SequenceEqual(new[] { LeftPurpose.A, LeftPurpose.B, LeftPurpose.X, LeftPurpose.Y, LeftPurpose.MOVE }),
-                "the chooser lists the five primary controls");
+            Check(vm.LeftPurposes.SequenceEqual(new[] { LeftPurpose.A, LeftPurpose.B, LeftPurpose.X, LeftPurpose.Y, LeftPurpose.MOVE, LeftPurpose.Custom }),
+                "the chooser preserves all old controls and adds custom buttons");
             Equal(LeftRingNavigationMode.SystemCursor, vm.LeftRingNavigation, "old files default to the system cursor");
             vm.LeftRingNavigation = LeftRingNavigationMode.RelativeMotion;
             vm.LeftPurpose = LeftPurpose.Y; vm.LeftRing.Slot(0, ModeBindingKind.Gamepad, "LT"); vm.LeftRing.StepMenuSize(-1);

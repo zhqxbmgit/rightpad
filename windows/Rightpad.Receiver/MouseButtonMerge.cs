@@ -1,17 +1,15 @@
 namespace Rightpad.Receiver;
 
-// The two independent producers of the one production mouse device: the
-// ordinary touchpad Gesture path and the Mode single binding.
-internal enum MouseButtonSource { Gesture, Mode }
+internal enum MouseButtonSource { Gesture, Mode, Left }
 
-// Mode and the ordinary touchpad each own their own button contribution; the
+// Each source owns its own button contribution. The
 // shared Virtual HID mouse receives the merged effective state. An edge is only
 // submitted when that merged state changes, so one source releasing or being
 // cancelled can never release a button another source still requires.
 internal sealed class MouseButtonMerge(IMouseOutput output)
 {
     private readonly object gate = new();
-    private int gesture, mode; // committed per-source contributions
+    private readonly int[] contributions = new int[Enum.GetValues<MouseButtonSource>().Length];
     private int device;        // buttons this router believes the device holds
 
     public void Set(MouseButtonSource source, ModeMouseButton button, bool down)
@@ -42,7 +40,8 @@ internal sealed class MouseButtonMerge(IMouseOutput output)
     private void Release(MouseButtonSource source, ModeMouseButton button, int bit)
     {
         Commit(source, bit, false);
-        if (((gesture | mode) & bit) != 0) return; // another source still requires it
+        foreach (int mask in contributions)
+            if ((mask & bit) != 0) return; // another source still requires it
         if ((device & bit) == 0) return;
         // A failed release keeps the device bit so Dispose or a retry releases it.
         output.SetButton(button, false);
@@ -51,12 +50,12 @@ internal sealed class MouseButtonMerge(IMouseOutput output)
 
     private void Commit(MouseButtonSource source, int bit, bool down)
     {
-        if (source == MouseButtonSource.Gesture) gesture = down ? gesture | bit : gesture & ~bit;
-        else mode = down ? mode | bit : mode & ~bit;
+        ref int mask = ref contributions[(int)source];
+        mask = down ? mask | bit : mask & ~bit;
     }
 
     // Read-only diagnostics for tests and status; never drives output.
-    internal int GestureMask { get { lock (gate) return gesture; } }
-    internal int ModeMask { get { lock (gate) return mode; } }
+    internal int GestureMask { get { lock (gate) return contributions[(int)MouseButtonSource.Gesture]; } }
+    internal int ModeMask { get { lock (gate) return contributions[(int)MouseButtonSource.Mode]; } }
     internal int DeviceMask { get { lock (gate) return device; } }
 }

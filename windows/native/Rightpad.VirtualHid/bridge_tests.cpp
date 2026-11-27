@@ -26,7 +26,7 @@ int main() {
         check(!session.mouse->last_submitted_event().pressed);
         // Additive per-button API: right and middle map to the library buttons,
         // and every held button is released independently on close.
-        check(rightpad_vhid_mouse_api_version() == 1);
+        check(rightpad_vhid_mouse_api_version() == 2);
         check(session.button(1, true).ok() && session.held == 2U);
         event = session.mouse->last_submitted_event();
         check(event.kind == lvh::MouseEventKind::button && event.button == lvh::MouseButton::right && event.pressed);
@@ -36,7 +36,10 @@ int main() {
         check(session.button(1, false).ok() && session.held == 4U);
         check(!session.mouse->last_submitted_event().pressed);
         check(session.button(true).ok());
-        check(session.button(3, true).ok() == false); // Unmapped code is rejected, never defaulted.
+        check(session.button(3, true).ok() && session.mouse->last_submitted_event().button == lvh::MouseButton::side);
+        check(session.button(4, true).ok() && session.mouse->last_submitted_event().button == lvh::MouseButton::extra);
+        check(session.held == 29U);
+        check(session.button(5, true).ok() == false); // Unmapped code is rejected, never defaulted.
         check(session.button(-1, true).ok() == false);
         check(session.close().ok() && session.held == 0U && !session.mouse && !session.runtime);
         check(session.close().ok());
@@ -45,6 +48,8 @@ int main() {
         keyboard.runtime=lvh::Runtime::create({.backend=lvh::BackendKind::fake});
         auto created_keyboard=keyboard.runtime->create_keyboard();check(created_keyboard.status.ok());
         keyboard.keyboard=std::move(created_keyboard.keyboard);
+        for (auto key : {0x29, 0x2B, 0x2F, 0xAD, 0xAE, 0xAF})
+            check(rightpad::keyboard_key_supported(static_cast<uint16_t>(key), 0));
         for(uint16_t key=0;key<256;key++) {
             if(!rightpad::keyboard_key_supported(key,0)) continue;
             check(keyboard.set(key,0,true).ok());
@@ -52,8 +57,11 @@ int main() {
             check(keyboard.set(key,0,false).ok());check(!keyboard.keyboard->last_submitted_event().pressed);
         }
         check(keyboard.set(0x0D,0xE01C,true).ok());check(keyboard.keyboard->last_submitted_event().scan_code==0xE01C);
+        check(keyboard.set(0x0D, 0, true).ok() && keyboard.held.size() == 2);
+        check(keyboard.set(0x0D, 0, false).ok() && keyboard.held.contains({0x0D, 0xE01C}));
+        check(keyboard.set(0x57, 0, true).ok() && keyboard.held.size() == 2);
         check(!keyboard.set(0xB0,0,true).ok());check(!keyboard.set(0x0D,0xE035,true).ok());
-        check(keyboard.close().ok());check(rightpad_vhid_keyboard_api_version()==1);
+        check(keyboard.close().ok() && keyboard.held.empty());check(rightpad_vhid_keyboard_api_version()==1);
         check(rightpad_vhid_keyboard_set(nullptr,0x41,0,1,error,sizeof(error))!=0);
         check(rightpad_vhid_keyboard_destroy(nullptr,error,sizeof(error))==0);
         check(rightpad_vhid_abi_version() == 2);

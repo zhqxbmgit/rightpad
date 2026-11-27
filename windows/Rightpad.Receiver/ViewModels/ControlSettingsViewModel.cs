@@ -21,16 +21,16 @@ internal sealed class ControlSettingsViewModel
             new(label, "ms", value, tap ? 1 : 50, tap ? 200 : 2000, tap ? 1 : 10, "0", true, setter, changed, 0);
         if (draft() is SlideControlSettings b) {
             SlideControlSettings Current() => (SlideControlSettings)draft();
-            Up = Threshold("Slide Up Threshold", b.SlideUpThresholdDp, v => update(Current() with { SlideUpThresholdDp = v }));
-            Down = Threshold("Slide Down Threshold", b.SlideDownThresholdDp, v => update(Current() with { SlideDownThresholdDp = v }));
-            TapHold = Timing("Tap Hold", b.TapHoldMs, true, v => update(Current() with { TapHoldMs = (int)v }));
-            LongPress = Timing("Long Press", b.LongPressMs, false, v => update(Current() with { LongPressMs = (int)v }));
+            Up = Threshold("上滑阈值", b.SlideUpThresholdDp, v => update(Current() with { SlideUpThresholdDp = v }));
+            Down = Threshold("下滑阈值", b.SlideDownThresholdDp, v => update(Current() with { SlideDownThresholdDp = v }));
+            TapHold = Timing("点按保持", b.TapHoldMs, true, v => update(Current() with { TapHoldMs = (int)v }));
+            LongPress = Timing("长按时间", b.LongPressMs, false, v => update(Current() with { LongPressMs = (int)v }));
             Fields = [Up, Down, TapHold, LongPress];
         } else if (draft() is SlideControlLRSettings x) {
             SlideControlLRSettings Current() => (SlideControlLRSettings)draft();
-            Left = Threshold("X Left Threshold", x.SlideLeftThresholdDp, v => update(Current() with { SlideLeftThresholdDp = v }));
-            Right = Threshold("X Right Threshold", x.SlideRightThresholdDp, v => update(Current() with { SlideRightThresholdDp = v }));
-            Up = Threshold("X Up Threshold", x.SlideUpThresholdDp, v => update(Current() with { SlideUpThresholdDp = v }));
+            Left = Threshold("左滑阈值", x.SlideLeftThresholdDp, v => update(Current() with { SlideLeftThresholdDp = v }));
+            Right = Threshold("右滑阈值", x.SlideRightThresholdDp, v => update(Current() with { SlideRightThresholdDp = v }));
+            Up = Threshold("上滑阈值", x.SlideUpThresholdDp, v => update(Current() with { SlideUpThresholdDp = v }));
             TapHold = Timing("X Tap Hold", x.TapHoldMs, true, v => update(Current() with { TapHoldMs = (int)v }));
             LongPress = Timing("X Long Press", x.LongPressMs, false, v => update(Current() with { LongPressMs = (int)v }));
             Fields = [Left, Right, Up, TapHold, LongPress];

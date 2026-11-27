@@ -10,6 +10,7 @@ internal static class GamepadSessionTests
     public static readonly (string Name, Func<Task> Run)[] Cases =
     [
         ("gamepad shared left and right phones on loopback", SharedPhones),
+        ("left keyboard, side button and trigger on the unified Receiver loopback", SharedCustomPhones),
         Sync("left contact ordering, retirement and lease", LeftLifecycle),
         Sync("MOVE anchor, steering, lock, stop and cancellation", LeftMoveLifecycle),
         ("gamepad left face disk-first settings round trip", LeftSettings),
@@ -209,7 +210,8 @@ internal static class GamepadSessionTests
     private static void LeftLifecycle()
     {
         var reports = new List<XboxGamepadState>();
-        var session = new LeftHandSession(() => LeftPurpose.B, s => { reports.Add(s); return true; }, () => default);
+        var settings = RuntimeSettings.Default with { LeftFaceButton = XboxGamepadButtons.B };
+        var session = new LeftHandSession(() => settings, s => { reports.Add(s); return true; }, () => default);
         bool Send(ulong run, uint seq, uint contact, byte phase, int ms) =>
             session.Receive(Left(run, seq, contact, phase), Ip, T(ms));
         Check(!session.Receive(new byte[18], Ip, 0) && !Send(2, 0, 1, 5, 0), "reject malformed");
@@ -239,6 +241,7 @@ internal static class GamepadSessionTests
             {
                 var previous = store.Current.LeftPurpose;
                 vm.LeftPurpose = purpose;
+                if (purpose == LeftPurpose.Custom) vm.LeftSelectedKey = vm.LeftKeyChoices.First(key => key.Id == "W");
                 Equal(previous, store.Current.LeftPurpose, "draft isolated");
                 Check(await vm.SaveAsync(), "explicit save");
                 Equal(purpose, SettingsFileStore.Load(path).Settings.LeftPurpose, "reload binding");
@@ -264,10 +267,10 @@ internal static class GamepadSessionTests
     private static void LeftMoveLifecycle()
     {
         var cursor = new MoveCursor { X = 100, Y = 100 };
-        var purpose = LeftPurpose.MOVE;
+        var settings = RuntimeSettings.Default with { LeftMoveEnabled = true, LeftFaceButton = XboxGamepadButtons.A };
         XboxGamepadState state = default;
         (long X, long Y) submitted = (7000, -1100);
-        var session = new LeftHandSession(() => purpose, s => { state = s; return true; }, () => submitted, cursor);
+        var session = new LeftHandSession(() => settings, s => { state = s; return true; }, () => submitted, cursor);
         uint sequence = 0, contact = 0;
         void Frame(byte phase, int ms) => session.Receive(Left(1, ++sequence, phase == 1 ? ++contact : contact, phase), Ip, T(ms));
         Frame(1, 0);
@@ -296,9 +299,9 @@ internal static class GamepadSessionTests
         Equal(default(XboxGamepadState), state, "unconfirmed release cannot lock");
         Frame(1, 2200); submitted.Y -= 20; session.CheckTimeout(T(2220)); session.CheckTimeout(T(2501)); Frame(4, 2510);
         Equal(default(XboxGamepadState), state, "expired lease and late UP cannot lock");
-        Frame(1, 2520); submitted.X += 8; Frame(4, 2530); purpose = LeftPurpose.A; session.CheckTimeout(T(2540));
+        Frame(1, 2520); submitted.X += 8; Frame(4, 2530); settings = settings with { LeftMoveEnabled = false }; session.CheckTimeout(T(2540));
         Equal(default(XboxGamepadState), state, "switching away clears the lock");
-        purpose = LeftPurpose.MOVE; Frame(1, 2550); submitted.X += 9; session.CheckTimeout(T(2570));
+        settings = settings with { LeftMoveEnabled = true }; Frame(1, 2550); submitted.X += 9; session.CheckTimeout(T(2570));
         cursor.Failed = true; Frame(4, 2580);
         Check(state == default && session.MoveView == null, "cursor fault clears output and overlay");
         cursor.Failed = false; Frame(1, 2600); submitted.Y -= 15;
@@ -359,6 +362,45 @@ internal static class GamepadSessionTests
         finally { await runtime.StopAsync(); }
     }
 
+    private static async Task SharedCustomPhones()
+    {
+        var keyboard = new LeftRingTests.Keyboard();
+        var mouse = new VirtualHidTests.FakeNative();
+        var pad = new Native();
+        var settings = new RuntimeSettingsStore(RuntimeSettings.Default with { LeftCustomEnabled = true,
+            LeftCustomBinding = new(ModeBindingKind.Keyboard, "W") });
+        var runtime = new ReceiverRuntime(settings, TextWriter.Null, MouseBackend.VirtualHid, new(Ip, 0),
+            () => new LibVirtualHidMouseOutput(mouse), gamepadFactory: () => new LibVirtualHidXboxGamepad(pad),
+            modeKeyboardFactory: () => keyboard, leftMoveCursor: new MoveCursor());
+        using var left = new UdpClient();
+        using var right = new UdpClient();
+        async Task Expect(XboxGamepadState state) => await RuntimeTests.Until(() =>
+        { lock (pad.States) return pad.States.Count > 0 && pad.States[^1] == state; });
+        try
+        {
+            await runtime.StartAsync();
+            var endpoint = runtime.LocalEndpoint!;
+            await left.SendAsync(Left(9, 1, 1, 1), endpoint);
+            await RuntimeTests.Until(() => keyboard.Edges.Count == 1);
+            settings.Publish(settings.Current with { LeftCustomBinding = new(ModeBindingKind.Mouse, "x2") });
+            await left.SendAsync(Left(9, 2, 1, 4), endpoint);
+            await left.SendAsync(Left(9, 3, 2, 1), endpoint);
+            await RuntimeTests.Until(() => mouse.Events.Any(e => e.Kind == "x2-down"));
+            Check(keyboard.Edges.SequenceEqual(new[] { ("W", true), ("W", false) }), "release uses the DOWN snapshot");
+            await left.SendAsync(Left(9, 4, 2, 4), endpoint);
+            await RuntimeTests.Until(() => mouse.Events.Any(e => e.Kind == "x2-up"));
+            settings.Publish(settings.Current with { LeftCustomBinding = new(ModeBindingKind.Gamepad, "RT") });
+            await right.SendAsync(PresenceTests.Heartbeat(8), endpoint);
+            await right.SendAsync(GamepadPacketTests.Encode(8, 1, B), endpoint);
+            await Expect(B);
+            await left.SendAsync(Left(9, 5, 3, 1), endpoint);
+            await Expect(B with { RightTrigger = 255 });
+            await left.SendAsync(Left(9, 6, 3, 3), endpoint);
+            await Expect(B);
+        }
+        finally { await runtime.StopAsync(); }
+    }
+
     internal static async Task SharedJavaPhones(string java, string classes)
     {
         await SharedJavaPhones(java, classes, TouchMode.C_Z1);
@@ -372,11 +414,12 @@ internal static class GamepadSessionTests
         int created = 0;
         var settings = new RuntimeSettingsStore(RuntimeSettings.Default with { TouchMode = profile });
         var cursor = new MoveCursor { X = 960, Y = 540 };
+        var keyboard = new LeftRingTests.Keyboard();
         var runtime = new ReceiverRuntime(settings, TextWriter.Null, MouseBackend.VirtualHid, new(Ip, 0),
             () => new LibVirtualHidMouseOutput(mouse), gamepadFactory: () =>
             { created++; return new LibVirtualHidXboxGamepad(native); }, leftMoveCursor:cursor,
             motionMode: MotionMode.M_R1, useProductMotionSettings: true,
-            modeKeyboardFactory: () => new LeftRingTests.Keyboard());
+            modeKeyboardFactory: () => keyboard);
         await runtime.StartAsync();
         try
         {
@@ -487,6 +530,27 @@ internal static class GamepadSessionTests
                 Equal(LeftPurpose.MOVE, settings.Current.LeftPurpose, "confirmation keeps the saved MOVE purpose");
                 Console.WriteLine($"PASS {profile}: Android MOVE double tap stops the locked stick, opens the shared left Ring, " +
                     "right tap dismisses with one mouse click, left confirmation selects and releases X while retaining right B");
+
+                settings.Publish(settings.Current with { LeftMoveOutput = LeftMoveOutputMode.KeyboardWasd });
+                int beforeWasd;
+                lock (native.States) beforeWasd = native.States.Count;
+                await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
+                await Swipe("swipe-up");
+                await RuntimeTests.Until(() => keyboard.Edges.Contains(("W", true)));
+                await Send("left-up"); await RuntimeTests.Until(() => runtime.LeftMoveView == null);
+                int beforeTurn = mouse.Events.Count;
+                await Swipe("swipe-right");
+                await RuntimeTests.Until(() => mouse.Events.Skip(beforeTurn).Any(e => e.Kind == "move" && e.X > 0));
+                await Send("right-up"); await Expect(XboxGamepadButtons.None);
+                await Send("right-b"); await Stick(0);
+                Check(keyboard.Edges.SequenceEqual(new[] { ("W", true) }), "camera input and right buttons preserve the keyboard walk");
+                await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
+                await Send("left-up"); await RuntimeTests.Until(() => keyboard.Edges.Contains(("W", false)));
+                Check(keyboard.Edges.SequenceEqual(new[] { ("W", true), ("W", false) }), "a neutral MOVE tap releases W once");
+                lock (native.States)
+                    Check(native.States.Skip(beforeWasd).All(s => s.LeftThumbX == 0 && s.LeftThumbY == 0),
+                        "keyboard MOVE never drives the shared Xbox stick");
+                Console.WriteLine($"PASS {profile}: keyboard MOVE holds W through right mouse and B, neutral tap releases W; Xbox stick stays neutral");
 
                 settings.Publish(settings.Current with { LeftMoveEnabled = false, LeftFaceButton = XboxGamepadButtons.Y });
                 async Task OpenFaceRing()

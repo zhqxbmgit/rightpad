@@ -78,7 +78,7 @@ public final class MainActivity extends Activity {
         udpSender = new UdpTouchSender();
         udpSender.setDiagnostics(diagnostics);
         captureView = new TouchCaptureView(this, diagnostics, udpSender,
-                this::exit, this::showSettings);
+                this::exit, this::showSettings, this::confirmSwitchToLeft);
         root = new android.widget.FrameLayout(this);
         root.addView(captureView);
         setContentView(root);
@@ -162,13 +162,14 @@ public final class MainActivity extends Activity {
         super.onResume();
         applyImmersiveMode();
         if (choosingHand) return;
-        if (leftScreen != null) { leftScreen.resume(); return; }
-        if (Build.VERSION.SDK_INT >= 34 && !batteryReceiverRegistered) {
-            Intent stickyBattery = registerReceiver(batteryReceiver, batteryFilter,
-                    Context.RECEIVER_NOT_EXPORTED);
+        if (!batteryReceiverRegistered) {
+            Intent stickyBattery = Build.VERSION.SDK_INT >= 33
+                    ? registerReceiver(batteryReceiver, batteryFilter, Context.RECEIVER_NOT_EXPORTED)
+                    : registerReceiver(batteryReceiver, batteryFilter);
             batteryReceiverRegistered = true;
             updateBattery(stickyBattery);
         }
+        if (leftScreen != null) { leftScreen.resume(); return; }
         foreground = true;
         discovery.setForeground(true); // Resume input only after a fresh Wi-Fi OFFER confirms readiness.
     }
@@ -182,13 +183,13 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         if (choosingHand) { super.onPause(); return; }
-        if (leftScreen != null) { leftScreen.pause(); super.onPause(); return; }
-        if (diagnostics != null) diagnostics.stop("activity_paused");
-        remoteLayout.abort();
         if (batteryReceiverRegistered) {
             unregisterReceiver(batteryReceiver);
             batteryReceiverRegistered = false;
         }
+        if (leftScreen != null) { leftScreen.pause(); super.onPause(); return; }
+        if (diagnostics != null) diagnostics.stop("activity_paused");
+        remoteLayout.abort();
         foreground = false;
         healthUi.removeCallbacks(expireHealth);
         health.configure(false, 0);
@@ -253,6 +254,19 @@ public final class MainActivity extends Activity {
         finishAndRemoveTask();
     }
 
+    private void confirmSwitchToLeft() {
+        remoteLayout.abort();
+        captureView.setInputModal(true);
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle("切换为左手？")
+                .setMessage("这部手机将进入左手整屏控制。按系统返回键可以切回右手。")
+                .setNegativeButton("保持右手", null)
+                .setPositiveButton("切换为左手", (d, which) -> selectHand(true))
+                .create();
+        dialog.setOnDismissListener(d -> captureView.setInputModal(false));
+        dialog.show();
+    }
+
     private void showSettings() {
         remoteLayout.abort();
         captureView.setInputModal(true);
@@ -299,6 +313,7 @@ public final class MainActivity extends Activity {
                 : intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = intent == null ? 0
                 : intent.getIntExtra(BatteryManager.EXTRA_SCALE, 0);
-        captureView.setBatteryLevel(level, scale);
+        if (leftScreen != null) leftScreen.setBatteryLevel(level, scale);
+        else if (captureView != null) captureView.setBatteryLevel(level, scale);
     }
 }

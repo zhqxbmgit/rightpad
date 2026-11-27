@@ -2,6 +2,11 @@
 
 # rightpad Project Instructions
 
+Windows Receiver UI (2026-11-27): Gravity Dock (引力船坞) is the sole product
+interface. Extend the existing DockWorkspace and GravityDockTheme. The six
+primary destinations are 总览, 左手, 右手, 运动, 布局 and 诊断. Normal startup opens
+总览. Touchpad settings belong on 右手. See [docs/RECEIVER_UI.md](docs/RECEIVER_UI.md).
+
 Mode Ring visual simplification (2026-11-05): the six sector inner arcs frame
 a transparent center in the runtime overlay and the shared settings preview.
 Sector highlights supersede the historical selection caption requirement below.

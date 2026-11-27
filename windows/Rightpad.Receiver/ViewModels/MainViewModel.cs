@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Rightpad.Receiver;
 
-internal enum ReceiverPage { Overview, Motion, Tap, Diagnostics, Controls, LeftHand }
+internal enum ReceiverPage { Overview, LeftHand, Controls, Motion, Layout, Diagnostics }
 
 internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel settings, StartupViewModel startup) : ObservableModel
 {
@@ -44,7 +44,8 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
             };
         }
     }
-    private ReceiverPage currentPage = ReceiverPage.Motion;
+    internal const ReceiverPage DefaultPage = ReceiverPage.Overview;
+    private ReceiverPage currentPage = DefaultPage;
     private bool freezingHitchTrace;
     private string hitchTraceStatus = "Keeps up to 60 seconds in memory. Export only on manual freeze.";
     public bool CanFreezeHitchTrace => !freezingHitchTrace;
@@ -81,12 +82,13 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         ActiveSupportMs != Settings.CommittedSettings.SmoothingSupportMs);
     public bool CanRestart => RestartRequired && !Settings.IsSaving && !busy && !IsRestarting;
     public ReceiverPage CurrentPage { get => currentPage; set => Set(ref currentPage, value); }
+    internal RemoteLayoutClient? LayoutClient => runtime.Layout;
     public SettingsViewModel Settings { get; } = settings;
     public string ModeStatus => runtime.ModeStatus;
     public string LeftConnection => runtime.LeftHandConnected ? "左手机已连接" : "等待左手机";
     public StartupViewModel Startup { get; } = startup;
     public RuntimeStatsViewModel Stats { get; } = new();
-    public string ActionText => running ? "Stop Receiver" : starting ? "Cancel Startup" : "Start Receiver";
+    public string ActionText => running ? "停止接收器" : starting ? "取消启动" : "启动接收器";
     public bool CanToggle => canToggle;
     public bool IsStopped => !running && !starting;
     public bool CanSelectTouchMode => runtime.UsesLocalTouchMode && !Settings.IsSaving && !busy && !IsRestarting;

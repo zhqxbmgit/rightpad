@@ -1,22 +1,22 @@
 # Remote screen layout (RPLY v1)
 
-Android owns the only formal layout, `files/screen-controls.properties`. Windows
-Controls opens a single owned layout editor window, with no persistent layout cache
-or automatic push. Opening the editor queries actual View pixels, stable IDs and fixed tool bounds.
+Android owns the formal layout, `files/screen-controls.properties`. Opening the
+Windows Receiver's **布局** page queries actual View pixels, stable IDs and fixed
+tool bounds. Drafts live in the Receiver until the user starts a trial.
 Existing normalized ratios and unknown properties are preserved by the original
 atomic store. Reading, upgrading and draft edits never write the file.
 
-Controls provides an actual-aspect schematic, B/X/Mode selection, read-only
+The layout editor provides an actual-aspect schematic, B/X/Mode selection, read-only
 integer X/Y/Width/Height, large +/- buttons, 1/10/50 px steps, Refresh, Discard,
 Try, Keep and Restore. Every necessary operation uses left clicks. Green denotes
 editable controls, black the Receiver preview mouse surface, orange fixed circular tools.
 This is geometric data, not screen streaming. Ordinary settings Save changes
 only behavior. Focus, page close and reconnect never apply a draft.
 
-The Receiver process keeps one editor/view/draft instance. Its normal Windows window
-defaults to maximized and has a click-only Return button. Close/Return hide the host;
-hidden/minimized hosts stop the existing view timer, without disposing Runtime or input
-devices. Before stopping polling, the client moves any unconfirmed operation to
+The Receiver uses one editor and one draft in both the main page and the expanded,
+initially maximized window. Closing the expanded window or choosing **返回 Receiver**
+returns the same editor to the layout page. Polling runs while the editor is visible
+in its active host. Before stopping polling, the client moves any unconfirmed operation to
 reconciliation, preserving its original run/route, epoch, base revision, geometry and
 token. It sends a reconciliation Query, never another mutation. Repeated inactive
 notifications do not create another operation. Reopen resumes that same timer and

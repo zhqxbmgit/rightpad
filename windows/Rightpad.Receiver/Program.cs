@@ -66,7 +66,7 @@ internal static class Program
         flightRecorder.StartSnapshots(runtime.CaptureSnapshot);
         var app = new App();
         app.InitializeComponent();
-        log.WriteLine("application: mode=gui defaultPage=Motion");
+        log.WriteLine($"application: mode=gui defaultPage={MainViewModel.DefaultPage}");
         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Current executable path is unavailable.");
         var startup = new StartupViewModel(new(new WindowsStartupValueStore(), executable));
         try { return app.Run(new MainWindow(runtime, new SettingsViewModel(store, file, loaded.Warning), startup, file)); }

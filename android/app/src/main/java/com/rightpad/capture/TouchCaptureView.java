@@ -22,7 +22,8 @@ final class TouchCaptureView extends View {
     boolean remoteIdle() { return !inputModal && !controls.editing() && router.owner() == ScreenControlRouter.Owner.NONE; }
     java.util.List<RemoteLayoutProtocol.Item> remoteTools() {
         return java.util.List.of(remoteTool("settings", "设置", settingsCenterX, settingsCenterY, settingsRadius),
-                remoteTool("power", "电源", powerCenterX, powerCenterY, powerRadius));
+                remoteTool("power", "电源", powerCenterX, powerCenterY, powerRadius),
+                remoteTool("switch-hand", "切换为左手", settingsCenterX, switchHandCenterY, switchHandRadius));
     }
     private RemoteLayoutProtocol.Item remoteTool(String id, String label, float x, float y, float radius) {
         int left = Math.max(0, (int)Math.floor(x - radius)), top = Math.max(0, (int)Math.floor(y - radius));
@@ -41,6 +42,7 @@ final class TouchCaptureView extends View {
     private String receiverAddress;
     private final Runnable requestExit;
     private final Runnable requestSettings;
+    private final Runnable requestSwitchHand;
     final ScreenControls controls;
     private final ScreenControlRouter router = new ScreenControlRouter();
     private boolean reservedContact; // Consume orphan MOVE/UP after a reserved release/cancel until the next DOWN.
@@ -50,6 +52,7 @@ final class TouchCaptureView extends View {
     long unbufferedDispatchRequestsForDiagnostics() { return unbufferedDispatchRequests; }
     int lastUnbufferedEventIdentityForDiagnostics() { return lastUnbufferedEventIdentity; }
     private final PowerGestureTracker settingsGesture = new PowerGestureTracker();
+    private final PowerGestureTracker switchHandGesture = new PowerGestureTracker();
     private boolean inputModal;
     private final float density;
     private int inputInsetTop,inputInsetBottom;
@@ -97,12 +100,8 @@ final class TouchCaptureView extends View {
     private final Paint settingsFillPaint = fillPaint();
     private final Paint settingsStrokePaint = strokePaint();
     private final Paint gearPaint = strokePaint();
-    private final Paint batteryOutlinePaint = strokePaint();
-    private final Paint batteryTerminalPaint = fillPaint();
-    private final Paint batteryFillPaint = fillPaint();
-    private final Paint batteryTextPaint = fillPaint();
-    private final Paint powerFillPaint = fillPaint();
-    private final Paint powerIconPaint = strokePaint();
+    private final Paint switchHandPaint = fillPaint();
+    private final BatteryPowerPainter batteryPower;
 
     private final Path bottomBackPath = new Path();
     private final Path bottomMiddlePath = new Path();
@@ -110,10 +109,6 @@ final class TouchCaptureView extends View {
     private final Path gearPath = new Path();
     private final RectF wifiOuterArc = new RectF();
     private final RectF wifiInnerArc = new RectF();
-    private final RectF batteryBody = new RectF();
-    private final RectF batteryTerminal = new RectF();
-    private final RectF batteryFill = new RectF();
-    private final RectF powerIconArc = new RectF();
     private final PowerGestureTracker powerGesture = new PowerGestureTracker();
 
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
@@ -130,27 +125,27 @@ final class TouchCaptureView extends View {
     private float settingsCenterX;
     private float settingsCenterY;
     private float settingsRadius;
+    private float switchHandCenterY;
+    private float switchHandRadius;
     private float wifiDotY;
     private float wifiDotRadius;
     private float statusGlowRadius;
     private float gearHoleRadius;
-    private float batteryTextX;
-    private float batteryTextBaseline;
+    private float batteryLeft;
     private float powerCenterX;
     private float powerCenterY;
     private float powerRadius;
-    private float powerLineTop;
-    private int batteryPercent = BatteryDisplay.UNKNOWN_PERCENT;
-    private String batteryText = BatteryDisplay.text(BatteryDisplay.UNKNOWN_PERCENT);
 
     TouchCaptureView(Context context, TouchDiagnostics diagnostics, UdpTouchSender udpSender,
-            Runnable requestExit, Runnable requestSettings) {
+            Runnable requestExit, Runnable requestSettings, Runnable requestSwitchHand) {
         super(context);
+        batteryPower = new BatteryPowerPainter(getResources());
         clickFeedback = new TouchpadClickFeedback(new TouchpadClickHapticFeedback(this));
         this.diagnostics = diagnostics;
         this.udpSender = udpSender;
         this.requestExit = requestExit;
         this.requestSettings = requestSettings;
+        this.requestSwitchHand = requestSwitchHand;
         controls = new ScreenControls(this, udpSender::submitGamepad);
         density = getResources().getDisplayMetrics().density;
         scaledDensity = getResources().getDisplayMetrics().scaledDensity;
@@ -212,16 +207,10 @@ final class TouchCaptureView extends View {
         settingsStrokePaint.setStrokeWidth(dp(0.7f));
         gearPaint.setColor(Color.rgb(213, 220, 234));
         gearPaint.setStrokeWidth(dp(2f));
-        batteryOutlinePaint.setColor(Color.rgb(170, 181, 201));
-        batteryOutlinePaint.setStrokeWidth(dp(1f));
-        batteryTerminalPaint.setColor(Color.rgb(170, 181, 201));
-        batteryFillPaint.setColor(Color.rgb(0, 240, 181));
-        batteryTextPaint.setColor(Color.rgb(164, 174, 194));
-        batteryTextPaint.setTextSize(sp(13f));
-        batteryTextPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        powerFillPaint.setColor(Color.rgb(252, 26, 23));
-        powerIconPaint.setColor(Color.WHITE);
-        powerIconPaint.setStrokeWidth(dp(2.1f));
+        switchHandPaint.setColor(Color.rgb(224, 234, 245));
+        switchHandPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        switchHandPaint.setTextAlign(Paint.Align.CENTER);
+        switchHandPaint.setTextSize(Math.min(sp(13), dp(15)));
         topArcStrokePaint.setColor(Color.argb(90, 66, 82, 111));
         topArcStrokePaint.setStrokeWidth(dp(0.45f));
     }
@@ -309,20 +298,14 @@ final class TouchCaptureView extends View {
         settingsRadius = dp(19f);
         powerRadius = settingsRadius;
         TopToolLayout toolLayout = TopToolLayout.create(width, safeInsetRight, density,
-                settingsRadius, batteryTextPaint.measureText("100%"));
+                settingsRadius, batteryPower.percentSlotWidth());
         settingsCenterX = toolLayout.settingsCenterX;
         settingsCenterY = statusCenterY;
+        switchHandRadius = dp(22f);
+        switchHandCenterY = settingsCenterY + settingsRadius + dp(8f) + switchHandRadius;
         powerCenterX = toolLayout.powerCenterX;
         powerCenterY = statusCenterY;
-        batteryTextX = toolLayout.percentTextX;
-        batteryTextBaseline = statusCenterY
-                - (batteryTextPaint.ascent() + batteryTextPaint.descent()) * 0.5f;
-        float batteryHalfHeight = dp(6f);
-        batteryBody.set(toolLayout.batteryBodyLeft, statusCenterY - batteryHalfHeight,
-                toolLayout.batteryBodyRight, statusCenterY + batteryHalfHeight);
-        batteryTerminal.set(batteryBody.right + dp(1.5f), statusCenterY - dp(3f),
-                batteryBody.right + dp(3.5f), statusCenterY + dp(3f));
-        updateBatteryFillGeometry();
+        batteryLeft = toolLayout.batteryBodyLeft;
         wifiOuterArc.set(statusCenterX - dp(13f), statusCenterY - dp(11.5f),
                 statusCenterX + dp(13f), statusCenterY + dp(11.5f));
         wifiInnerArc.set(statusCenterX - dp(8f), statusCenterY - dp(5f),
@@ -335,10 +318,6 @@ final class TouchCaptureView extends View {
 
         prepareGearPath(settingsCenterX, settingsCenterY, dp(9.6f), dp(7.3f));
         gearHoleRadius = dp(3.7f);
-        float powerIconRadius = dp(8f);
-        powerIconArc.set(powerCenterX - powerIconRadius, powerCenterY - powerIconRadius,
-                powerCenterX + powerIconRadius, powerCenterY + powerIconRadius);
-        powerLineTop = powerCenterY - dp(10f);
 
         topArcGeometryX = topArcX;
         topArcGeometryY = topArcY;
@@ -396,32 +375,7 @@ final class TouchCaptureView extends View {
     }
 
     void setBatteryLevel(int level, int scale) {
-        int nextPercent = BatteryDisplay.percent(level, scale);
-        if (batteryPercent == nextPercent) return;
-        batteryPercent = nextPercent;
-        batteryText = BatteryDisplay.text(nextPercent);
-        switch (BatteryDisplay.colorBand(nextPercent)) {
-            case BatteryDisplay.COLOR_LOW:
-                batteryFillPaint.setColor(Color.rgb(211, 106, 104));
-                break;
-            case BatteryDisplay.COLOR_MEDIUM:
-                batteryFillPaint.setColor(Color.rgb(198, 168, 93));
-                break;
-            default:
-                batteryFillPaint.setColor(Color.rgb(0, 240, 181));
-                break;
-        }
-        updateBatteryFillGeometry();
-        invalidate();
-    }
-
-    private void updateBatteryFillGeometry() {
-        float inset = dp(2f);
-        float availableWidth = Math.max(0f, batteryBody.width() - inset * 2f);
-        float fraction = batteryPercent == BatteryDisplay.UNKNOWN_PERCENT
-                ? 0f : batteryPercent / 100f;
-        batteryFill.set(batteryBody.left + inset, batteryBody.top + inset,
-                batteryBody.left + inset + availableWidth * fraction, batteryBody.bottom - inset);
+        if (batteryPower.setLevel(level, scale)) invalidate();
     }
 
     @Override
@@ -450,21 +404,19 @@ final class TouchCaptureView extends View {
         healthX = drawHealthItem(canvas, "XBOX", inputHealth.xbox(), healthX, healthBaseline);
         drawHealthItem(canvas, "CONFIG", inputHealth.config(), healthX, healthBaseline);
 
-        canvas.drawRoundRect(batteryBody, dp(2f), dp(2f), batteryOutlinePaint);
-        canvas.drawRoundRect(batteryTerminal, dp(1f), dp(1f), batteryTerminalPaint);
-        if (batteryFill.width() > 0f) {
-            canvas.drawRoundRect(batteryFill, dp(1f), dp(1f), batteryFillPaint);
-        }
-        canvas.drawText(batteryText, batteryTextX, batteryTextBaseline, batteryTextPaint);
+        batteryPower.drawBattery(canvas, batteryLeft, statusCenterY);
 
         canvas.drawCircle(settingsCenterX, settingsCenterY, settingsRadius, settingsFillPaint);
         canvas.drawCircle(settingsCenterX, settingsCenterY, settingsRadius, settingsStrokePaint);
         canvas.drawPath(gearPath, gearPaint);
         canvas.drawCircle(settingsCenterX, settingsCenterY, gearHoleRadius, gearPaint);
-        canvas.drawCircle(powerCenterX, powerCenterY, powerRadius, powerFillPaint);
-        canvas.drawArc(powerIconArc, -44f, 268f, false, powerIconPaint);
-        canvas.drawLine(powerCenterX, powerLineTop, powerCenterX, powerCenterY - dp(1f),
-                powerIconPaint);
+        canvas.drawCircle(settingsCenterX, switchHandCenterY, switchHandRadius, settingsFillPaint);
+        canvas.drawCircle(settingsCenterX, switchHandCenterY, switchHandRadius, settingsStrokePaint);
+        float line = switchHandPaint.getTextSize();
+        float baseline = switchHandCenterY - (switchHandPaint.ascent() + switchHandPaint.descent()) / 2;
+        canvas.drawText("切换", settingsCenterX, baseline - line * .55f, switchHandPaint);
+        canvas.drawText("左手", settingsCenterX, baseline + line * .55f, switchHandPaint);
+        batteryPower.drawPower(canvas, powerCenterX, powerCenterY, powerRadius);
         controls.draw(canvas, router.profile());
     }
 
@@ -510,8 +462,10 @@ final class TouchCaptureView extends View {
                 power = powerGesture.onDown(event.getX(), event.getY(), event.getEventTime(),
                         powerCenterX, powerCenterY, powerRadius);
             }
+            boolean switchHand = switchHandGesture.onDown(event.getX(), event.getY(), event.getEventTime(),
+                    settingsCenterX, switchHandCenterY, switchHandRadius);
             ScreenControlRouter.Owner owner = router.down(event.getX(), event.getY(), event.getPointerId(0),
-                    settings, power, udpSender.canCapture() && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER,
+                    settings, power, switchHand, udpSender.canCapture() && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER,
                     controls.rects());
             reservedContact = owner == ScreenControlRouter.Owner.MODE;
             if (reservedContact) {
@@ -561,19 +515,26 @@ final class TouchCaptureView extends View {
             return true;
         }
         ScreenControlRouter.Owner owner = router.owner();
-        if (owner == ScreenControlRouter.Owner.SETTINGS || owner == ScreenControlRouter.Owner.POWER) {
-            boolean settings = owner == ScreenControlRouter.Owner.SETTINGS;
-            PowerGestureTracker tracker = settings ? settingsGesture : powerGesture;
+        if (owner == ScreenControlRouter.Owner.SETTINGS || owner == ScreenControlRouter.Owner.POWER ||
+                owner == ScreenControlRouter.Owner.SWITCH_HAND) {
+            boolean power = owner == ScreenControlRouter.Owner.POWER;
+            boolean switchHand = owner == ScreenControlRouter.Owner.SWITCH_HAND;
+            PowerGestureTracker tracker = switchHand ? switchHandGesture : power ? powerGesture : settingsGesture;
             for (int i = 0; i < event.getHistorySize(); i++) {
                 tracker.onMove(event.getHistoricalX(i), event.getHistoricalY(i), dp(8));
             }
             tracker.onMove(event.getX(), event.getY(), dp(8));
             if (action == MotionEvent.ACTION_UP) {
                 boolean activate = tracker.onUp(event.getX(), event.getY(), event.getEventTime(),
-                        settings ? settingsCenterX : powerCenterX, settings ? settingsCenterY : powerCenterY,
-                        settings ? settingsRadius : powerRadius, 300);
+                        power ? powerCenterX : settingsCenterX,
+                        switchHand ? switchHandCenterY : power ? powerCenterY : settingsCenterY,
+                        switchHand ? switchHandRadius : power ? powerRadius : settingsRadius, 300);
                 router.cancel();
-                if (activate) { if (settings) requestSettings.run(); else requestExit.run(); }
+                if (activate) {
+                    if (switchHand) requestSwitchHand.run();
+                    else if (power) requestExit.run();
+                    else requestSettings.run();
+                }
             }
             return true;
         }
@@ -606,6 +567,7 @@ final class TouchCaptureView extends View {
         router.cancel();
         powerGesture.onCancel();
         settingsGesture.onCancel();
+        switchHandGesture.onCancel();
         if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
             udpSender.cancelTouch();
             logger.logInterruption(sessionId, activePointerId, reason);

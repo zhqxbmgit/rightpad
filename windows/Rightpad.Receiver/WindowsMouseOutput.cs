@@ -20,6 +20,8 @@ internal sealed class WindowsMouseOutput : IMouseOutput
     internal const uint MouseRightUp = 0x0010;
     internal const uint MouseMiddleDown = 0x0020;
     internal const uint MouseMiddleUp = 0x0040;
+    internal const uint MouseXDown = 0x0080;
+    internal const uint MouseXUp = 0x0100;
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct MouseInput
@@ -77,21 +79,22 @@ internal sealed class WindowsMouseOutput : IMouseOutput
 
     public void LeftDown() => Button(MouseLeftDown);
     public void LeftUp() => Button(MouseLeftUp);
-    public string ButtonSupport => "left,right,middle";
+    public string ButtonSupport => "left,right,middle,x1,x2";
     public void SetButton(ModeMouseButton button, bool down) => Button(button switch
     {
         ModeMouseButton.Left => down ? MouseLeftDown : MouseLeftUp,
         ModeMouseButton.Right => down ? MouseRightDown : MouseRightUp,
         ModeMouseButton.Middle => down ? MouseMiddleDown : MouseMiddleUp,
+        ModeMouseButton.X1 or ModeMouseButton.X2 => down ? MouseXDown : MouseXUp,
         _ => throw new ArgumentOutOfRangeException(nameof(button))
-    });
+    }, button switch { ModeMouseButton.X1 => 1u, ModeMouseButton.X2 => 2u, _ => 0u });
 
-    private void Button(uint flags)
+    private void Button(uint flags, uint mouseData = 0)
     {
         var input = new NativeInput
         {
             Type = InputMouse,
-            Data = new InputUnion { Mouse = new MouseInput { Flags = flags } }
+            Data = new InputUnion { Mouse = new MouseInput { Flags = flags, MouseData = mouseData } }
         };
         uint inserted = send(1, ref input, InputSize);
         if (inserted != 1)
@@ -112,6 +115,7 @@ internal sealed class WindowsMouseOutput : IMouseOutput
         MouseLeftDown => "LEFT_DOWN", MouseLeftUp => "LEFT_UP",
         MouseRightDown => "RIGHT_DOWN", MouseRightUp => "RIGHT_UP",
         MouseMiddleDown => "MIDDLE_DOWN", MouseMiddleUp => "MIDDLE_UP",
+        MouseXDown => "X_DOWN", MouseXUp => "X_UP",
         _ => flags.ToString()
     };
 

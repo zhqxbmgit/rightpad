@@ -9,32 +9,66 @@ internal sealed partial class ModeSession
     private readonly LeftRingCursor leftRingCursor;
     private readonly GestureProcessor leftMenuTap;
     private readonly Func<XboxGamepadState,bool>? leftGamepad;
+    private readonly Action<ModeMouseButton,bool>? leftMouse;
     private LeftPurpose leftPurpose;
+    private LeftButtonBinding? leftBinding;
+    private LeftMoveOutputMode leftMoveOutput;
     private int leftDoubleTapIntervalMs;
-    private ModeKey? leftRingHeld;
+    private enum LeftOutputOwner { Button, Ring }
+    private (ModeKey Key, LeftOutputOwner Owner)? leftHeld;
     private long? lastLeftTapUp;
     private (LeftPurpose Purpose, long StartedAt, bool IsSecondTap)? leftTapContact;
     internal Action<bool>? LeftMenuBoundary { get; set; }
 
-    // A face button passes its first press through immediately. Its second
+    private void ConfigureLeft(RuntimeSettings current)
+    {
+        var binding = current.LeftPurpose == LeftPurpose.Custom ? current.LeftCustomBinding : null;
+        if (leftPurpose != current.LeftPurpose || binding != leftBinding)
+        {
+            leftPurpose = current.LeftPurpose;
+            leftBinding = binding;
+            CancelLeftRing();
+        }
+        if (leftDoubleTapIntervalMs != current.LeftDoubleTapIntervalMs ||
+            leftPurpose == LeftPurpose.MOVE && leftMoveOutput != current.LeftMoveOutput)
+            ClearLeftTaps();
+        leftDoubleTapIntervalMs = current.LeftDoubleTapIntervalMs;
+        leftMoveOutput = current.LeftMoveOutput;
+    }
+
+    // An ordinary button passes its first press through immediately. Its second
     // DOWN opens the Ring and takes ownership of the rest of that contact.
     internal bool BeginLeftTap(LeftPurpose purpose, long now)
+    {
+        lock (gate) return BeginLeftTap(purpose, now, settings.Current);
+    }
+
+    private bool BeginLeftTap(LeftPurpose purpose, long now, RuntimeSettings configuration)
+    {
+        ConfigureLeft(configuration);
+        if (stopped || menu.Open || purpose != leftPurpose) return false;
+        long maxGap = Stopwatch.Frequency * leftDoubleTapIntervalMs / 1000;
+        bool isSecond = lastLeftTapUp is long up && now >= up && now - up <= maxGap;
+        lastLeftTapUp = null;
+        if (isSecond && purpose != LeftPurpose.MOVE)
+        {
+            leftTapContact = null;
+            return OpenLeftRing(configuration.LeftRing);
+        }
+        leftTapContact = (purpose, now, isSecond);
+        return false;
+    }
+
+    internal bool BeginLeftButton(long now, out bool openedRing)
     {
         lock (gate)
         {
             var configuration = settings.Current;
-            if (stopped || menu.Open || purpose != leftPurpose || configuration.LeftPurpose != purpose ||
-                configuration.LeftDoubleTapIntervalMs != leftDoubleTapIntervalMs) return false;
-            long maxGap = Stopwatch.Frequency * leftDoubleTapIntervalMs / 1000;
-            bool isSecond = lastLeftTapUp is long up && now >= up && now - up <= maxGap;
-            lastLeftTapUp = null;
-            if (isSecond && purpose != LeftPurpose.MOVE)
-            {
-                leftTapContact = null;
-                return OpenLeftRing(configuration.LeftRing);
-            }
-            leftTapContact = (purpose, now, isSecond);
-            return false;
+            openedRing = false;
+            if (stopped || configuration.LeftPurpose != LeftPurpose.Custom ||
+                configuration.LeftCustomBinding.Selected is not { } key || leftHeld != null) return false;
+            openedRing = BeginLeftTap(LeftPurpose.Custom, now, configuration);
+            return openedRing || SetLeftOutput(key, LeftOutputOwner.Button, true);
         }
     }
 
@@ -42,9 +76,10 @@ internal sealed partial class ModeSession
     {
         lock (gate)
         {
+            var configuration = settings.Current;
+            ConfigureLeft(configuration);
             var contact = leftTapContact;
             leftTapContact = null;
-            var configuration = settings.Current;
             if (stopped || !qualifies || contact is not { } tap || configuration.LeftPurpose != tap.Purpose ||
                 configuration.LeftDoubleTapIntervalMs != leftDoubleTapIntervalMs ||
                 now < tap.StartedAt || now - tap.StartedAt > maxLeftTapDuration) return;
@@ -66,7 +101,8 @@ internal sealed partial class ModeSession
     {
         lock (gate)
         {
-            if (stopped || !leftMenu.Open || settings.Current.LeftPurpose != purpose || leftPurpose != purpose)
+            ConfigureLeft(settings.Current);
+            if (stopped || !leftMenu.Open || leftPurpose != purpose)
                 return false;
             try
             {
@@ -80,7 +116,7 @@ internal sealed partial class ModeSession
                 var selection = leftMenu.Snapshot!;
                 var key = selection.Hovered < 0 ? null : selection.Configuration.Slots[selection.Hovered].Selected;
                 CloseLeftMenu();
-                if (key is not null) SetLeftRingOutput(key, true);
+                if (key is not null) SetLeftOutput(key, LeftOutputOwner.Ring, true);
             }
             catch (Exception e)
             {
@@ -92,7 +128,7 @@ internal sealed partial class ModeSession
 
     private bool OpenLeftRing(LeftRingSettings configuration)
     {
-        if (menu.Open || leftMenu.Open || leftRingHeld is not null) return false;
+        if (menu.Open || leftMenu.Open || leftHeld != null) return false;
         try
         {
             leftMenu.Show(configuration.MenuBinding);
@@ -113,11 +149,16 @@ internal sealed partial class ModeSession
 
     internal void LeftRingUp()
     {
-        lock (gate)
-        {
-            if (leftRingHeld is { } key) SetLeftRingOutput(key, false);
-        }
+        lock (gate) ReleaseLeftOutput(LeftOutputOwner.Ring);
     }
+
+    internal bool LeftButtonUp()
+    {
+        lock (gate) return ReleaseLeftOutput(LeftOutputOwner.Button);
+    }
+
+    private bool ReleaseLeftOutput(LeftOutputOwner owner) => leftHeld is { } held &&
+        held.Owner == owner && SetLeftOutput(held.Key, owner, false);
 
     internal void CancelLeftRing()
     {
@@ -129,48 +170,35 @@ internal sealed partial class ModeSession
         }
     }
 
-    private void SetLeftRingOutput(ModeKey key, bool down)
+    private bool SetLeftOutput(ModeKey key, LeftOutputOwner owner, bool down)
     {
+        string source = owner == LeftOutputOwner.Ring ? "left_ring" : "left_button";
         try
         {
-            if (key.Kind == ModeBindingKind.Keyboard) SetKeyboard(key, down, outputKey);
-            else if (key.Kind != ModeBindingKind.Gamepad || leftGamepad?.Invoke(down ? key.Gamepad : default) != true)
-                throw new IOException("左手菜单手柄输出不可用");
-            leftRingHeld = down ? key : null;
-            log?.Invoke($"left_ring_output: binding={key.Id} held={down}");
+            switch (key.Kind)
+            {
+                case ModeBindingKind.Keyboard: SetKeyboard(key, down, KeyboardOwner.LeftButton); break;
+                case ModeBindingKind.Gamepad:
+                    if (leftGamepad?.Invoke(down ? key.Gamepad : default) != true) throw new IOException("左手手柄输出不可用");
+                    break;
+                case ModeBindingKind.Mouse when owner == LeftOutputOwner.Button && leftMouse != null:
+                    leftMouse(key.Mouse, down);
+                    break;
+                default: throw new IOException("左手按键输出不可用");
+            }
+            leftHeld = down ? (key, owner) : null;
+            log?.Invoke($"{source}_output: binding={key.Id} held={down}");
+            return true;
         }
         catch (Exception e)
         {
-            leftRingHeld = null;
+            leftHeld = null;
             if (key.Kind == ModeBindingKind.Gamepad && down)
                 try { leftGamepad?.Invoke(default); } catch { }
-            log?.Invoke($"left_ring_output_error: {e.Message}");
-        }
-    }
-
-    // A shared HID key changes state only at the first press or last release.
-    // The native device accepts distinct simultaneous keys on this same handle.
-    private void SetKeyboard(ModeKey key, bool down, ModeKey? otherHand)
-    {
-        if (otherHand == key) return;
-        try
-        {
-            keyboard ??= keyboardFactory();
-            keyboard.Set(key, down);
-        }
-        catch
-        {
-            if (otherHand is { Kind: ModeBindingKind.Keyboard })
-            {
-                try { keyboard?.Set(otherHand, false); } catch { }
-                if (otherHand == outputKey) { held = false; outputKey = null; error = "键盘输出中断"; menuEnvironmentFault = false; }
-                if (otherHand == leftRingHeld) leftRingHeld = null;
-            }
-            // A failed native press or release may already have reached the device.
-            try { keyboard?.Set(key, false); } catch { }
-            try { keyboard?.Dispose(); } catch (Exception e) { log?.Invoke($"mode_keyboard_cleanup_error: {e.Message}"); }
-            keyboard = null;
-            throw;
+            if (key.Kind == ModeBindingKind.Mouse)
+                try { leftMouse?.Invoke(key.Mouse, false); } catch { }
+            log?.Invoke($"{source}_output_error: {e.Message}");
+            return false;
         }
     }
 
@@ -192,7 +220,7 @@ internal sealed partial class ModeSession
             try { leftMenu.Refresh(); }
             catch (Exception e) { LeftMenuFault(e.Message); }
         }
-        if (leftRingHeld is { Kind: ModeBindingKind.Gamepad } key && !gamepadReady()) SetLeftRingOutput(key, false);
+        if (leftHeld is { Key.Kind: ModeBindingKind.Gamepad } held && !gamepadReady()) ReleaseLeftOutput(held.Owner);
     }
 
     private void LeftMenuFault(string message)

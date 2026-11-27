@@ -36,9 +36,9 @@ internal static class ControlDefinitions
 {
     // Registration is the only place that associates a particular control with settings/UI/wire ID.
     public static readonly IReadOnlyList<ControlDefinition> All = Array.AsReadOnly(new[] {
-        new ControlDefinition(1, "xbox.b.slide", "b", "B Slide Control", ControlBehavior.Slide,
+        new ControlDefinition(1, "xbox.b.slide", "b", "B 滑动键", ControlBehavior.Slide,
             s => s.B, (s, v) => s with { B = (SlideControlSettings)v }),
-        new ControlDefinition(2, "xbox.x.slide_lr", "x", "X / Slide LR", ControlBehavior.SlideLR,
+        new ControlDefinition(2, "xbox.x.slide_lr", "x", "X 滑动键", ControlBehavior.SlideLR,
             s => s.X, (s, v) => s with { X = (SlideControlLRSettings)v })
     });
 }

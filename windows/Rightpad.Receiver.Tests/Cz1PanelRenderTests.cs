@@ -25,7 +25,7 @@ internal static class Cz1PanelRenderTests
             {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary
-                { Source = new Uri("/Rightpad.Receiver;component/Resources/DarkTheme.xaml",UriKind.Relative) });
+                { Source = new Uri("/Rightpad.Receiver;component/Resources/GravityDockTheme.xaml",UriKind.Relative) });
                 var store = new RuntimeSettingsStore(RuntimeSettings.Default with {SensitivityX=10,SensitivityY=10});
                 var settings = new SettingsViewModel(store,new(Path.Combine(Path.GetTempPath(),"cz1-render-no-save.json")));
                 var runtime = new ReceiverRuntime(store,TextWriter.Null,MouseBackend.VirtualHid,
@@ -58,6 +58,7 @@ internal static class Cz1PanelRenderTests
                     bitmap.Render(view);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
                     using var output=File.Create(Path.Combine(directory,advanced?"cz1-advanced-invalid.png":"cz1-default.png"));encoder.Save(output);
                 }
+                DockWorkspaceTests.Run(model.Startup, Path.Combine(TestPaths.EvidenceDirectory, "gravity-dock"));
                 app.Shutdown();
             }
             catch(Exception e){failure=e;}

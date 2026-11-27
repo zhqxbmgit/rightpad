@@ -41,6 +41,14 @@ public final class ScreenControlsTest {
         e.endDrag();
     }
     public static void main(String[] args) throws Exception {
+        test("Switch hand consumes its own contact and respects existing control layouts", () -> {
+            var r = new ScreenControlRouter();
+            var areas = Map.of(ScreenControlRouter.MODE_ID, new ControlRect(100, 100, 100, 200));
+            check(r.down(10, 10, 7, false, false, true, true, areas) == ScreenControlRouter.Owner.SWITCH_HAND);
+            check(!r.accepts(2, 7, true) && r.owner() == ScreenControlRouter.Owner.NONE);
+            check(r.down(10, 10, 8, false, false, true, false, areas) == ScreenControlRouter.Owner.SWITCH_HAND);
+            check(r.down(120, 120, 9, false, false, true, true, areas) == ScreenControlRouter.Owner.MODE);
+        });
         test("Reserved M identity, MODE ownership, no-op release, cancellation and Mouse parity", () -> {
             var r = new ScreenControlRouter();
             var areas = Map.of(ScreenControlRouter.MODE_ID, new ControlRect(100, 100, 100, 200));

@@ -28,11 +28,13 @@ internal sealed class NativeVirtualHidMouse : IVirtualHidMouse
     public string DeviceIdentity { get; }
     public string ButtonSupport => ButtonSupportText(buttonApi);
     internal static string ButtonSupportText(int apiVersion) =>
-        apiVersion >= RequiredButtonApiVersion ? "left,right,middle" : "left";
-    internal static void EnsureButtonExtension(int apiVersion)
+        apiVersion >= 2 ? "left,right,middle,x1,x2" : apiVersion >= RequiredButtonApiVersion ? "left,right,middle" : "left";
+    internal static void EnsureButtonExtension(int apiVersion, ModeMouseButton button = ModeMouseButton.Right)
     {
         if (apiVersion < RequiredButtonApiVersion)
             throw new IOException("libvirtualhid mouse button extension unavailable (bridge has no rightpad_vhid_button): deploy the matching bridge. Only the left button can be emitted.");
+        if (button is ModeMouseButton.X1 or ModeMouseButton.X2 && apiVersion < 2)
+            throw new IOException("libvirtualhid X1/X2 require mouse button extension 2: deploy the matching bridge.");
     }
 
     public NativeVirtualHidMouse(MotionTrace? motionTrace = null)
@@ -85,7 +87,7 @@ internal sealed class NativeVirtualHidMouse : IVirtualHidMouse
             Check(down ? DownNative(handle, error, BufferSize) : UpNative(handle, error, BufferSize), error);
             return;
         }
-        EnsureButtonExtension(buttonApi);
+        EnsureButtonExtension(buttonApi, button);
         Check(ButtonNative(handle, (int)button, down ? 1 : 0, error, BufferSize), error);
     }
     public void Dispose()
@@ -110,7 +112,7 @@ internal sealed class NativeVirtualHidMouse : IVirtualHidMouse
     private static extern int Create(out MouseHandle handle, StringBuilder identity, int identitySize, StringBuilder error, int errorSize);
     [DllImport(Library, EntryPoint = "rightpad_vhid_move", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern int MoveNative(MouseHandle handle, int dx, int dy, StringBuilder error, int size);
-    // Bridge button codes: 0 left, 1 right, 2 middle; mirror ModeMouseButton.
+    // Bridge button codes mirror ModeMouseButton.
     [DllImport(Library, EntryPoint = "rightpad_vhid_button", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern int ButtonNative(MouseHandle handle, int button, int down, StringBuilder error, int size);
     [DllImport(Library, EntryPoint = "rightpad_vhid_left_down", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]

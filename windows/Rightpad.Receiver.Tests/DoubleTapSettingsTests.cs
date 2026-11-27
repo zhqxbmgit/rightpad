@@ -51,7 +51,7 @@ internal static class DoubleTapSettingsTests
         try
         {
             var file = new SettingsFileStore(path); var store = new RuntimeSettingsStore(); var vm = new SettingsViewModel(store, file);
-            Equal("Double Tap Interval", vm.DoubleTapInterval.Label, "existing editor label");
+            Equal("双击间隔", vm.DoubleTapInterval.Label, "existing editor label");
             Equal("ms", vm.DoubleTapInterval.Unit, "unit");
             foreach (string bad in new[] { "49", "1001", "50.5", "abc" })
             {

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -15,10 +14,8 @@ public partial class MainWindow : Window
     private readonly SettingsFileStore settingsFile;
     private readonly TrayApplicationBehavior trayBehavior = new();
     private readonly DispatcherTimer timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(200) };
-    private readonly UserControl[] pages;
     private readonly Forms.NotifyIcon trayIcon;
-    private readonly System.Drawing.Icon? trayIconImage;
-    private RemoteLayoutEditorWindow? layoutEditor;
+    private readonly System.Drawing.Icon trayIconImage;
     private readonly ModeMenuPresenter menuPresenter;
 
     internal MainWindow(ReceiverRuntime runtime, SettingsViewModel settings, StartupViewModel startup,
@@ -30,14 +27,16 @@ public partial class MainWindow : Window
         settings.ModeGeometry=()=>runtime.ModeSession?.Geometry;
         model = new(runtime, settings, startup);
         InitializeComponent();
-        pages = [new OverviewView(), new MotionView(), new TapView(), new DiagnosticsView(), new ControlsView(), new LeftHandView()];
         DataContext = model;
-        PageContent.Content = pages[(int)ReceiverPage.Motion];
+        StateChanged += (_, _) => Workspace.SetHostMinimized(WindowState == WindowState.Minimized);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         timer.Tick += (_, _) => model.Refresh();
 
-        trayIconImage = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+        var iconUri = new Uri("/Rightpad.Receiver;component/Resources/Rightpad.ico", UriKind.Relative);
+        using var iconStream = System.Windows.Application.GetResourceStream(iconUri).Stream;
+        using var smallIcon = new System.Drawing.Icon(iconStream, Forms.SystemInformation.SmallIconSize);
+        trayIconImage = (System.Drawing.Icon)smallIcon.Clone();
         trayIcon = new Forms.NotifyIcon
         {
             Icon = trayIconImage,
@@ -58,17 +57,6 @@ public partial class MainWindow : Window
         int enabled = 1;
         if (DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int)) != 0)
             DwmSetWindowAttribute(handle, 19, ref enabled, sizeof(int));
-    }
-    private void PageChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (pages is not null && Navigation.SelectedValue is ReceiverPage page)
-            PageContent.Content = pages[(int)page];
-    }
-    private async void SaveSettings(object sender, RoutedEventArgs e) => await model.Settings.SaveAsync();
-    internal void OpenLayoutEditor()
-    {
-        layoutEditor ??= new(() => runtime.Layout, RestoreWindow) { Owner = this };
-        layoutEditor.Open();
     }
     private void WindowClosing(object? sender, CancelEventArgs e)
     {
@@ -101,7 +89,7 @@ public partial class MainWindow : Window
         IsEnabled = false;
         timer.Stop();
         menuPresenter.Dispose();
-        layoutEditor?.CloseForShutdown();
+        Workspace.CloseLayout();
         await trayBehavior.ExitAsync(
             runtime.StopAsync,
             settingsFile.FlushAsync,
@@ -114,7 +102,7 @@ public partial class MainWindow : Window
         trayIcon.Visible = false;
         trayIcon.ContextMenuStrip?.Dispose();
         trayIcon.Dispose();
-        trayIconImage?.Dispose();
+        trayIconImage.Dispose();
     }
 
     [DllImport("dwmapi.dll")]

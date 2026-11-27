@@ -1,50 +1,57 @@
-using System.Windows.Controls;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+
 namespace Rightpad.Receiver;
+
 public partial class ControlsView : UserControl
 {
-    public ControlsView() {
+    private readonly ModeActionPicker singlePicker = new("Mode 输出", mouse: true);
+    private ModeSettingsViewModel? Model => (DataContext as MainViewModel)?.Settings.Mode;
+
+    public ControlsView()
+    {
         InitializeComponent();
-        DataContextChanged+=(_,e)=> {
-            if(e.OldValue is MainViewModel previous) previous.Settings.Mode.PropertyChanged-=ModeChanged;
-            if(e.NewValue is MainViewModel next) next.Settings.Mode.PropertyChanged+=ModeChanged;
-            Highlight();
+        SinglePickerHost.Content = singlePicker;
+        singlePicker.Chosen += action => Model?.Select(action.Kind, action.Key);
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is MainViewModel old) old.Settings.Mode.PropertyChanged -= DraftChanged;
+            if (e.NewValue is MainViewModel current)
+            {
+                current.Settings.Mode.PropertyChanged += DraftChanged;
+                GestureHost.Content = new ModeGestureEditor(current.Settings.Mode, current.Settings.ModeGeometry);
+            }
+            else GestureHost.Content = null;
+            Refresh();
         };
     }
-    private void ModeChanged(object? sender,System.ComponentModel.PropertyChangedEventArgs e)=>Highlight();
-    private void Highlight() {
-        if(DataContext is not MainViewModel m) return;
-        bool toggle=m.Settings.Mode.Draft.Behavior==ModePressBehavior.Toggle;
-        MomentaryButton.BorderThickness=new Thickness(toggle?1:4);ToggleButton.BorderThickness=new Thickness(toggle?4:1);
-        MomentaryButton.BorderBrush=ToggleButton.BorderBrush=System.Windows.Media.Brushes.DodgerBlue;
-        bool menu=m.Settings.Mode.Draft.Purpose==ModePurpose.ShortcutMenu;
-        bool gesture=m.Settings.Mode.Draft.Purpose==ModePurpose.GestureBinding;
-        SinglePurpose.BorderThickness=new Thickness(!menu&&!gesture?4:1);MenuPurpose.BorderThickness=new Thickness(menu?4:1);
-        GesturePurpose.BorderThickness=new Thickness(gesture?4:1);
-        SinglePurpose.BorderBrush=MenuPurpose.BorderBrush=GesturePurpose.BorderBrush=System.Windows.Media.Brushes.DodgerBlue;
-        SingleSettings.Visibility=menu||gesture?Visibility.Collapsed:Visibility.Visible;
-        MenuConfigure.Visibility=menu?Visibility.Visible:Visibility.Collapsed;
-        GestureConfigure.Visibility=gesture?Visibility.Visible:Visibility.Collapsed;
+
+    private void DraftChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ModeSettingsViewModel.Draft)) return;
+        if (Dispatcher.CheckAccess()) Refresh();
+        else Dispatcher.InvokeAsync(() => Refresh());
     }
-    private void ChooseKeyboard(object sender,RoutedEventArgs e)=>Choose(ModeBindingKind.Keyboard);
-    private void ChooseGamepad(object sender,RoutedEventArgs e)=>Choose(ModeBindingKind.Gamepad);
-    private void ChooseMouse(object sender,RoutedEventArgs e)=>Choose(ModeBindingKind.Mouse);
-    private void Choose(ModeBindingKind kind) {
-        if(DataContext is MainViewModel m && !m.Settings.IsSaving) new ModeKeyPickerWindow(m.Settings.Mode,kind) {Owner=Window.GetWindow(this)}.ShowDialog();
+
+    private void Refresh()
+    {
+        if (Model?.Draft is not { } draft) return;
+        foreach (var button in new[] { SinglePurpose, MenuPurpose, GesturePurpose, MomentaryButton, ToggleButton })
+            button.SetResourceReference(StyleProperty, Equals(button.Tag, draft.Purpose) || Equals(button.Tag, draft.Behavior) ? (object)"PrimaryButton" : typeof(Button));
+        bool single = draft.Purpose == ModePurpose.SingleBinding;
+        Grid.SetColumn(ModeCard, single ? 2 : 0);
+        Grid.SetColumnSpan(ModeCard, single ? 1 : 3);
+        Grid.SetRow(Touchpad, single ? 0 : 1);
+        Grid.SetColumnSpan(Touchpad, single ? 1 : 3);
+        Touchpad.Margin = single ? new Thickness(0) : new Thickness(0,10,0,0);
+        SingleSettings.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+        GestureHost.Visibility = draft.Purpose == ModePurpose.GestureBinding ? Visibility.Visible : Visibility.Collapsed;
+        MenuEditor.Visibility = draft.Purpose == ModePurpose.ShortcutMenu || draft.Purpose == ModePurpose.GestureBinding && draft.Gesture.Second.Menu ? Visibility.Visible : Visibility.Collapsed;
+        singlePicker.ShowAction(new(draft.Kind, draft.Key));
+        if (GestureHost.Visibility == Visibility.Visible) (GestureHost.Content as ModeGestureEditor)?.Refresh();
     }
-    private void Unbind(object sender,RoutedEventArgs e) {if(DataContext is MainViewModel m && !m.Settings.IsSaving) m.Settings.Mode.Select(ModeBindingKind.Unbound,"");}
-    private void Momentary(object sender,RoutedEventArgs e) {if(DataContext is MainViewModel m && !m.Settings.IsSaving) m.Settings.Mode.Behavior(ModePressBehavior.Momentary);}
-    private void Toggle(object sender,RoutedEventArgs e) {if(DataContext is MainViewModel m && !m.Settings.IsSaving) m.Settings.Mode.Behavior(ModePressBehavior.Toggle);}
-    private void SingleMode(object sender,RoutedEventArgs e) {if(DataContext is MainViewModel m && !m.Settings.IsSaving) m.Settings.Mode.Purpose(ModePurpose.SingleBinding);}
-    private void MenuMode(object sender,RoutedEventArgs e) {if(DataContext is MainViewModel m && !m.Settings.IsSaving) m.Settings.Mode.Purpose(ModePurpose.ShortcutMenu);}
-    private void GestureMode(object sender,RoutedEventArgs e) {if(DataContext is MainViewModel m && !m.Settings.IsSaving) m.Settings.Mode.Purpose(ModePurpose.GestureBinding);}
-    private void ConfigureGesture(object sender,RoutedEventArgs e) {
-        if(DataContext is MainViewModel m && !m.Settings.IsSaving)
-            new ModeGestureSettingsWindow(m.Settings.Mode,m.Settings.ModeGeometry) {Owner=Window.GetWindow(this)}.ShowDialog();
-    }
-    private void ConfigureMenu(object sender,RoutedEventArgs e) {
-        if(DataContext is MainViewModel m && !m.Settings.IsSaving) new ModeMenuSettingsWindow(m.Settings.Mode) {Owner=Window.GetWindow(this)}.ShowDialog();
-    }
-    private void OpenLayoutEditor(object sender, RoutedEventArgs e) =>
-        (Window.GetWindow(this) as MainWindow)?.OpenLayoutEditor();
+
+    private void SelectPurpose(object sender, RoutedEventArgs e) => Model?.Purpose((ModePurpose)((Button)sender).Tag);
+    private void SelectBehavior(object sender, RoutedEventArgs e) => Model?.Behavior((ModePressBehavior)((Button)sender).Tag);
 }

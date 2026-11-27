@@ -19,11 +19,14 @@ public sealed class RemoteLayoutView : UserControl
     private readonly TextBlock geometry = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new(2, 12, 0, 0) };
     private readonly Canvas preview = new() { Background = Brushes.Black, Height = 0, Width = 0 };
     private readonly Grid previewViewport = new() { Margin = new(42, 2, 42, 2) };
+    private readonly TextBlock emptyPreview = new() { Text = "等待手机上报布局", TextWrapping = TextWrapping.Wrap,
+        FontSize = 17, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Grid body = new() { Margin = new(0, 6, 0, 4) };
     private readonly Grid editingGroup = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly WrapPanel selection = new();
     private readonly TextBlock[] values = new TextBlock[4];
     private readonly List<Button> editors = [];
+    private readonly Button hostAction;
     private readonly Button tryButton, keepButton, revertButton, discardButton;
     private readonly TextBlock stepText = new() { Width = 76, FontSize = 12, TextAlignment = TextAlignment.Center };
     private int step = 1;
@@ -44,7 +47,8 @@ public sealed class RemoteLayoutView : UserControl
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         System.Windows.Automation.AutomationProperties.SetAutomationId(status, "RemoteLayoutStatus");
         var actions = new WrapPanel(); root.Children.Add(actions);
-        actions.Children.Add(Button("返回 Receiver", returnToReceiver));
+        hostAction = Button("返回 Receiver", returnToReceiver);
+        actions.Children.Add(hostAction);
         actions.Children.Add(status);
         actions.Children.Add(Button("刷新手机现状", () => { refreshRequested = true; Client?.Poll(this.timestamp(), true); }));
         discardButton = Button("放弃修改", () => {
@@ -62,7 +66,7 @@ public sealed class RemoteLayoutView : UserControl
         var previewFrame = new Border { Child = preview, BorderBrush = new SolidColorBrush(Color.FromRgb(103, 110, 120)),
             BorderThickness = new(1), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         // Frame and callout gutters are outside the mapped phone Canvas.
-        previewViewport.Children.Add(previewFrame); editingGroup.Children.Add(previewViewport);
+        previewViewport.Children.Add(previewFrame); previewViewport.Children.Add(emptyPreview); editingGroup.Children.Add(previewViewport);
         body.SizeChanged += (_, _) => Render();
         previewViewport.SizeChanged += (_, _) => Render();
         var fields = new StackPanel { Margin = new(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -88,6 +92,13 @@ public sealed class RemoteLayoutView : UserControl
         Unloaded += (_, _) => SetPollingActive(false);
         timer.Tick += (_, _) => Tick();
     }
+    internal void SetExpanded(bool expanded)
+    {
+        string label = expanded ? "返回 Receiver" : "展开大窗口";
+        hostAction.Content = label;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(hostAction, "Layout" + label);
+    }
+
     internal void SetPollingActive(bool active)
     {
         if (!active) {
@@ -187,6 +198,7 @@ public sealed class RemoteLayoutView : UserControl
         if (nextPreviewKey == previewKey) return;
         previewKey = nextPreviewKey;
         preview.Children.Clear();
+        emptyPreview.Visibility = s is null ? Visibility.Visible : Visibility.Collapsed;
         if (s is null) { geometry.Text = "尺寸未知；预览不代表实时布局"; return; }
         double scale = Math.Max(0, Math.Min((previewViewport.ActualWidth - 2) / s.Width, (previewViewport.ActualHeight - 2) / s.Height));
         preview.Width = s.Width * scale; preview.Height = s.Height * scale;

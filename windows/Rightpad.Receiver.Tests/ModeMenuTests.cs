@@ -861,7 +861,8 @@ internal static class ModeMenuTests
         string path=Path.Combine(root,"settings.json");
         try {
             var model=new SettingsViewModel(new RuntimeSettingsStore(RuntimeSettings.Default),new SettingsFileStore(path));
-            var window=new ModeMenuSettingsWindow(model.Mode);
+            var editor = new RingEditor { DataContext = model.Mode };
+            var window = new Window { Content = editor, Width = 800, Height = 480 };
             try {
                 window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=-10000;window.Top=-10000;
                 window.ShowActivated=false;window.ShowInTaskbar=false;window.Show();window.UpdateLayout();
@@ -905,16 +906,19 @@ internal static class ModeMenuTests
         var vm = new SettingsViewModel(store,new SettingsFileStore(Path.Combine(Path.GetTempPath(),"left-ring-view-unused.json")));
         var page = new LeftHandView { DataContext = new { Settings = vm, LeftConnection = "左手机已连接" } };
         page.Resources.MergedDictionaries.Add(new ResourceDictionary {
-            Source = new Uri("/Rightpad.Receiver;component/Resources/DarkTheme.xaml", UriKind.Relative)
+            Source = new Uri("/Rightpad.Receiver;component/Resources/GravityDockTheme.xaml", UriKind.Relative)
         });
         page.Measure(new Size(640,480)); page.Arrange(new Rect(0,0,640,480)); page.UpdateLayout();
-        var choice = (ComboBox)page.FindName("FaceButton");
+        var choice = (ListBox)page.FindName("FaceButton");
+        var movePanel = (StackPanel)page.FindName("MoveOutputEditor");
+        var moveOutput = (ComboBox)page.FindName("MoveOutput");
         var navigation = (ComboBox)page.FindName("RingNavigation");
-        var configure = Logical(page).OfType<Button>().Single(button => Equals(button.Content, "配置左手菜单槽位"));
+        var editor = (RingEditor)page.FindName("LeftRingEditor");
         var timing = Logical(page).OfType<NumericEditor>().Single();
         var input = (TextBox)timing.FindName("Input");
-        Check(choice.Items.Count == 5 && choice.SelectedItem is LeftPurpose.X && configure.Visibility == Visibility.Visible,
+        Check(choice.Items.Count == 6 && choice.SelectedItem is LeftPurpose.X && editor.Visibility == Visibility.Visible,
             "left page loads X and offers Ring settings for the selected face button");
+        Check(movePanel.Visibility == Visibility.Collapsed, "MOVE output is hidden for a face button");
         Check(navigation.Items.OfType<ComboBoxItem>().Select(item => item.Content).SequenceEqual(new[] { "系统光标", "相对位移" }) &&
             navigation.SelectedValue is LeftRingNavigationMode.SystemCursor, "left page offers the two navigation modes and defaults to system");
         navigation.SelectedIndex = 1;
@@ -929,18 +933,57 @@ internal static class ModeMenuTests
         vm.LeftDoubleTapInterval.Restore();
         choice.SelectedItem = LeftPurpose.MOVE;
         Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
-        Check(vm.LeftPurpose == LeftPurpose.MOVE && configure.Visibility == Visibility.Visible && store.Current.LeftPurpose == LeftPurpose.X,
+        Check(vm.LeftPurpose == LeftPurpose.MOVE && editor.Visibility == Visibility.Visible && store.Current.LeftPurpose == LeftPurpose.X,
             "MOVE can configure its shared left menu before applying the draft");
-        var editor = new ModeMenuSettingsWindow(vm.LeftRing,leftHand:true);
-        try
+        Check(movePanel.Visibility == Visibility.Visible && moveOutput.SelectedValue is LeftMoveOutputMode.XboxLeftStick &&
+            moveOutput.Items.OfType<ComboBoxItem>().Select(item => item.Content).SequenceEqual(new[] { "Xbox 360 左摇杆", "键盘 WASD（八方向）" }),
+            "MOVE reveals its two output modes inline");
+        moveOutput.SelectedIndex = 1;
+        Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+        Check(vm.LeftMoveOutput == LeftMoveOutputMode.KeyboardWasd && store.Current.LeftMoveOutput == LeftMoveOutputMode.XboxLeftStick,
+            "the MOVE selector edits only the draft");
+        var panel = (StackPanel)page.FindName("CustomBindingEditor");
+        var group = (ComboBox)page.FindName("KeyGroup");
+        var key = (ComboBox)page.FindName("CustomKey");
+        Check(panel.Visibility == Visibility.Collapsed, "MOVE shows only its own controls");
+        choice.SelectedItem = LeftPurpose.Custom;
+        Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+        Check(movePanel.Visibility == Visibility.Collapsed, "custom picker hides the MOVE selector");
+        string[] groups = ["键盘 · 字母", "键盘 · 数字与符号", "键盘 · 常用与锁定", "键盘 · 左右修饰键", "键盘 · 数字小键盘", "Xbox 360 手柄", "鼠标"];
+        Check(group.Items.Cast<string>().SequenceEqual(groups), "left custom picker shows only the requested groups in their original order");
+        var visibleKeys = new List<ModeKey>();
+        foreach (string name in groups)
         {
-            var buttons = Logical(editor).OfType<Button>().ToArray();
-            Check(buttons.Count(b=>AutomationProperties.GetAutomationId(b).StartsWith("MenuSlot_")) == 6 && editor.Title.Contains("左手"),
-                "left editor exposes all slots");
-            buttons.Single(b=>AutomationProperties.GetAutomationId(b) == "MenuSizeDecrease").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(vm.LeftRing.Draft.MenuSizePercent == 95 && vm.Mode.Draft.MenuSizePercent == 100, "click edits only left preview");
+            group.SelectedItem = name;
+            Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+            visibleKeys.AddRange(key.Items.Cast<ModeKey>());
         }
-        finally { editor.Close(); }
+        Check(visibleKeys.Count(k => k.Kind == ModeBindingKind.Keyboard) == 83 &&
+            visibleKeys.Count(k => k.Kind == ModeBindingKind.Gamepad) == 17 &&
+            visibleKeys.Count(k => k.Kind == ModeBindingKind.Gamepad && k.Id.StartsWith("Dpad")) == 4,
+            "83 keyboard keys and the complete Xbox group, including its four D-pad directions");
+        Check(panel.Visibility == Visibility.Visible && key.Items.Count == 5 && !vm.CanSave,
+            "the inline picker asks for a key before applying");
+        key.SelectedItem = key.Items.Cast<ModeKey>().Single(k => k.Id == "x2");
+        Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+        Check(vm.LeftSelectedKey?.Mouse == ModeMouseButton.X2 && vm.CanSave && store.Current.LeftPurpose == LeftPurpose.X,
+            "selecting a side button in the WPF page updates only the draft");
+        vm.SetRestarting(true);
+        Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+        Check(!key.IsEnabled && !group.IsEnabled && !choice.IsEnabled, "the picker visibly locks while edits are blocked");
+        vm.SetRestarting(false);
+        var buttons = Logical(editor).OfType<Button>().ToArray();
+        Check(buttons.Count(b => AutomationProperties.GetAutomationId(b).StartsWith("MenuSlot_")) == 6 &&
+            ReferenceEquals(editor.DataContext, vm.LeftRing), "all six slots use the left draft inline");
+        buttons.Single(b => AutomationProperties.GetAutomationId(b) == "MenuSizeDecrease").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(vm.LeftRing.Draft.MenuSizePercent == 95 && vm.Mode.Draft.MenuSizePercent == 100, "click edits only left preview");
+        buttons.Single(b => AutomationProperties.GetAutomationId(b) == "MenuSlot_1").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var picker = Logical(editor).OfType<ModeActionPicker>().Single();
+        var combos = picker.Children.OfType<ComboBox>().ToArray();
+        combos[0].SelectedItem = "键盘 · 字母";
+        combos[1].SelectedItem = combos[1].Items.Cast<ModeKey>().Single(k => k.Id == "W");
+        Check(vm.LeftRing.Draft.Slots[1].Key == "W" && vm.Mode.Draft.Slots[1].Kind == ModeBindingKind.Unbound,
+            "inline key selection edits only the selected slot and hand");
     }
     private static IEnumerable<object> Logical(DependencyObject obj) {
         yield return obj;

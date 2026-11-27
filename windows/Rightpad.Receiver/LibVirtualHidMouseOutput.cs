@@ -93,10 +93,10 @@ internal sealed class LibVirtualHidMouseOutput : IMouseOutput
         {
             if (disposed) return;
             Exception? failure = null;
-            for (int index = 0; index < 3; index++)
+            foreach (var button in Enum.GetValues<ModeMouseButton>())
             {
-                if ((held & (1 << index)) == 0) continue;
-                try { SetButton((ModeMouseButton)index, false); }
+                if ((held & (1 << (int)button)) == 0) continue;
+                try { SetButton(button, false); }
                 catch (Exception e) { failure ??= e; }
             }
             try { native.Dispose(); } catch (Exception e) { Failed("destroy", e); failure ??= e; }

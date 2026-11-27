@@ -84,13 +84,14 @@ internal static class RemoteLayoutWindowTests
         {
             this.controlled = controlled;
             Client=new(()=>new(99,Stopwatch.GetTimestamp(),true,"127.0.0.1"),(_,bytes)=>Sends.Add(RemoteLayoutProtocol.Decode(bytes)!));
-            Window=new(()=>Client,()=>Returns++,()=>Time);
-            Window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Rightpad.Receiver;component/Resources/DarkTheme.xaml",UriKind.Relative) });
+            View=new(()=>Client,()=>Window!.ReturnToReceiver(),()=>Time);
+            Window=new(View,()=>Returns++);
+            Window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Rightpad.Receiver;component/Resources/GravityDockTheme.xaml",UriKind.Relative) });
             Check(Window.WindowState==WindowState.Maximized,"normal editor defaults maximized");
             // Off-screen native WPF host exercises Show/Hide/StateChanged without taking input focus.
             Window.WindowState=WindowState.Normal;Window.WindowStartupLocation=WindowStartupLocation.Manual;
             Window.Left=-10000;Window.Top=-10000;Window.ShowActivated=false;Window.ShowInTaskbar=false;
-            Window.Show();Window.UpdateLayout();View=(RemoteLayoutView)Window.Content;Draft=Field<RemoteLayoutDraft>(View,"draft");
+            Window.Show();Window.UpdateLayout();Draft=Field<RemoteLayoutDraft>(View,"draft");
             Reply();View.SetPollingActive(false);View.SetPollingActive(true);Window.UpdateLayout();
         }
         public void Reply()

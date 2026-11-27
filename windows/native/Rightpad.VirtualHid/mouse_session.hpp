@@ -14,12 +14,14 @@ inline bool driver_mouse(const lvh::Mouse& mouse) {
 }
 
 // Bridge button codes are rightpad's own ABI, not the library declaration order.
-// 0 = left, 1 = right, 2 = middle (wheel press).
+// 0 = left, 1 = right, 2 = middle (wheel press), 3 = X1, 4 = X2.
 inline std::optional<lvh::MouseButton> mapped_button(int32_t button) {
     switch (button) {
         case 0: return lvh::MouseButton::left;
         case 1: return lvh::MouseButton::right;
         case 2: return lvh::MouseButton::middle;
+        case 3: return lvh::MouseButton::side;
+        case 4: return lvh::MouseButton::extra;
         default: return std::nullopt;
     }
 }
@@ -45,7 +47,7 @@ struct MouseSession {
     lvh::OperationStatus close() {
         auto result = lvh::OperationStatus::success();
         if (mouse) {
-            for (int32_t button = 2; button >= 0; --button) {
+            for (int32_t button = 4; button >= 0; --button) {
                 if ((held & (1U << static_cast<unsigned>(button))) == 0) continue;
                 auto released = this->button(button, false);
                 if (result.ok()) result = released;

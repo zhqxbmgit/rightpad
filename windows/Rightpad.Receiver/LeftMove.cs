@@ -15,20 +15,33 @@ internal sealed record LeftMoveView(LeftMoveContact Contact, double OffsetX, dou
 
 // The receive loop owns the gesture and the left-hand contribution. WPF reads only the view.
 internal sealed class LeftMove(IModeMenuCursor cursor, Func<(long X, long Y)> submittedDisplacement,
-    Func<XboxGamepadState, bool> submit, Action<string>? log = null)
+    Func<XboxGamepadState, bool> submitStick, ModeSession? keyboard, Action<string>? log = null)
 {
     private static readonly long sampleInterval = Stopwatch.Frequency / 60;
     private LeftMoveView? view;
     private LeftMoveContact? contact;
     private (long X, long Y) origin;
     private XboxGamepadState lastDirection, output;
+    private LeftMoveOutputMode outputMode;
+    private int keyboardGeneration;
     public LeftMoveView? View => Volatile.Read(ref view);
     public long? NextSample { get; private set; }
     public bool Active => view != null || output != default;
-    public bool PresentationFailed => contact?.PresentationFailed == true;
+    private bool PresentationFailed => contact?.PresentationFailed == true;
 
-    public bool Begin(long now)
+    public bool RequiresRelease(RuntimeSettings settings) => Active &&
+        (PresentationFailed || settings.LeftPurpose != LeftPurpose.MOVE || settings.LeftMoveOutput != outputMode ||
+        outputMode == LeftMoveOutputMode.KeyboardWasd && keyboardGeneration != keyboard?.KeyboardGeneration);
+
+    public bool Begin(long now, LeftMoveOutputMode mode)
     {
+        if (mode == LeftMoveOutputMode.KeyboardWasd && keyboard == null) return false;
+        int generation = keyboard?.KeyboardGeneration ?? 0;
+        // A settings-thread keyboard release can fail between the receive-loop check and this DOWN.
+        // Closing that device released the previous lock, even if this contact selects the same direction.
+        if (outputMode == LeftMoveOutputMode.KeyboardWasd && generation != keyboardGeneration) output = default;
+        outputMode = mode;
+        keyboardGeneration = generation;
         try
         {
             var placement = cursor.Capture(100);
@@ -88,7 +101,9 @@ internal sealed class LeftMove(IModeMenuCursor cursor, Func<(long X, long Y)> su
     private bool Set(XboxGamepadState next)
     {
         if (output == next) return true;
-        if (submit(next)) { output = next; return true; }
+        bool submitted = outputMode == LeftMoveOutputMode.KeyboardWasd
+            ? keyboard!.SetMoveKeyboard(next, keyboardGeneration) : submitStick(next);
+        if (submitted) { output = next; return true; }
         CloseView();
         lastDirection = output = default; // The runtime closes a failed output device.
         return false;

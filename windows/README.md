@@ -2,7 +2,7 @@
 
 Current build/task/output contract: [DEVELOPMENT_ARTIFACTS.md](../docs/DEVELOPMENT_ARTIFACTS.md). Source remains `C:\rightpad`; future artifacts default to `C:\rightpad-artifacts`. Historical delivery results keep their original paths.
 
-C#, .NET 8, WPF; one GUI process owns UDP reception, the fixed Motion engine, Single Tap
+C#, .NET 10 and WPF. One GUI process owns UDP reception, the fixed Motion engine, Single Tap
 and libvirtualhid Virtual HID Mouse plus an independent Xbox360 gamepad. No managed third-party packages, Core project
 or new service/IPC layer. The existing native bridge requires the installed
 libvirtualhid Driver/Broker and active machine license; see
@@ -10,8 +10,8 @@ libvirtualhid Driver/Broker and active machine license; see
 
 ## Normal use
 
-Double-click the built `Rightpad.Receiver.exe`. The GUI opens on **Motion** and
-automatically listens on IPv4 `0.0.0.0:50000`. A matching .NET 8 Desktop Runtime
+Double-click the built `Rightpad.Receiver.exe`. Gravity Dock opens on **总览**
+and automatically listens on IPv4 `0.0.0.0:50000`. A matching .NET 10 Desktop Runtime
 is required for this framework-dependent build; no SDK, PowerShell, Task Scheduler
 or Codex is needed for daily use.
 
@@ -35,7 +35,7 @@ After mouse creation, each normal Receiver run independently attempts to create 
 libvirtualhid Xbox 360 gamepad. A gamepad failure leaves the mouse runtime running;
 Diagnostics and the flight recorder expose its backend, device identity,
 availability, successful/failed submissions and last error separately from mouse
-counters. Android full-state packets and the Receiver Controls settings page are
+counters. Android full-state packets and the Receiver’s 右手 settings page are
 integrated; [SCREEN_CONTROLS.md](../docs/SCREEN_CONTROLS.md) is the current behavior,
 layout, safety and human acceptance contract.
 
@@ -96,14 +96,12 @@ There is no manual host selector, cloud or fixed Android IP. See
 [DISCOVERY_PROTOCOL.md](../docs/DISCOVERY_PROTOCOL.md) for layout, first-valid
 selection, liveness, clean sender transitions and Android 16 permission caveat.
 
-- Overview: actual connection observations, traffic counters, a compact Start with
-  Windows toggle and one Start/Stop.
-- Motion: production Finite-Critical at 1000 Hz with 12 ms reconstruction,
-  Q0-C and Earned-Settle; editable X/Y sensitivity and Saved Tau/Support, with
-  read-only Active values.
-- Tap: duration, axis-aligned movement threshold, click hold and Double Tap Interval (130 ms; 50–1000 ms; step 10).
-- Controls: registered SlideControl behavior fields with the common explicit Save button.
-- Diagnostics: actual Receiver counters/state only.
+- **总览** shows the two input devices and saved settings, with direct links to each hand.
+- **左手** includes the left-hand purpose, MOVE output, double-tap interval and six ring slots.
+- **右手** includes the four touchpad parameters alongside B, X and Mode bindings.
+- **运动** includes M/C selection, sensitivity and C-Z1 tuning.
+- **布局** edits the phone layout. Expanding the editor keeps the same draft and controls.
+- **诊断** shows connection and output counters, Receiver Start/Stop and Start with Windows.
 - Minimize keeps receiving and remains a normal taskbar minimize. The title-bar X
   hides MainWindow to the system tray without stopping ReceiverRuntime or releasing
   UDP 50000. Double-click the tray icon or choose **Open rightpad Receiver** to
@@ -119,7 +117,7 @@ touch or idle heartbeats; Disconnected/Error are red, other states gray.
 Current-run heartbeat or accepted Touch renews a local monotonic 2000 ms presence
 deadline. Expiry clears old input once, while retaining senderRunId/sequence.
 The independent two-second Touch silence timeout remains diagnostic only.
-Overview Last Seen shows presence age or Never. No runId is shown in the UI.
+Last Seen in 诊断 shows the presence age when available.
 
 Runtime defaults are 7/7 sensitivity, Single Tap 300 ms / 8 px / 25 ms, and Double Tap Interval 130 ms.
 Edits remain drafts until explicit Save succeeds. Committed Sensitivity X/Y

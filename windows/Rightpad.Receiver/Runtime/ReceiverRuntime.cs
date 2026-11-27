@@ -563,11 +563,12 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 gamepadReady:()=> {lock(run.GamepadGate) return run.Gamepad?.Available==true && !run.GamepadClosed && run.GamepadError is null;},
                 menuCursor:leftMoveCursor,haptic:haptics.TryEnqueue,leftGamepad:state=>SetMergedGamepadState(state, GamepadSource.Left),
                 mouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Mode,button,down),
+                leftMouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Left,button,down),
                 submitMouseClick:submitMouseClick,submittedDisplacement:motion.SubmittedDisplacement);
             receiver = new UdpReceiver(endpoint ?? new(IPAddress.Any, UdpReceiver.Port), output,
                 motion: motion, detailedLogging: !rawMouse, gesture: gesture, settings: settings,
                 controlSend: haptics.TryEnqueueConfig,
-                leftHand: motion is null ? null : new LeftHandSession(() => settings.Current.LeftPurpose,
+                leftHand: motion is null ? null : new LeftHandSession(() => settings.Current,
                     state => SetMergedGamepadState(state, GamepadSource.Left), motion.SubmittedDisplacement, leftMoveCursor, output.WriteLine, run.Mode),
                 hitchTrace: HitchTrace, runtimeRun: run.Id, mode:run.Mode,
                 cancelButtons: buttons is null ? null : reason => buttons.CancelPendingAndRelease(reason), flightRecorder: flightRecorder, motionTrace: motionTrace,

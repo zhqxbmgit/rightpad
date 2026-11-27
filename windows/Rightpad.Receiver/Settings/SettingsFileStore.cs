@@ -111,6 +111,13 @@ internal sealed class SettingsFileStore(string path)
                     settings = settings with { LeftMoveEnabled = move.GetBoolean() };
                 else fallback = true;
             }
+            if (root.TryGetProperty("leftMoveOutput", out var moveOutput))
+            {
+                if (moveOutput.ValueKind == JsonValueKind.Number && moveOutput.TryGetInt32(out int value) &&
+                    Enum.IsDefined((LeftMoveOutputMode)value))
+                    settings = settings with { LeftMoveOutput = (LeftMoveOutputMode)value };
+                else fallback = true;
+            }
             if (root.TryGetProperty("leftFaceButton", out var left))
             {
                 if (left.ValueKind == JsonValueKind.Number && left.TryGetUInt16(out var value) &&
@@ -118,6 +125,23 @@ internal sealed class SettingsFileStore(string path)
                     settings = settings with { LeftFaceButton = (XboxGamepadButtons)value };
                 else fallback = true;
             }
+            if (root.TryGetProperty("leftCustomEnabled", out var custom))
+            {
+                if (custom.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    settings = settings with { LeftCustomEnabled = custom.GetBoolean() };
+                else fallback = true;
+            }
+            if (root.TryGetProperty("leftCustomBinding", out var customBinding))
+            {
+                try
+                {
+                    var loaded = customBinding.Deserialize<LeftButtonBinding>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (loaded?.IsValid == true) settings = settings with { LeftCustomBinding = loaded };
+                    else fallback = true;
+                }
+                catch (JsonException) { fallback = true; }
+            }
+            if (settings.LeftCustomEnabled && settings.LeftCustomBinding.Selected == null) fallback = true;
             if (root.TryGetProperty("leftRing", out var ring))
             {
                 try

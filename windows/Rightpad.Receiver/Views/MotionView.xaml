@@ -1,34 +1,37 @@
 <UserControl x:Class="Rightpad.Receiver.MotionView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Rightpad.Receiver">
-  <StackPanel><TextBlock Text="Motion" Style="{StaticResource PageTitle}"/>
-    <Border Style="{StaticResource Card}"><StackPanel MaxWidth="720" HorizontalAlignment="Left">
-      <TextBlock Text="Motion settings" Style="{StaticResource SectionTitle}"/>
-      <TextBlock Text="触控模式" Margin="0,8,0,8"/>
-      <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanSelectTouchMode}">
+  <StackPanel><ContentControl Content="运动引擎" Tag="&#xE945;" Style="{DynamicResource DockPageHeading}"/>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Card}" VerticalAlignment="Stretch"><StackPanel>
+        <ContentControl Content="触控模式" Style="{DynamicResource SectionHeading}"/>
+      <WrapPanel IsEnabled="{Binding CanSelectTouchMode}">
         <Button Content="M — 直接模式" Click="SelectDirect" AutomationProperties.AutomationId="SelectTouchModeM" Margin="0,0,8,0"/>
         <Button Content="C — 重量模式" Click="SelectCinematic" AutomationProperties.AutomationId="SelectTouchModeC"/>
-      </StackPanel>
+      </WrapPanel>
       <TextBlock Text="{Binding SelectedTouchModeText}" AutomationProperties.AutomationId="SelectedTouchMode" Margin="0,10,0,0"/>
       <TextBlock Text="{Binding ActiveTouchModeText}" AutomationProperties.AutomationId="ActiveTouchMode" Margin="0,4,0,0"/>
       <TextBlock Text="{Binding PendingTouchModeText}" AutomationProperties.AutomationId="PendingTouchMode" TextWrapping="Wrap" Margin="0,4,0,0"/>
       <TextBlock Text="{Binding TouchModeNotice}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,12"/>
-      <local:NumericEditor DataContext="{Binding Settings.SensitivityX}"/>
-      <local:NumericEditor DataContext="{Binding Settings.SensitivityY}"/>
-      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,12,0,0"><StackPanel>
-        <TextBlock Text="Sensitivity changes apply to new real displacement after Save." TextWrapping="Wrap" Style="{StaticResource Muted}" FontSize="13"/>
-        <TextBlock Text="{Binding ActiveMotionText}" AutomationProperties.AutomationId="ActiveMotion" Margin="0,12,0,0"/>
       </StackPanel></Border>
-    </StackPanel></Border>
+      <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Stretch"><StackPanel>
+        <ContentControl Content="灵敏度" Style="{DynamicResource SectionHeading}"/>
+        <local:NumericEditor DataContext="{Binding Settings.SensitivityX}"/>
+        <local:NumericEditor DataContext="{Binding Settings.SensitivityY}"/>
+        <TextBlock Text="保存后，从下一段实际位移起生效。" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
+      </StackPanel></Border>
+    </Grid>
+    <TextBlock Text="{Binding ActiveMotionText}" AutomationProperties.AutomationId="ActiveMotion" Style="{StaticResource Muted}" Margin="0,8,0,0"/>
     <Border Style="{StaticResource Card}" DataContext="{Binding Settings.Cz1}" Margin="0,12,0,0"><StackPanel MaxWidth="720" HorizontalAlignment="Left">
-      <TextBlock Text="C-Z1 模式参数" Style="{StaticResource SectionTitle}"/>
-      <TextBlock Text="C-Z1 输出档位（点击立即请求切换，无需 Save；仅当前进程有效，重开默认 250 Hz，不写入 settings.json）" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,8"/>
+      <ContentControl Content="C-Z1 模式参数" Style="{DynamicResource SectionHeading}"/>
+      <TextBlock Text="C-Z1 输出档位（点击立即请求切换，仅当前进程有效，重开默认 250 Hz，不写入 settings.json）" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,8"/>
       <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanSelectCadence}" Margin="0,0,0,8">
         <Button Content="250 Hz" Click="SelectCz1Cadence250" AutomationProperties.AutomationId="SelectCz1Cadence250" MinWidth="132" MinHeight="38" Padding="18,8" FontSize="15" FontWeight="SemiBold" Margin="0,0,12,0">
           <Button.Style>
             <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
               <Style.Triggers>
                 <DataTrigger Binding="{Binding IsActive250Hz}" Value="True">
-                  <Setter Property="Background" Value="{StaticResource BlueBrush}"/>
-                  <Setter Property="BorderBrush" Value="#70A4FF"/>
+                  <Setter Property="Background" Value="#55402A"/>
+                  <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsPending250Hz}" Value="True">
                   <Setter Property="BorderBrush" Value="#F0AA91"/>
@@ -43,8 +46,8 @@
             <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
               <Style.Triggers>
                 <DataTrigger Binding="{Binding IsActive500Hz}" Value="True">
-                  <Setter Property="Background" Value="{StaticResource BlueBrush}"/>
-                  <Setter Property="BorderBrush" Value="#70A4FF"/>
+                  <Setter Property="Background" Value="#55402A"/>
+                  <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsPending500Hz}" Value="True">
                   <Setter Property="BorderBrush" Value="#F0AA91"/>

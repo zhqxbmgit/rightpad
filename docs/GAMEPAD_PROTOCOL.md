@@ -43,15 +43,20 @@ after the Android host suite compiles the two production senders.
 
 ### Left-hand MOVE
 
-Saving MOVE uses the same left-hand surface, discovery and shared Xbox. The
-Receiver anchors its non-activating stick overlay at the real Windows cursor on
+The Receiver's **左手 → MOVE → MOVE 输出模式** setting selects the shared Xbox 360
+left stick (default for existing files) or the shared HID keyboard's WASD keys.
+Both use the same contact packets. The Receiver anchors its non-activating overlay at the real Windows cursor on
 DOWN and snapshots the right-hand mouse's cumulative submitted X/Y counts.
 While held it samples both totals together at up to 60 Hz and once more on confirmed UP.
-The difference from the DOWN totals drives the overlay knob and the stick, including
+The difference from the DOWN totals drives the overlay knob and the selected output, including
 when a game pins the cursor. The mouse continues to receive its normal relative reports.
-Beyond a radius of two mouse counts it writes a full-magnitude left-stick
-direction (positive Y is up). Returning to the neutral circle after a selection
-centers the stick while held. On UP it locks the last selected direction. A new
+Beyond a radius of two mouse counts, stick mode writes a full-magnitude
+direction (positive Y is up). Keyboard mode selects one of eight equal sectors.
+Up, left, down and right hold W, A, S and D respectively. A diagonal holds its two
+adjacent keys. Turning releases obsolete keys before pressing new ones. A key also
+held by the other hand stays down until its final owner releases it.
+Returning to the neutral circle after a selection centers the stick or releases
+the movement keys while held. On UP it locks the last selected direction. A new
 hold retains the old lock until a direction is selected or a stationary tap
 releases it. Right-hand buttons and relative mouse continue independently.
 
@@ -61,7 +66,9 @@ number and distinct advancing serials. Cancellation retires the run. Only an
 UP matching an admitted, unexpired MOVE contact may lock it. A legacy idle
 can release a face or cancel a selection, and idle heartbeats after a confirmed
 UP preserve the lock. A lost hold lease, lost left presence, run retirement,
-cursor failure, or switching away from MOVE clears the left contribution.
+cursor failure, or switching away from MOVE clears the left contribution. Saving a
+different output mode stops the previous movement and cancels a steering contact
+on the receive loop. A fresh DOWN uses the new output mode.
 Left-stick ownership returns to the right report when MOVE is neutral.
 The saved face selection is preserved separately from the MOVE option.
 
@@ -74,7 +81,7 @@ The current left purpose also opens the Ring on a qualifying double tap.
   the next DOWN is within the double-tap interval, the second DOWN opens the
   Ring. The Ring consumes that whole contact, including its UP.
 - With **MOVE**, both contacts must stay within the two-count neutral radius
-  and last at most 300 ms each. The first UP stops the stick immediately. The
+  and last at most 300 ms each. The first UP stops movement immediately. The
   second confirmed UP opens the Ring. A direction sampled during either contact
   uses the ordinary MOVE selection and lock behavior.
 

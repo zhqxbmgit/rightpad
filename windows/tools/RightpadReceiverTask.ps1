@@ -356,7 +356,7 @@ switch ($Mode) {
             'virtualhid' { 'libvirtualhid' }
             'production' { '\S+' } # The EXE owns the production choice; verify it reports an output.
         }
-        if ($stdout -notmatch 'application: mode=gui defaultPage=Motion' -or
+        if ($stdout -notmatch '(?m)^application: mode=gui\b' -or
             $stdout -notmatch "mouse_backend: name=$expectedBackend " -or
             $stdout -notmatch 'mode=raw_mouse' -or $stdout -notmatch 'listening: udp=0.0.0.0:50000' -or
             $stdout -match 'receiver_error:') {

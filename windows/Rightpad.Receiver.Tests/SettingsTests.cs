@@ -52,7 +52,10 @@ internal static class SettingsTests
         await store.FlushAsync();
         Equal(value, SettingsFileStore.Load(files.PathName).Settings, "round trip");
         using var doc = JsonDocument.Parse(File.ReadAllText(files.PathName));
-        Equal(16, doc.RootElement.EnumerateObject().Count(), "known settings including MOVE double-tap interval");
+        Equal(19, doc.RootElement.EnumerateObject().Count(), "known settings including MOVE output");
+        Equal((int)LeftMoveOutputMode.XboxLeftStick, doc.RootElement.GetProperty("leftMoveOutput").GetInt32(), "default MOVE output");
+        Check(!doc.RootElement.GetProperty("leftCustomEnabled").GetBoolean() &&
+            doc.RootElement.GetProperty("leftCustomBinding").GetProperty("key").GetString() == "", "custom button defaults to inactive");
         Check(!doc.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "there is no saved standalone Ring switch");
         Check(!doc.RootElement.GetProperty("leftMoveEnabled").GetBoolean(), "existing face-button default");
         Equal(150, doc.RootElement.GetProperty("leftMoveDoubleTapIntervalMs").GetInt32(), "default left MOVE gap");
@@ -386,7 +389,7 @@ internal static class SettingsTests
             using var saved = JsonDocument.Parse(File.ReadAllText(files.PathName));
             Check(!saved.RootElement.TryGetProperty("motionCadenceHz", out _),
                 $"legacy cadence {legacyCadence} removed on normal save");
-            Equal(16, saved.RootElement.EnumerateObject().Count(), "saved schema includes MOVE double-tap interval");
+            Equal(19, saved.RootElement.EnumerateObject().Count(), "saved schema includes MOVE output");
             Check(!saved.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "legacy save uses the shared Ring settings");
             Equal("M_R1", saved.RootElement.GetProperty("touchMode").GetString(), "legacy cadence cannot restore M-F1");
         }

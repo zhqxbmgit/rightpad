@@ -162,9 +162,9 @@ internal static class MouseStartupRecoveryTests
         var file = new SettingsFileStore(Path.Combine(Path.GetTempPath(), "unused-" + Guid.NewGuid() + ".json"));
         var vm = new MainViewModel(h.Runtime, new(h.Store, file), new(new(new StartupMemory(), @"C:\fake\Receiver.exe")));
         await vm.StartAsync(); _ = await h.Next(); vm.Refresh();
-        Equal("Cancel Startup", vm.ActionText, "cancel label"); Check(vm.CanToggle, "cancel enabled");
+        Equal("取消启动", vm.ActionText, "cancel label"); Check(vm.CanToggle, "cancel enabled");
         await vm.ToggleAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        Equal("Start Receiver", vm.ActionText, "start restored"); Check(vm.CanToggle && vm.IsStopped, "UI stopped");
+        Equal("启动接收器", vm.ActionText, "start restored"); Check(vm.CanToggle && vm.IsStopped, "UI stopped");
     }
     static async Task SettingsRestart()
     {

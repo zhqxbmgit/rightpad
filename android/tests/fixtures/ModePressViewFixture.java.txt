@@ -55,6 +55,10 @@ public final class ModePressViewFixture {
     final Controls controls=new Controls(); final Sender udpSender=new Sender();
     final ScreenControlRouter router=new ScreenControlRouter();
     final PowerGestureTracker settingsGesture=new PowerGestureTracker(),powerGesture=new PowerGestureTracker();
+    final PowerGestureTracker switchHandGesture=new PowerGestureTracker();
+    int handRequests;
+    final Runnable requestSwitchHand=()->handRequests++;
+    final float switchHandCenterY=90,switchHandRadius=5;
     Runnable beforeRemoteDown=()->{},requestSettings=()->{},requestExit=()->{};
     boolean reservedContact,inputModal; long modeDownTime=Long.MIN_VALUE,sessionId,unbufferedDispatchRequests;
     int activePointerId=-1,lastUnbufferedEventIdentity,touchPackets;
@@ -84,6 +88,16 @@ public final class ModePressViewFixture {
         e.hx=history;e.hy=new float[history.length];Arrays.fill(e.hy,5);onTouchEvent(e);
     }
     public static void main(String[] args) {
+        var hand = ready();
+        hand.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,65,90,10,10));
+        hand.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,90,10,75));
+        if (hand.handRequests != 1 || hand.touchPackets != 0)
+            throw new AssertionError("hand switch should only request confirmation");
+        hand.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,65,90,100,100));
+        hand.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,1,7,85,90,100,125));
+        hand.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,90,100,175));
+        if (hand.handRequests != 1 || hand.touchPackets != 0)
+            throw new AssertionError("dragging out and back must not request a hand switch");
         // No Receiver binding/use mirror: every accepted contact takes the identical dispatch path.
         var v=ready();
         for(int i=0;i<5;i++) {

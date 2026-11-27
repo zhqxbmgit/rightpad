@@ -54,3 +54,19 @@ if (!$source.Contains("elseif (`$stdout -notmatch 'motion_mode: name=M_R1 ')")) 
     throw 'Ordinary GUI readiness must validate the EXE-owned M-R1 default.'
 }
 'PASS ordinary M-R1 startup validation and explicit M-R1 / historical overrides'
+
+$guiCheck = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.BinaryExpressionAst] -and
+        $node.Operator -eq 'Inotmatch' -and $node.Left.Extent.Text -eq '$stdout' -and
+        $node.Right -is [Management.Automation.Language.StringConstantExpressionAst] -and
+        $node.Right.Value.Contains('application:')
+}, $true)
+if (!$guiCheck) { throw 'Missing GUI startup log check.' }
+$pattern = $guiCheck.Right.Value
+if ("application: mode=gui defaultPage=Overview" -notmatch $pattern -or
+    "application: mode=gui defaultPage=Motion" -notmatch $pattern -or
+    "application: mode=diagnostics" -match $pattern) {
+    throw 'GUI readiness must accept normal launches independently of the initial page.'
+}
+'PASS GUI readiness for dock and archived receiver logs'

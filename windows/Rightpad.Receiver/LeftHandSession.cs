@@ -5,13 +5,13 @@ using System.Net;
 namespace Rightpad.Receiver;
 
 // Owned by the UDP receive loop. Runtime disposal joins that loop before disposal.
-internal sealed class LeftHandSession(Func<LeftPurpose> binding, Func<XboxGamepadState, bool> submit,
+internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxGamepadState, bool> submit,
     Func<(long X, long Y)> submittedDisplacement, IModeMenuCursor? cursor = null, Action<string>? log = null,
     ModeSession? menus = null)
 {
     private enum Phase : byte { Idle, Down, Held, End, Up }
-    private enum ContactOwner { None, Face, Move, Ring }
-    private readonly LeftMove move = new(cursor ?? new WindowsModeMenuCursor(), submittedDisplacement, submit, log);
+    private enum ContactOwner { None, Face, Move, Ring, Custom }
+    private readonly LeftMove move = new(cursor ?? new WindowsModeMenuCursor(), submittedDisplacement, submit, menus, log);
     public LeftMoveView? MoveView => move.View;
     private readonly HashSet<ulong> retired = [];
     private ulong? run;
@@ -53,6 +53,8 @@ internal sealed class LeftHandSession(Func<LeftPurpose> binding, Func<XboxGamepa
         sequence = serial;
         Volatile.Write(ref address, source);
         lastSeen = now;
+        var current = settings();
+        if (move.RequiresRelease(current)) Release();
         switch (phase)
         {
             case Phase.Idle:
@@ -63,10 +65,10 @@ internal sealed class LeftHandSession(Func<LeftPurpose> binding, Func<XboxGamepa
                 else FinishContact(now);
                 break;
             case Phase.Down:
-                var purpose = binding();
-                if (owner != ContactOwner.None || (move.Active && purpose != LeftPurpose.MOVE)) Release();
+                var purpose = current.LeftPurpose;
+                if (owner != ContactOwner.None) Release();
                 else if (contactKnown && contactDelta > 1) menus?.CancelLeftRing();
-                owner = AdmitDown(purpose, now);
+                owner = AdmitDown(current, now);
                 log?.Invoke($"left_down: run={incoming:X16} contact={finger} purpose={purpose} admitted={owner != ContactOwner.None} anchor={move.View?.Placement.CenterX},{move.View?.Placement.CenterY}");
                 break;
             case Phase.Held:
@@ -88,23 +90,29 @@ internal sealed class LeftHandSession(Func<LeftPurpose> binding, Func<XboxGamepa
             if (Stopwatch.GetElapsedTime(lastSeen, now) >= UdpReceiver.PresenceTimeout)
                 Volatile.Write(ref address, null); // Keep serial watermark across silence.
         }
-        else if (move.Active && (move.PresentationFailed || binding() != LeftPurpose.MOVE)) Release();
+        else if (move.RequiresRelease(settings())) Release();
         else if (move.NextSample is long next && now >= next && !move.Sample(now)) Release();
     }
 
-    private ContactOwner AdmitDown(LeftPurpose purpose, long now)
+    private ContactOwner AdmitDown(RuntimeSettings current, long now)
     {
+        var purpose = current.LeftPurpose;
         // While the left Ring is open, its confirmation owns this entire contact.
         if (menus?.ConfirmLeftRing(purpose) == true) return ContactOwner.Ring;
         if (purpose == LeftPurpose.MOVE)
         {
-            if (move.Begin(now))
+            if (move.Begin(now, current.LeftMoveOutput))
             {
                 menus?.BeginLeftTap(purpose, now);
                 return ContactOwner.Move;
             }
         }
-        else
+        else if (purpose == LeftPurpose.Custom)
+        {
+            if (menus != null && menus.BeginLeftButton(now, out bool openedRing))
+                return openedRing ? ContactOwner.Ring : ContactOwner.Custom;
+        }
+        else if (RuntimeSettings.IsFaceButton((XboxGamepadButtons)purpose))
         {
             if (menus?.BeginLeftTap(purpose, now) == true) return ContactOwner.Ring;
             if (submit(new((XboxGamepadButtons)purpose))) return ContactOwner.Face;
@@ -123,6 +131,9 @@ internal sealed class LeftHandSession(Func<LeftPurpose> binding, Func<XboxGamepa
                 bool released = submit(default);
                 menus?.FinishLeftTap(now, released);
                 break;
+            case ContactOwner.Custom:
+                if (menus != null) menus.FinishLeftTap(now, menus.LeftButtonUp());
+                break;
             case ContactOwner.Move when move.View != null:
                 bool stayedNeutral = move.Finish(now);
                 menus?.FinishLeftTap(now, stayedNeutral);
@@ -138,6 +149,7 @@ internal sealed class LeftHandSession(Func<LeftPurpose> binding, Func<XboxGamepa
         menus?.CancelLeftRing();
         if (move.Active) move.Clear();
         else if (owner == ContactOwner.Face) submit(default);
+        else if (owner == ContactOwner.Custom) menus?.LeftButtonUp();
         owner = ContactOwner.None;
     }
 

@@ -29,7 +29,22 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
     public long Heartbeats { get => heartbeats; private set => Set(ref heartbeats, value); }
     public long PresenceTimeouts { get => presenceTimeouts; private set => Set(ref presenceTimeouts, value); }
     public long OutdatedRuns { get => outdatedRuns; private set => Set(ref outdatedRuns, value); }
-    public string Status { get => status; private set => Set(ref status, value); }
+    public string Status
+    {
+        get => status;
+        private set
+        {
+            if (status == value) return;
+            Set(ref status, value);
+            Changed(nameof(ConnectionLabel));
+        }
+    }
+    public string ConnectionLabel => status switch
+    {
+        "Connected" => "右手机已连接", "Disconnected" => "右手机已断开", "Waiting for Android" => "等待右手机",
+        "Starting…" => "接收器启动中", "Stopping…" => "接收器停止中", "Error" => "接收器异常",
+        _ => "接收器已停止"
+    };
     public string SamplesHz { get => samplesHz; private set => Set(ref samplesHz, value); }
     public string PacketsHz { get => packetsHz; private set => Set(ref packetsHz, value); }
     public string RuntimeState { get => runtimeState; private set => Set(ref runtimeState, value); }

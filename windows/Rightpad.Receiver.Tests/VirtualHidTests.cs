@@ -18,7 +18,9 @@ internal static class VirtualHidTests
         public void SetButton(ModeMouseButton button, bool down)
         {
             Events.Enqueue((button switch { ModeMouseButton.Right => down ? "right-down" : "right-up",
-                ModeMouseButton.Middle => down ? "middle-down" : "middle-up", _ => down ? "down" : "up" }, 0, 0));
+                ModeMouseButton.Middle => down ? "middle-down" : "middle-up", ModeMouseButton.X1 => down ? "x1-down" : "x1-up",
+                ModeMouseButton.X2 => down ? "x2-down" : "x2-up", ModeMouseButton.Left => down ? "down" : "up",
+                _ => throw new ArgumentOutOfRangeException(nameof(button)) }, 0, 0));
             if (button == ModeMouseButton.Left && (down ? FailDown : FailUp)) throw new IOException(down ? "DOWN failed" : "UP failed");
             if (button != ModeMouseButton.Left && FailRight) throw new IOException("RIGHT failed");
         }

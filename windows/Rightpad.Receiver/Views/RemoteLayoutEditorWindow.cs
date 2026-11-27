@@ -9,7 +9,7 @@ internal sealed class RemoteLayoutEditorWindow : Window
     private readonly Action returnToReceiver;
     private bool shuttingDown;
 
-    internal RemoteLayoutEditorWindow(Func<RemoteLayoutClient?> getClient, Action returnToReceiver, Func<long>? timestamp = null)
+    internal RemoteLayoutEditorWindow(RemoteLayoutView editor, Action returnToReceiver)
     {
         this.returnToReceiver = returnToReceiver;
         SetResourceReference(StyleProperty, typeof(Window));
@@ -20,7 +20,7 @@ internal sealed class RemoteLayoutEditorWindow : Window
         Height = Math.Min(800, SystemParameters.WorkArea.Height);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         WindowState = WindowState.Maximized;
-        editor = new(getClient, ReturnToReceiver, timestamp);
+        this.editor = editor;
         Content = editor;
         IsVisibleChanged += (_, _) => UpdatePolling();
         StateChanged += (_, _) => UpdatePolling();
@@ -36,7 +36,7 @@ internal sealed class RemoteLayoutEditorWindow : Window
     private void UpdatePolling() => editor.SetPollingActive(
         !shuttingDown && IsVisible && WindowState != WindowState.Minimized);
 
-    private void ReturnToReceiver()
+    internal void ReturnToReceiver()
     {
         Hide();
         returnToReceiver();

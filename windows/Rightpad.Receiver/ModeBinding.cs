@@ -8,9 +8,8 @@ namespace Rightpad.Receiver;
 internal enum ModeBindingKind { Unbound, Keyboard, Gamepad, Mouse }
 internal enum ModePressBehavior { Momentary, Toggle }
 internal enum ModePurpose { SingleBinding, ShortcutMenu, GestureBinding }
-// Stable identifiers are the catalog Id strings "left"/"right"/"middle"; this
-// enum is the in-process identity shared by binding, session and mouse output.
-internal enum ModeMouseButton { Left, Right, Middle }
+// Values also identify buttons in the native bridge. Append new codes at the end.
+internal enum ModeMouseButton { Left, Right, Middle, X1, X2 }
 [JsonConverter(typeof(ModeMenuAppearanceConverter))]
 internal enum ModeMenuAppearance { Ring }
 
@@ -94,6 +93,18 @@ internal sealed record ModeKey(ModeBindingKind Kind, string Id, string Name, str
 internal static class ModeKeys
 {
     public static readonly IReadOnlyList<ModeKey> All = Create().AsReadOnly();
+    public static readonly IReadOnlyList<ModeKey> LeftButtons = Array.AsReadOnly<ModeKey>([
+        .. All,
+        new(ModeBindingKind.Keyboard, "VolumeMute", "静音", "系统键", VirtualKey: 0xAD),
+        new(ModeBindingKind.Keyboard, "VolumeDown", "降低音量", "系统键", VirtualKey: 0xAE),
+        new(ModeBindingKind.Keyboard, "VolumeUp", "提高音量", "系统键", VirtualKey: 0xAF),
+        new(ModeBindingKind.Keyboard, "Select", "Select（选择）", "系统键", VirtualKey: 0x29),
+        new(ModeBindingKind.Keyboard, "Execute", "Execute（执行）", "系统键", VirtualKey: 0x2B),
+        new(ModeBindingKind.Keyboard, "Help", "Help（帮助）", "系统键", VirtualKey: 0x2F),
+        new(ModeBindingKind.Mouse, "x1", "侧键 X1（后退）", "鼠标", Mouse: ModeMouseButton.X1),
+        new(ModeBindingKind.Mouse, "x2", "侧键 X2（前进）", "鼠标", Mouse: ModeMouseButton.X2),
+        new(ModeBindingKind.Gamepad, "Guide", "Xbox 徽标键（Guide）", "手柄", Gamepad: new(XboxGamepadButtons.Guide))
+    ]);
     private static List<ModeKey> Create()
     {
         var keys = new List<ModeKey>();

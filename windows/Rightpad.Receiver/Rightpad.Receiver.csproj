@@ -8,6 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\Rightpad.ico</ApplicationIcon>
     <!-- WPF uses the PerMonitorV2 manifest; the WinForms tray does not own DPI setup. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
@@ -20,6 +21,9 @@
     <Content Include="$(RightpadNativeOutput)\lizardbyte-common-LICENSE.txt" Link="lizardbyte-common-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <Resource Include="Resources\Rightpad.ico" />
+    <Resource Include="Resources\SplitWingDock.jpg" />
+    <Resource Include="Resources\SplitWingViews.png" />
     <InternalsVisibleTo Include="Rightpad.Receiver.Tests" />
     <Using Remove="System.Windows.Forms" />
   </ItemGroup>

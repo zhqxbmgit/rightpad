@@ -16,8 +16,8 @@ RP_API int rightpad_vhid_move(void* handle, int32_t dx, int32_t dy, char* error,
 RP_API int rightpad_vhid_left_down(void* handle, char* error, int error_size);
 RP_API int rightpad_vhid_left_up(void* handle, char* error, int error_size);
 RP_API int rightpad_vhid_destroy(void* handle, char* error, int error_size);
-// Additive mouse-button extension 1; the ABI-2 exports above keep their meaning.
-// button: 0 = left, 1 = right, 2 = middle (wheel press). down: 0 or 1.
+// Mouse extension 1: 0 = left, 1 = right, 2 = middle. Extension 2 adds
+// 3 = X1 and 4 = X2. down: 0 or 1. The ABI-2 exports above are unchanged.
 RP_API int rightpad_vhid_mouse_api_version(void);
 RP_API int rightpad_vhid_button(void* handle, int32_t button, int32_t down, char* error, int error_size);
 

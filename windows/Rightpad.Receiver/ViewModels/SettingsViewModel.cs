@@ -130,16 +130,69 @@ internal sealed class SettingsViewModel : ObservableModel
     public Cz1SettingsViewModel Cz1 { get; }
     public ModeSettingsViewModel Mode { get; }
     public ModeSettingsViewModel LeftRing { get; }
+    public bool CanEditSettings => !IsSaving && !isRestarting;
     public LeftPurpose[] LeftPurposes { get; } = Enum.GetValues<LeftPurpose>();
+    private static string KeyGroup(ModeKey key) => key.Kind switch {
+        ModeBindingKind.Keyboard => "键盘 · " + key.Group,
+        ModeBindingKind.Gamepad => "Xbox 360 手柄",
+        _ => "鼠标"
+    };
+    // Older saved bindings still resolve against the full catalog.
+    private static readonly ILookup<string, ModeKey> leftKeys = ModeKeys.LeftButtons
+        .Where(key => key.Kind != ModeBindingKind.Keyboard || key.Group is not ("系统键" or "方向与导航" or "功能键"))
+        .OrderBy(key => key.Kind)
+        .ToLookup(KeyGroup);
+    public string[] LeftKeyGroups { get; } = leftKeys.Select(group => group.Key).ToArray();
+    private string leftKeyGroup;
+    public string LeftKeyGroup
+    {
+        get => leftKeyGroup;
+        set
+        {
+            if (!CanEditSettings || value == leftKeyGroup || !leftKeys.Contains(value)) return;
+            leftKeyGroup = value;
+            Changed(nameof(LeftKeyGroup));
+            Changed(nameof(LeftKeyChoices));
+            Changed(nameof(LeftSelectedKey));
+        }
+    }
+    public IEnumerable<ModeKey> LeftKeyChoices => leftKeys[leftKeyGroup];
+    public ModeKey? LeftSelectedKey
+    {
+        get => draftSettings.LeftCustomBinding.Selected is { } key && KeyGroup(key) == leftKeyGroup ? key : null;
+        set
+        {
+            if (!CanEditSettings || LeftPurpose != LeftPurpose.Custom || value is null || !LeftKeyChoices.Contains(value)) return;
+            UpdateDraft(draftSettings with { LeftCustomBinding = new(value.Kind, value.Id) });
+            Changed(nameof(LeftSelectedKey));
+            Changed(nameof(LeftDraftKeyName));
+        }
+    }
+    public string LeftDraftKeyName => draftSettings.LeftCustomBinding.DisplayName;
     public LeftPurpose LeftPurpose
     {
         get => draftSettings.LeftPurpose;
         set
         {
-            if (IsSaving || isRestarting || !Enum.IsDefined(value)) return;
-            UpdateDraft(draftSettings with { LeftMoveEnabled = value == LeftPurpose.MOVE,
-                LeftFaceButton = value == LeftPurpose.MOVE ? draftSettings.LeftFaceButton : (XboxGamepadButtons)value });
+            if (!CanEditSettings || value == LeftPurpose || !Enum.IsDefined(value)) return;
+            UpdateDraft(value switch {
+                LeftPurpose.MOVE => draftSettings with { LeftMoveEnabled = true },
+                LeftPurpose.Custom => draftSettings with { LeftMoveEnabled = false, LeftCustomEnabled = true },
+                _ => draftSettings with { LeftMoveEnabled = false, LeftCustomEnabled = false, LeftFaceButton = (XboxGamepadButtons)value }
+            });
+            if (value == LeftPurpose.Custom && draftSettings.LeftCustomBinding.Selected is { } selected)
+                LeftKeyGroup = KeyGroup(selected);
             Changed(nameof(LeftPurpose));
+        }
+    }
+    public LeftMoveOutputMode LeftMoveOutput
+    {
+        get => draftSettings.LeftMoveOutput;
+        set
+        {
+            if (!CanEditSettings || value == LeftMoveOutput || !Enum.IsDefined(value)) return;
+            UpdateDraft(draftSettings with { LeftMoveOutput = value });
+            Changed(nameof(LeftMoveOutput));
         }
     }
     public LeftRingNavigationMode LeftRingNavigation
@@ -147,7 +200,7 @@ internal sealed class SettingsViewModel : ObservableModel
         get => draftSettings.LeftRing.NavigationMode;
         set
         {
-            if (IsSaving || isRestarting || value == LeftRingNavigation || !Enum.IsDefined(value)) return;
+            if (!CanEditSettings || value == LeftRingNavigation || !Enum.IsDefined(value)) return;
             UpdateDraft(draftSettings with { LeftRing = draftSettings.LeftRing with { NavigationMode = value } });
             Changed(nameof(LeftRingNavigation));
         }
@@ -160,24 +213,26 @@ internal sealed class SettingsViewModel : ObservableModel
     {
         this.store = store; this.file = file; loadWarning = warning;
         committedSettings = draftSettings = store.Current;
+        string? savedGroup = draftSettings.LeftCustomBinding.Selected is { } selected ? KeyGroup(selected) : null;
+        leftKeyGroup = savedGroup != null && leftKeys.Contains(savedGroup) ? savedGroup : LeftKeyGroups[0];
         Mode = new(()=>draftSettings.ModeControl, value=>UpdateDraft(draftSettings with {ModeControl=value}));
         LeftRing = new(() => draftSettings.LeftRing.MenuBinding, value => UpdateDraft(draftSettings with {
             LeftRing = draftSettings.LeftRing with { Slots = value.Slots, MenuSizePercent = value.MenuSizePercent } }));
-        SensitivityX = new("Sensitivity X", "", draftSettings.SensitivityX, .1, 30, .5, "F1", false,
+        SensitivityX = new("横向灵敏度", "", draftSettings.SensitivityX, .1, 30, .5, "F1", false,
             x => UpdateDraft(draftSettings with { SensitivityX = x }), Recalculate, 1);
-        SensitivityY = new("Sensitivity Y", "", draftSettings.SensitivityY, .1, 30, .5, "F1", false,
+        SensitivityY = new("纵向灵敏度", "", draftSettings.SensitivityY, .1, 30, .5, "F1", false,
             y => UpdateDraft(draftSettings with { SensitivityY = y }), Recalculate, 1);
         SmoothingTau = new("Smoothing Tau", "ms", draftSettings.SmoothingTauMs, 8, 60, 1, "0", true,
             x => UpdateDraft(draftSettings with { SmoothingTauMs = (int)x }), Recalculate, 0);
         SmoothingSupport = new("Support", "ms", draftSettings.SmoothingSupportMs, 40, 300, 5, "0", true,
             x => UpdateDraft(draftSettings with { SmoothingSupportMs = (int)x }), Recalculate, 0);
-        TapMaxDuration = new("Tap Max Duration", "ms", draftSettings.TapMaxDurationMs, 50, 1500, 10, "0", true,
+        TapMaxDuration = new("点按最长时间", "ms", draftSettings.TapMaxDurationMs, 50, 1500, 10, "0", true,
             x => UpdateDraft(draftSettings with { TapMaxDurationMs = (int)x }), Recalculate);
-        MovementThreshold = new("Movement Threshold", "px", draftSettings.TapMovementThresholdPx, .5, 100, .5, "0.##", false,
+        MovementThreshold = new("点按移动阈值", "px", draftSettings.TapMovementThresholdPx, .5, 100, .5, "0.##", false,
             x => UpdateDraft(draftSettings with { TapMovementThresholdPx = x }), Recalculate);
-        ClickHold = new("Click Hold", "ms", draftSettings.ClickHoldMs, 1, 200, 1, "0", true,
+        ClickHold = new("点击按住时间", "ms", draftSettings.ClickHoldMs, 1, 200, 1, "0", true,
             x => UpdateDraft(draftSettings with { ClickHoldMs = (int)x }), Recalculate);
-        DoubleTapInterval = new("Double Tap Interval", "ms", draftSettings.DoubleTapIntervalMs, 50, 1000, 10, "0", true,
+        DoubleTapInterval = new("双击间隔", "ms", draftSettings.DoubleTapIntervalMs, 50, 1000, 10, "0", true,
             x => UpdateDraft(draftSettings with { DoubleTapIntervalMs = (int)x }), Recalculate);
         LeftDoubleTapInterval = new("左手双击间隔", "ms", draftSettings.LeftDoubleTapIntervalMs,
             RuntimeSettings.MinLeftDoubleTapIntervalMs, RuntimeSettings.MaxLeftDoubleTapIntervalMs, 10, "0", true,
@@ -207,11 +262,13 @@ internal sealed class SettingsViewModel : ObservableModel
         if (fields is null) return;
         HasUnsavedChanges = draftSettings != committedSettings ||
             fields.Any(field => !field.IsCompleteValid && field.IsDirty);
-        CanSave = HasUnsavedChanges && fields.All(field => field.IsCompleteValid) && !IsSaving && !isRestarting;
+        CanSave = HasUnsavedChanges && fields.All(field => field.IsCompleteValid) && !IsSaving && !isRestarting &&
+            (LeftPurpose != LeftPurpose.Custom || draftSettings.LeftCustomBinding.Selected != null);
     }
     private void SetSaving(bool saving)
     {
         IsSaving = saving;
+        Changed(nameof(CanEditSettings));
         foreach (var field in fields) field.SetEnabled(!saving && !isRestarting);
         Cz1.Refresh();
         Recalculate();
@@ -219,6 +276,7 @@ internal sealed class SettingsViewModel : ObservableModel
     public void SetRestarting(bool restarting)
     {
         isRestarting = restarting;
+        Changed(nameof(CanEditSettings));
         foreach (var field in fields) field.SetEnabled(!IsSaving && !restarting);
         Cz1.Refresh();
         Recalculate();
@@ -230,7 +288,9 @@ internal sealed class SettingsViewModel : ObservableModel
         if (!snapshot.IsProductValid) return false;
         var committedMode=committedSettings.ModeControl;
         var rightSettings = snapshot with { LeftFaceButton = committedSettings.LeftFaceButton,
-            LeftMoveEnabled = committedSettings.LeftMoveEnabled, LeftRing = committedSettings.LeftRing,
+            LeftCustomEnabled = committedSettings.LeftCustomEnabled, LeftCustomBinding = committedSettings.LeftCustomBinding,
+            LeftMoveEnabled = committedSettings.LeftMoveEnabled, LeftMoveOutput = committedSettings.LeftMoveOutput,
+            LeftRing = committedSettings.LeftRing,
             LeftDoubleTapIntervalMs = committedSettings.LeftDoubleTapIntervalMs };
         bool checkGeometry = (rightSettings with {
             ModeControl = rightSettings.ModeControl with { MenuSizePercent = committedMode.MenuSizePercent } }) != committedSettings;

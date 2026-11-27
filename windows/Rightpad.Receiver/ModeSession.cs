@@ -78,7 +78,7 @@ internal sealed partial class ModeSession : IDisposable
         Func<IModeKeyboard>? keyboardFactory=null,Action<string>? log=null,Func<long>? clock=null,Func<bool>? gamepadReady=null,
         IModeMenuCursor? menuCursor=null,Action<IPAddress,ClickFeedback>? haptic=null,Action<ModeMouseButton,bool>? mouse=null,
         Func<XboxGamepadState,bool>? leftGamepad=null,Action<TouchPacket>? submitMouseClick=null,
-        Func<(long X, long Y)>? submittedDisplacement=null)
+        Func<(long X, long Y)>? submittedDisplacement=null,Action<ModeMouseButton,bool>? leftMouse=null)
     {
         var initial=settings.Current;
         this.settings=settings;this.gamepad=gamepad;this.send=send;this.keyboardFactory=keyboardFactory??(()=>new NativeModeKeyboard());
@@ -87,13 +87,13 @@ internal sealed partial class ModeSession : IDisposable
         var cursor=menuCursor??new WindowsModeMenuCursor();
         menu=new(cursor,Pulse,UnboundTap,log);
         leftRingCursor=new(cursor,submittedDisplacement??(()=>default));
-        leftMenu=new(leftRingCursor,log);this.leftGamepad=leftGamepad;leftPurpose=initial.LeftPurpose;
-        leftDoubleTapIntervalMs=initial.LeftDoubleTapIntervalMs;
+        leftMenu=new(leftRingCursor,log);this.leftGamepad=leftGamepad;this.leftMouse=leftMouse;
         leftMenuTap=new((_,packet)=> {
             CloseLeftMenu();
             log?.Invoke("left_ring_mouse_dismiss");
             submitMouseClick?.Invoke(packet);
         },RuntimeSettings.Default,()=>{},()=>{});
+        ConfigureLeft(initial);
         settings.Published+=Configure;
     }
     public string Status { get { lock(gate) return binding.Summary+" · "+(error is not null?"输出失败："+error:stopped?"已停止":!presence.Connected?"未连接":!armed?"等待同步 / 新接触":menu.Open?"菜单已打开 · 再点 Mode 关闭":held?"保持中（已提交）":"已释放"); } }
@@ -104,14 +104,7 @@ internal sealed partial class ModeSession : IDisposable
     {
         lock(gate) {
             var current=settings.Current;
-            if(current.LeftPurpose!=leftPurpose) {
-                leftPurpose=current.LeftPurpose;
-                CancelLeftRing();
-            }
-            if (current.LeftDoubleTapIntervalMs != leftDoubleTapIntervalMs) {
-                leftDoubleTapIntervalMs = current.LeftDoubleTapIntervalMs;
-                ClearLeftTaps();
-            }
+            ConfigureLeft(current);
             var next=current.ModeControl;
             if(next==binding || stopped) return;
             if((binding with {MenuSizePercent=next.MenuSizePercent})==next) {
@@ -204,7 +197,7 @@ internal sealed partial class ModeSession : IDisposable
         var key=next ? selected??binding.Selected : outputKey;
         if(key is null) return;
         try {
-            if(key.Kind==ModeBindingKind.Keyboard) SetKeyboard(key,next,leftRingHeld);
+            if(key.Kind==ModeBindingKind.Keyboard) SetKeyboard(key,next,KeyboardOwner.Right);
             else if(key.Kind==ModeBindingKind.Mouse) {
                 // Only this session's contribution changes; the shared mouse device
                 // keeps every other source's still-required buttons.
@@ -393,9 +386,8 @@ internal sealed partial class ModeSession : IDisposable
     {
         lock(gate) {
             if(stopped) return;
-            settings.Published-=Configure;CancelLeftRing();Reset("stop");stopped=true;
-            try {keyboard?.Dispose();} catch(Exception e) {error=e.Message;}
-            keyboard=null;
+            settings.Published-=Configure;CancelLeftRing();LeftButtonUp();Reset("stop");stopped=true;
+            CloseKeyboard();
         }
     }
 }

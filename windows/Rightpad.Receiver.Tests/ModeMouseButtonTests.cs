@@ -45,17 +45,10 @@ internal static class ModeMouseButtonTests
         return done.Task;
     }
 
-    private static IEnumerable<object> Logical(DependencyObject obj)
-    {
-        yield return obj;
-        foreach (var child in LogicalTreeHelper.GetChildren(obj))
-            if (child is DependencyObject nested)
-                foreach (var descendant in Logical(nested)) yield return descendant;
-    }
 
     // Records every submitted edge. A failing submission is still recorded, which
     // mirrors an ambiguous native report that may or may not have reached the OS.
-    private sealed class Output : IMouseOutput
+    internal sealed class Output : IMouseOutput
     {
         public readonly List<string> Events = new();
         public string BackendName => "fake";
@@ -151,7 +144,7 @@ internal static class ModeMouseButtonTests
         Check(json.GetProperty("kind").GetInt32() == 3 && json.GetProperty("key").GetString() == "right" &&
             json.GetProperty("behavior").GetInt32() == 1 && json.GetProperty("purpose").GetInt32() == 0, "stable on-disk shape");    }
 
-    // The selector itself: three large mouse buttons, no slot access, draft-only.
+    // The inline single-binding selector offers three mouse buttons; Ring slots exclude them.
     private static void Picker()
     {
         Sta(() =>
@@ -162,27 +155,22 @@ internal static class ModeMouseButtonTests
                 string path = Path.Combine(root, "settings.json");
                 var store = new RuntimeSettingsStore(RuntimeSettings.Default);
                 var model = new SettingsViewModel(store, new SettingsFileStore(path));
-                var window = new ModeKeyPickerWindow(model.Mode, ModeBindingKind.Mouse);
-                try
-                {
-                    Check(window.Title.Contains("鼠标键"), "picker title: " + window.Title);
-                    window.WindowStartupLocation = WindowStartupLocation.Manual; window.Left = -10000; window.Top = -10000;
-                    window.ShowActivated = false; window.ShowInTaskbar = false; window.Show(); window.UpdateLayout();
-                    var keys = Logical(window).OfType<Button>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("ModeKey_")).ToArray();
-                    Check(keys.Length == 3, "three mouse buttons: " + keys.Length);
-                    Check(keys.Select(AutomationProperties.GetAutomationId).SequenceEqual(new[] { "ModeKey_left", "ModeKey_right", "ModeKey_middle" }),
-                        "button order " + string.Join(",", keys.Select(AutomationProperties.GetAutomationId)));
-                    Check(keys.All(b => b.MinWidth >= 140 && b.MinHeight >= 64), "large tap targets");
-                    Check(keys.Select(b => (string)b.Content).SequenceEqual(new[] { "鼠标左键", "鼠标右键", "鼠标中键（滚轮按下）" }), "clear labels");
-                    keys[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Check(model.Mode.Draft == new ModeBinding(ModeBindingKind.Mouse, "right"), "click selects the right button in the draft");
-                    Check(store.Current.ModeControl == new ModeBinding(), "picker never publishes without Save");
-                    Check(Logical(window).OfType<Button>().Any(b => (b.Content as string) == "完成选择 · 返回统一 Save"), "unified Save return button");
-                }
-                finally { window.Close(); }
-                // A Ring slot can never be opened for the mouse kind.
-                try { new ModeKeyPickerWindow(model.Mode, ModeBindingKind.Mouse, 0); Check(false, "mouse slot picker must be rejected"); }
-                catch (ArgumentOutOfRangeException) { }
+                var picker = new ModeActionPicker("Mode 输出", mouse: true);
+                picker.Chosen += action => model.Mode.Select(action.Kind, action.Key);
+                picker.ShowAction(new());
+                var groups = (ComboBox)picker.Children[0];
+                var keys = (ComboBox)picker.Children[1];
+                groups.SelectedItem = "鼠标";
+                var items = keys.Items.Cast<ModeKey>().ToArray();
+                Check(items.Select(k => k.Id).SequenceEqual(new[] { "left", "right", "middle" }), "three mouse buttons in order");
+                Check(items.Select(k => k.Name).SequenceEqual(new[] { "鼠标左键", "鼠标右键", "鼠标中键（滚轮按下）" }), "clear labels");
+                Check(keys.MinHeight >= 36 && groups.MinHeight >= 36, "clickable group and key pickers");
+                Check(!model.HasUnsavedChanges, "browsing an output group preserves the draft");
+                keys.SelectedItem = items[1];
+                Check(model.Mode.Draft == new ModeBinding(ModeBindingKind.Mouse, "right"), "picking the right button edits the draft");
+                Check(store.Current.ModeControl == new ModeBinding(), "picker never publishes without Save");
+                var slot = new ModeActionPicker("菜单槽位");
+                Check(!((ComboBox)slot.Children[0]).Items.Contains("鼠标"), "Ring slots exclude mouse");
             }
             finally { Directory.Delete(root, true); }
         }).GetAwaiter().GetResult();
@@ -457,19 +445,24 @@ internal static class ModeMouseButtonTests
         }
         // The bridge extension contract: an older bridge is left-only and says so.
         Check(Receiver.NativeVirtualHidMouse.ButtonSupportText(0) == "left" &&
-            Receiver.NativeVirtualHidMouse.ButtonSupportText(1) == "left,right,middle", "button support text");
+            Receiver.NativeVirtualHidMouse.ButtonSupportText(1) == "left,right,middle" &&
+            Receiver.NativeVirtualHidMouse.ButtonSupportText(2) == "left,right,middle,x1,x2", "button support text");
         try { Receiver.NativeVirtualHidMouse.EnsureButtonExtension(0); Check(false, "missing extension must fail"); }
         catch (IOException e) { Check(e.Message.Contains("mouse button extension unavailable") && e.Message.Contains("matching bridge"), "actionable bridge mismatch: " + e.Message); }
         Receiver.NativeVirtualHidMouse.EnsureButtonExtension(1);
+        RawMotionProcessorTests.Throws<IOException>(() => Receiver.NativeVirtualHidMouse.EnsureButtonExtension(1, ModeMouseButton.X1));
+        Receiver.NativeVirtualHidMouse.EnsureButtonExtension(2, ModeMouseButton.X2);
         // Output-level right/middle release and cleanup ordering without a device.
         var native = new VirtualHidTests.FakeNative();
         var mouse = new LibVirtualHidMouseOutput(native);
         Check(mouse.ButtonSupport == "left,right,middle", "reported support");
         mouse.SetButton(ModeMouseButton.Right, true);
         mouse.SetButton(ModeMouseButton.Middle, true);
+        mouse.SetButton(ModeMouseButton.X1, true);
+        mouse.SetButton(ModeMouseButton.X2, true);
         mouse.Move(4, 5);
         mouse.Dispose();
-        Check(native.Events.Select(item => item.Kind).SequenceEqual(new[] { "right-down", "middle-down", "move", "right-up", "middle-up", "dispose" }),
+        Check(native.Events.Select(item => item.Kind).SequenceEqual(new[] { "right-down", "middle-down", "x1-down", "x2-down", "move", "right-up", "middle-up", "x1-up", "x2-up", "dispose" }),
             "every held button released before destroy: " + string.Join(",", native.Events.Select(item => item.Kind)));
         // A failing cleanup reports after destroy instead of silently succeeding.
         native = new() { FailRight = true };

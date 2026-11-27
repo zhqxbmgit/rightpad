@@ -234,9 +234,14 @@ internal static class ModeGestureTests
     }
     static void Ui() {
         var binding=Config();var model=new ModeSettingsViewModel(()=>binding,b=>binding=b);
-        var w=new ModeGestureSettingsWindow(model,()=>G());var content=(FrameworkElement)w.Content;content.Measure(new(1000,880));content.Arrange(new(0,0,1000,880));content.UpdateLayout();
+        var content=new ModeGestureEditor(model,()=>G());content.Measure(new(1000,880));content.Arrange(new(0,0,1000,880));content.UpdateLayout();
         var bitmap=new RenderTargetBitmap(1000,880,96,96,System.Windows.Media.PixelFormats.Pbgra32);bitmap.Render(content);
         string folder=Path.Combine(TestPaths.EvidenceDirectory,"render");Directory.CreateDirectory(folder);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var f=File.Create(Path.Combine(folder,"mode-fixed-regions.png")))encoder.Save(f);
-        var picker=new ModeKeyPickerWindow(model,ModeBindingKind.Mouse,gesture:2);Check(picker.Title.Contains("鼠标"),"gesture mouse uses existing picker");picker.Close();w.Close();
+        var pickers=content.Children.OfType<StackPanel>().SelectMany(p => p.Children.OfType<ModeActionPicker>()).ToArray();
+        Check(pickers.Length == 3, "three inline entry pickers");
+        for(int i=0;i<3;i++){
+            var groups=(ComboBox)pickers[i].Children[0];
+            Check(groups.Items.Contains("鼠标") && groups.Items.Contains("打开环形菜单")== (i==2),"mouse in each region, menu only in second");
+        }
     }
 }
