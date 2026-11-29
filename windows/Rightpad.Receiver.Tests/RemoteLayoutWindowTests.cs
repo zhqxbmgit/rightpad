@@ -78,7 +78,7 @@ internal static class RemoteLayoutWindowTests
         private readonly bool controlled;
         private long Time => controlled ? Now : Stopwatch.GetTimestamp();
         public LayoutMessage Snapshot = new(128,0,0,99,123,5,1,0,0,1,1,0,1200,2670,[
-            new("xbox.b.slide","B",0,new(1045,506,155,2164)),new("xbox.x.slide_lr","X",0,new(0,636,68,2034)),
+            new("xbox.b.slide","B",0,new(1045,506,155,2164)),
             new("rightpad.input.mode","Mode",0,new(509,772,264,1881)),new("settings","设置",1,new(1010,42,70,70)),new("power","电源",1,new(1120,42,70,70))]);
         public Fixture(bool controlled = false)
         {

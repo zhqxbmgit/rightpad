@@ -12,6 +12,14 @@
     <!-- WPF uses the PerMonitorV2 manifest; the WinForms tray does not own DPI setup. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
+  <!-- The two apphosts load the same assembly. The recovery entry runs before WPF initialization. -->
+  <Target Name="CopyRecoveryHost" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(UseAppHost)' == 'true'">
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).exe" DestinationFiles="$(TargetDir)Rightpad.Recovery.exe" SkipUnchangedFiles="true" />
+    <ItemGroup><FileWrites Include="$(TargetDir)Rightpad.Recovery.exe" /></ItemGroup>
+  </Target>
+  <Target Name="PublishRecoveryHost" AfterTargets="Publish" Condition="'$(UseAppHost)' == 'true'">
+    <Copy SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(PublishDir)Rightpad.Recovery.exe" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="BuildVirtualHidBridge" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' And '$(RightpadReuseNative)' != 'true'">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\BuildVirtualHid.ps1&quot; -Configuration $(Configuration) -ArtifactRoot &quot;$(RightpadArtifactsRoot)&quot; -Scope &quot;$(RightpadArtifactScope)&quot;" />
   </Target>

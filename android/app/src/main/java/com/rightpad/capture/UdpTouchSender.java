@@ -32,7 +32,7 @@ final class UdpTouchSender implements Closeable {
         Pending(Route route, byte[] bytes) { this.route = route; this.bytes = bytes; }
     }
     private final ArrayBlockingQueue<Pending> pending = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
-    // Lifecycle/gamepad transitions take this gate on UI. Touch ACTION_MOVE never acquires it.
+    // Lifecycle and control edges share this gate. Touchpad and aiming MOVE never acquire it.
     // Completion of a transition guarantees no subsequent send can use the previous route.
     private final Object sendGate = new Object();
     private final Thread thread;
@@ -79,7 +79,7 @@ final class UdpTouchSender implements Closeable {
     private volatile Route route = new Route(null);
     private final HeartbeatSchedule heartbeat = new HeartbeatSchedule();
     private GamepadSendState gamepad = new GamepadSendState();
-    private ModeContactStream mode = new ModeContactStream();
+    private volatile ModeContactStream mode = new ModeContactStream();
     private Pending retiredModeCancel;
     private ModeFixedRegions.Geometry modeGeometry;
     void modeGeometry(ModeFixedRegions.Geometry geometry) {
@@ -88,10 +88,55 @@ final class UdpTouchSender implements Closeable {
     }
     boolean modeLayoutAllowed(ModeFixedRegions.Geometry geometry) { synchronized(sendGate) { return mode.layoutAllowed(geometry); } }
     String modeLayoutError(ModeFixedRegions.Geometry geometry) { synchronized(sendGate) { return mode.layoutError(geometry); } }
-    boolean modeDown(float x,float y) {
-        boolean accepted;
-        synchronized(sendGate) { accepted=canCapture() && mode.down(System.nanoTime(),x,y); }
-        thread.interrupt();return accepted;
+    ModeContactStream.Admission modeDown(TouchSample down,boolean finger) {
+        synchronized(sendGate) {
+            if(!canCapture()) return ModeContactStream.Admission.REJECTED;
+            long now=System.nanoTime();
+            if(mode.usesAim()) {
+                if(!finger || !submitAimLocked(new TouchSample[]{down},now)) return ModeContactStream.Admission.REJECTED;
+                thread.interrupt();
+                return ModeContactStream.Admission.AIM;
+            }
+            boolean accepted=mode.down(now,down.x,down.y);
+            thread.interrupt();
+            return accepted ? ModeContactStream.Admission.CONTROL : ModeContactStream.Admission.REJECTED;
+        }
+    }
+    void submitAim(TouchSample[] samples) {
+        if(samples.length==0 || !canCapture()) return;
+        if(samples[0].action==TouchSample.Action.MOVE) {
+            Route current=route;
+            byte[] bytes=encodeAim(samples,current);
+            if(bytes!=null && mode.aimMove(bytes)) {
+                nextSequence++;
+                enqueue(new Pending(current,bytes));
+            }
+        } else if(samples[0].action==TouchSample.Action.UP) {
+            synchronized(sendGate) {
+                if(canCapture()) submitAimLocked(samples,System.nanoTime());
+            }
+        }
+    }
+    private byte[] encodeAim(TouchSample[] samples,Route current) {
+        try { return ProtocolV2Encoder.encode(samples,nextSequence,current.runId,ModeContactStream.AIM_HEADER); }
+        catch(IllegalArgumentException exception) {
+            modeCancel();
+            Log.e(TAG,"aim_packet_rejected",exception);
+            return null;
+        }
+    }
+    private boolean submitAimLocked(TouchSample[] samples,long now) {
+        byte[] bytes=encodeAim(samples,route);
+        if(bytes==null) return false;
+        TouchSample first=samples[0];
+        boolean accepted=first.action==TouchSample.Action.DOWN ? mode.aimDown(now,first.x,first.y,bytes) :
+                mode.aimUp(bytes);
+        if(!accepted) return false;
+        nextSequence++;
+        // Send the real-time edges with MOVE, without waiting for a round trip.
+        // The same immutable DOWN/UP also live in Mode's acknowledged retry queue.
+        enqueue(new Pending(route,bytes));
+        return true;
     }
     void modeBeginEvent() { synchronized(sendGate) {mode.beginEvent();} }
     void modeSample(float x,float y,boolean feedback) { synchronized(sendGate) {mode.sample(x,y,feedback);} }
@@ -202,7 +247,9 @@ final class UdpTouchSender implements Closeable {
             upObserver.submitted(current.runId, first.sessionId, sequence);
         if (first.action == TouchSample.Action.DOWN) { activeSession = first.sessionId; activeDown=sequence; }
         if (first.action == TouchSample.Action.UP) activeSession = -1;
-        Pending packet = new Pending(current, bytes);
+        enqueue(new Pending(current, bytes));
+    }
+    private void enqueue(Pending packet) {
         if (!pending.offer(packet)) {
             Pending dropped = pending.poll();
             if (dropped != null) Log.w(TAG, "queue_overflow droppedSequence=" + sequenceOf(dropped.bytes));
@@ -316,7 +363,7 @@ final class UdpTouchSender implements Closeable {
                     long now = System.nanoTime();
                     if(route.endpoint!=null && (admitted || !foreground)) {
                         byte[] modePacket=mode.claim(route.runId,now);
-                        if(modePacket!=null) {
+                        if(modePacket!=null && !aimWaitingInFifo(modePacket)) {
                             try {senderSocket.send(new DatagramPacket(modePacket,modePacket.length,route.endpoint));}
                             catch(IOException exception) {Log.e(TAG,"mode_send_failed",exception);}
                         }
@@ -346,19 +393,22 @@ final class UdpTouchSender implements Closeable {
                 if (packet == null) continue;
                 if (beforeSendForTest != null) beforeSendForTest.run();
                 synchronized (sendGate) {
-                    if (closed || closing || !foreground || packet.route != route || route.endpoint == null || sequenceOf(packet.bytes)<=cancelledThrough) continue;
+                    boolean aim=packet.bytes[1]==ModeContactStream.AIM_TYPE;
+                    if (closed || closing || !foreground || packet.route != route || route.endpoint == null || sequenceOf(packet.bytes)<=cancelledThrough ||
+                            aim && !mode.canSendAim(packet.bytes)) continue;
                     if (!sendHeartbeat(senderSocket, route)) {
                         // Before the first successful heartbeat, reject this bounded
                         // local queue as a safety cancellation rather than replaying
                         // stale DOWN/UP later. A periodic failure still attempts Touch.
                         cancelTouchLocked();
+                        if(aim) mode.cancel();
                         pending.clear();
                         if(++admissionAborts==1 || admissionAborts%64==0) Log.w(TAG,"touch_admission_aborted first_heartbeat_not_sent count="+admissionAborts);
                         continue;
                     }
                     if(cancellation!=null || resyncRequired) continue;
                     byte[] bytes = packet.bytes;
-                    int copies = bytes[1] == 2 ? 1 : 3;
+                    int copies = aim || bytes[1] == 2 ? 1 : 3;
                     try {
                         DatagramPacket datagram = new DatagramPacket(bytes, bytes.length, route.endpoint);
                         for (int copy = 0; copy < copies; copy++) sendOperation.send(senderSocket,datagram);
@@ -371,6 +421,16 @@ final class UdpTouchSender implements Closeable {
         } catch (IOException exception) { if (!closed) Log.e(TAG, "sender_open_failed", exception); }
         finally { closed = true; pending.clear(); Log.i(TAG, "sender_stopped"); }
     }
+    // A reliable edge must not overtake the real samples ahead of its first FIFO send.
+    // If the bounded FIFO dropped that edge, the Mode worker can send it immediately.
+    private boolean aimWaitingInFifo(byte[] bytes) {
+        if (bytes[1] != ModeContactStream.AIM_TYPE) return false;
+        for (Pending packet : pending) {
+            if (packet.bytes == bytes) return true;
+        }
+        return false;
+    }
+
     private void sendGamepad(DatagramSocket senderSocket, Pending packet, int copies) {
         sendGamepad(senderSocket, packet, copies, null);
     }
@@ -409,7 +469,8 @@ final class UdpTouchSender implements Closeable {
         }
     }
     private static long sequenceOf(byte[] bytes) {
-        return Integer.toUnsignedLong(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(16));
+        int prefix=bytes[1]==ModeContactStream.AIM_TYPE ? ModeContactStream.AIM_HEADER : 0;
+        return Integer.toUnsignedLong(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(prefix+16));
     }
     @Override public void close() {
         if (diagnostics != null) diagnostics.stop("sender_closed");

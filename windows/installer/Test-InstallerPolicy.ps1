@@ -15,7 +15,7 @@ $policy = [Management.Automation.Language.Parser]::ParseFile($policyPath, [ref]$
 if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
 
 # Load only the functions under test. The elevated script entry point and registry code never run here.
-foreach ($name in @('Get-RunExecutable', 'Update-InstallerFirewall', 'Install-StagedApplication')) {
+foreach ($name in @('Get-RunExecutable', 'Update-InstallerFirewall', 'Install-StagedApplication', 'Assert-ReceiverClosed')) {
     $definition = $policy.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $false)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
@@ -58,6 +58,17 @@ function Remove-NetFirewallRule($InputObject) {
 }
 
 $program = 'C:\Program Files\rightpad Receiver\app\Rightpad.Receiver.exe'
+if (!$withUpgradeFixture -or (Test-Path -LiteralPath (Join-Path $UpgradePayload 'Rightpad.Recovery.exe'))) {
+    & {
+        $watcher = [pscustomobject]@{ ProcessName='Rightpad.Recovery'; Path=(Join-Path (Split-Path -Parent $program) 'Rightpad.Recovery.exe'); HasExited=$false }
+        function Get-Process($Name) { if ($watcher.ProcessName -in $Name) { $watcher } }
+        $blocked = $false
+        try { Assert-ReceiverClosed $program } catch { $blocked = $_.Exception.Message -like 'Exit the installed rightpad Receiver*' }
+        Assert-Check $blocked 'installation waits for an in-flight automatic restart'
+        $watcher.Path = 'C:\unrelated\Rightpad.Recovery.exe'
+        Assert-ReceiverClosed $program
+    }
+}
 $prefix = 'rightpad.Receiver.{6A323FC3-11CD-4F76-9B71-50EF0AE8F301}'
 $rule50000 = "$prefix.50000"
 $rule50001 = "$prefix.50001"

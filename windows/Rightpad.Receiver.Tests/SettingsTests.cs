@@ -52,7 +52,8 @@ internal static class SettingsTests
         await store.FlushAsync();
         Equal(value, SettingsFileStore.Load(files.PathName).Settings, "round trip");
         using var doc = JsonDocument.Parse(File.ReadAllText(files.PathName));
-        Equal(19, doc.RootElement.EnumerateObject().Count(), "known settings including MOVE output");
+        Equal(20, doc.RootElement.EnumerateObject().Count(), "known settings including the left double-tap action");
+        Equal((int)LeftDoubleTapAction.Ring, doc.RootElement.GetProperty("leftDoubleTapAction").GetInt32(), "default double-tap action");
         Equal((int)LeftMoveOutputMode.XboxLeftStick, doc.RootElement.GetProperty("leftMoveOutput").GetInt32(), "default MOVE output");
         Check(!doc.RootElement.GetProperty("leftCustomEnabled").GetBoolean() &&
             doc.RootElement.GetProperty("leftCustomBinding").GetProperty("key").GetString() == "", "custom button defaults to inactive");
@@ -389,7 +390,7 @@ internal static class SettingsTests
             using var saved = JsonDocument.Parse(File.ReadAllText(files.PathName));
             Check(!saved.RootElement.TryGetProperty("motionCadenceHz", out _),
                 $"legacy cadence {legacyCadence} removed on normal save");
-            Equal(19, saved.RootElement.EnumerateObject().Count(), "saved schema includes MOVE output");
+            Equal(20, saved.RootElement.EnumerateObject().Count(), "saved schema includes the left double-tap action");
             Check(!saved.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "legacy save uses the shared Ring settings");
             Equal("M_R1", saved.RootElement.GetProperty("touchMode").GetString(), "legacy cadence cannot restore M-F1");
         }

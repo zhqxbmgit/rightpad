@@ -2,6 +2,7 @@
     <string name="left_hand_label">左手</string>
     <string name="left_connected">已连接电脑</string>
     <string name="left_disconnected">未连接电脑</string>
+    <string name="left_status_with_binding">%1$s，%2$s</string>
     <string name="left_accessible_surface">左手整屏控制，%1$s。电量 %2$s。按返回键打开菜单。</string>
     <string name="left_exit">退出</string>
 </resources>

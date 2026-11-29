@@ -59,6 +59,7 @@ internal static class Cz1PanelRenderTests
                     using var output=File.Create(Path.Combine(directory,advanced?"cz1-advanced-invalid.png":"cz1-default.png"));encoder.Save(output);
                 }
                 DockWorkspaceTests.Run(model.Startup, Path.Combine(TestPaths.EvidenceDirectory, "gravity-dock"));
+                TrayApplicationBehaviorTests.DialogChoices();
                 app.Shutdown();
             }
             catch(Exception e){failure=e;}

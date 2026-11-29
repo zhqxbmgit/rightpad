@@ -93,6 +93,17 @@ internal sealed class UdpReceiver : IDisposable
                 gamepad?.SetInputModal(open);
             };
             Mode.LeftMenuBoundary = open => ClearInput(open ? "left_ring_enter" : "left_ring_exit");
+            Mode.BeginAim = () => ResetGestures("mode_aim_down");
+            Mode.AimMovement = (packet, now) => {
+                hitchTrace?.Packet(packet, now, runtimeRun, HitchStatus.Accepted);
+                RecordAcceptedTouch(now);
+                ProcessMovement(packet, now, settings?.Current);
+                Interlocked.Exchange(ref activeSession, motion?.ActiveSessionId is uint id ? id : -1);
+            };
+            Mode.AbortAimMotion = () => {
+                motion?.Reset();
+                Interlocked.Exchange(ref activeSession, -1);
+            };
         }
         if (settings is not null && controlSend is not null) controls = new(settings, () => Presence, controlSend, output);
         if (controlSend is not null) {
@@ -251,6 +262,16 @@ internal sealed class UdpReceiver : IDisposable
         }
         CheckTimeouts(now); // Invalid/old traffic must not postpone expiry, even at the recovery boundary.
         Statistics.RecordReceived();
+        if (bytes.Length >= 2 && bytes[0] == 2 && bytes[1] == ModeAimPacket.Type)
+        {
+            if (!ModeAimPacket.TryDecode(bytes, out var aim)) Statistics.RecordInvalid();
+            else if (Mode?.ProcessAim(aim!, remote.Address, now, Statistics) == true)
+            {
+                Interlocked.Exchange(ref lastTouchDatagramAtTicks, now);
+                RecordPresence(remote, now);
+            }
+            return;
+        }
         if (bytes.Length>=2 && bytes[0]==2 && bytes[1]==9)
         {
             if (!TouchCancellationProtocol.TryDecode(bytes,out var cancel)) { Statistics.RecordInvalid(); return; }
@@ -305,7 +326,7 @@ internal sealed class UdpReceiver : IDisposable
         if (bytes.Length >= 2 && bytes[1] == 5)
         {
             if (PacketDecoder.TryDecodeGamepad(bytes, out var gamepadPacket, out var gamepadError))
-                gamepad?.Process(gamepadPacket, remote.Address, now);
+                gamepad?.Process(gamepadPacket, remote.Address, now, Mode?.FnActive == true);
             else
             {
                 Statistics.RecordInvalid();
@@ -370,16 +391,11 @@ internal sealed class UdpReceiver : IDisposable
         {
             if(h.EventType==TouchEventType.Down) latestDown=(h.SessionId,h.Sequence,remote.Address);
             RecordPresence(remote, now);
-            touchDeadline = now + Ticks(inputTimeout);
-            Interlocked.Exchange(ref lastAcceptedAtTicks, now);
-            Interlocked.Exchange(ref lastAcceptedSampleAtTicks, now);
+            RecordAcceptedTouch(now);
             var snapshot = settings?.Current;
             // Movement and gesture output are separable so Mode can keep the one
             // original Motion/HID movement path while withholding button events.
-            void Movement() {
-                motionTrace?.Accepted(packet, now);
-                motion?.ProcessAt(packet, now, snapshot);
-            }
+            void Movement() => ProcessMovement(packet, now, snapshot);
             void Gestures() {
                 if (snapshot is null) { gesture?.Process(packet); }
                 else gesture?.Process(packet, snapshot.TapMaxDurationMs, snapshot.TapMovementThresholdPx, snapshot.ClickHoldMs,
@@ -416,14 +432,32 @@ internal sealed class UdpReceiver : IDisposable
         }
     }
 
+    private void RecordAcceptedTouch(long now)
+    {
+        touchDeadline = now + Ticks(inputTimeout);
+        Interlocked.Exchange(ref lastAcceptedAtTicks, now);
+        Interlocked.Exchange(ref lastAcceptedSampleAtTicks, now);
+    }
+
+    private void ProcessMovement(TouchPacket packet, long now, RuntimeSettings? snapshot)
+    {
+        motionTrace?.Accepted(packet, now);
+        motion?.ProcessAt(packet, now, snapshot);
+    }
+
+    private void ResetGestures(string reason)
+    {
+        if (gesture?.IsDragging == true) output.WriteLine($"gesture: drag_cleanup reason={reason}");
+        gesture?.Reset();
+        cancelButtons?.Invoke(reason);
+    }
+
     private void ClearInput(string reason)
     {
         long session = ActiveTouchSessionId;
-        if (gesture?.IsDragging == true) output.WriteLine($"gesture: drag_cleanup reason={reason}");
         motion?.Reset();
-        gesture?.Reset();
+        ResetGestures(reason);
         Interlocked.Exchange(ref activeSession, -1);
-        cancelButtons?.Invoke(reason);
         if (session >= 0) flightRecorder?.Event("touch_session_reset", ("reason", reason), ("sessionId", session));
     }
     private static long Ticks(TimeSpan time) => (long)(time.TotalSeconds * Stopwatch.Frequency);

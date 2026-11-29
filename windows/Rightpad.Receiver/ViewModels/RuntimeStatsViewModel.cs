@@ -7,7 +7,7 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
 {
     private readonly Queue<(long Time, long Samples, long Packets)> history = new();
     private long runId = -1;
-    private string status = "Stopped", samplesHz = "—", packetsHz = "—", runtimeState = "Stopped";
+    private string status = "Stopped", leftStatus = "Stopped", samplesHz = "—", packetsHz = "—", runtimeState = "Stopped";
     private string remoteIp = "—", endpoint = "Not listening", session = "None", lastAccepted = "Never";
     private string mouseBackend = "Not selected", error = "";
     private long gap, old, duplicate, invalid, timeouts;
@@ -39,9 +39,21 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
             Changed(nameof(ConnectionLabel));
         }
     }
-    public string ConnectionLabel => status switch
+    public string LeftStatus
     {
-        "Connected" => "右手机已连接", "Disconnected" => "右手机已断开", "Waiting for Android" => "等待右手机",
+        get => leftStatus;
+        private set
+        {
+            if (leftStatus == value) return;
+            Set(ref leftStatus, value);
+            Changed(nameof(LeftConnectionLabel));
+        }
+    }
+    public string ConnectionLabel => DescribeConnection(Status, "右手机");
+    public string LeftConnectionLabel => DescribeConnection(LeftStatus, "左手机");
+    private static string DescribeConnection(string state, string phone) => state switch
+    {
+        "Connected" => $"{phone}已连接", "Disconnected" => $"{phone}已断开", "Waiting for Android" => $"等待{phone}",
         "Starting…" => "接收器启动中", "Stopping…" => "接收器停止中", "Error" => "接收器异常",
         _ => "接收器已停止"
     };
@@ -82,6 +94,12 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
     public void Refresh(RuntimeStatsSnapshot s, long now)
     {
         Status = Activity(s, now);
+        LeftStatus = s.RuntimeState switch
+        {
+            ReceiverState.Running when s.LeftHandConnected => "Connected",
+            ReceiverState.Running => "Waiting for Android",
+            _ => Status
+        };
         MotionProfile = s.MotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "C" : "M";
         ActiveMotionProfile = s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "C" : "M";
         NativeOutputCadence = s.NativeOutputCadence;

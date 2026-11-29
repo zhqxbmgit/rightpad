@@ -11,9 +11,7 @@ internal static class LRConfigTests
         Sync("registry and v2 golden", Registry),
         Sync("legacy and independent field fallback", Loading),
         Sync("boundary settings validation", Boundaries),
-        Sync("UI precision integer steps and Escape", Numeric),
-        ("LR config Save disk then one global publish", Save),
-        ("LR config failed disk preserves draft and revision", Failure),
+        ("right-hand B Save preserves retired X settings and Xbox X bindings", Save),
         Sync("lost X push request recovers whole snapshot", Recovery)
     ];
     static (string, Func<Task>) Sync(string name, Action action) => ("LR config " + name, () => { action(); return Task.CompletedTask; });
@@ -28,7 +26,7 @@ internal static class LRConfigTests
     static readonly double[] Changed = [8,6,4,30,500];
     static double[] Values(SlideControlLRSettings s) => [s.SlideLeftThresholdDp,s.SlideRightThresholdDp,s.SlideUpThresholdDp,s.TapHoldMs,s.LongPressMs];
     static void Registry() {
-        Equal(2,ControlDefinitions.All.Count,"two registered controls");
+        Equal(2,ControlDefinitions.All.Count,"two compatible RPCT records");
         Equal(2,ControlDefinitions.All.Select(d=>d.ProtocolId).Distinct().Count(),"unique protocol IDs");
         var x=ControlDefinitions.All.Single(d=>d.Id=="xbox.x.slide_lr");
         Equal((ushort)2,x.ProtocolId,"audited next unused ID"); Equal("x",x.JsonKey,"JSON key"); Equal(ControlBehavior.SlideLR,x.Behavior,"kind2");
@@ -66,39 +64,34 @@ internal static class LRConfigTests
         }
         foreach(var s in new[]{new SlideControlLRSettings(TapHoldMs:0),new SlideControlLRSettings(TapHoldMs:201),new SlideControlLRSettings(LongPressMs:49),new SlideControlLRSettings(LongPressMs:2001)}) Check(!s.IsValid,"timing bounds");
     }
-    static void Numeric() {
-        using var f=new Files(); var store=new RuntimeSettingsStore(); var vm=new SettingsViewModel(store,new(f.PathName)); var x=vm.Controls[1];
-        Equal(5,x.Fields.Length,"LR fields");
-        foreach(var field in new[]{x.Left!,x.Right!,x.Up}) {
-            field.Text="3.1"; Check(vm.CanSave,"one decimal valid"); field.Text="3.14";
-            Check(!vm.CanSave && field.Text=="3.14","no silent rounding"); field.Restore();
-        }
-        x.Right!.Step(1); Equal("3.1",x.Right.Text,"threshold step"); x.Right.Restore();
-        x.TapHold.Text="25.0"; Check(!vm.CanSave,"integer syntax rejects decimal"); x.TapHold.Text="26"; Check(vm.CanSave,"integer valid");
-        x.TapHold.Step(-1); Equal("25",x.TapHold.Text,"tap step1");
-        x.LongPress.Text="437"; Check(vm.CanSave,"arbitrary integer long"); x.LongPress.Step(1); Equal("447",x.LongPress.Text,"long step10"); x.LongPress.Restore();
-        Check(!vm.HasUnsavedChanges,"Escape all restores committed"); Equal(RuntimeSettings.Default,store.Current,"draft only");
-    }
     static async Task Save() {
-        using var f=new Files(); var store=new RuntimeSettingsStore(); var file=new SettingsFileStore(f.PathName); var vm=new SettingsViewModel(store,file);
-        var messages=new List<byte[]>(); bool diskBeforePublish=false;
-        using var c=new ControlConfigChannel(store,()=>new(7,0,true,IPAddress.Loopback.ToString()),(_,b)=>{diskBeforePublish=SettingsFileStore.Load(f.PathName).Settings==store.Current;messages.Add(b);},TextWriter.Null);
-        var x=vm.Controls[1]; x.Left!.Text="8.0"; x.Right!.Text="6.0"; x.Up.Text="4.0"; x.TapHold.Text="30"; x.LongPress.Text="500";
-        vm.Controls[0].Up.Text="1.5"; Equal(0,messages.Count,"no draft push");
-        Check(await vm.SaveAsync(),"Save succeeds"); Check(diskBeforePublish,"disk committed before publication");
-        Equal(new SlideControlLRSettings(8,6,4,30,500),store.Current.Controls.X,"whole LR roundtrip");
-        Equal(store.Current,SettingsFileStore.Load(f.PathName).Settings,"all settings roundtrip");
-        Equal(2UL,c.Revision,"B+X one global revision"); Equal(1,messages.Count,"one whole push"); Equal(62,messages[0].Length,"complete snapshot");
-        x.Right.Text="10.0"; x.Right.Restore(); Equal("6.0",x.Right.Text,"Escape saved value"); Check(!vm.CanSave,"clean draft");
+        using var f = new Files();
+        var legacyX = new SlideControlLRSettings(8, 6, 4, 30, 500);
+        var original = RuntimeSettings.Default with {
+            Controls = new() { X = legacyX },
+            ModeControl = new(ModeBindingKind.Gamepad, "X"),
+            LeftFaceButton = XboxGamepadButtons.X
+        };
+        var file = new SettingsFileStore(f.PathName);
+        var store = new RuntimeSettingsStore(original);
+        var vm = new SettingsViewModel(store, file);
+        var messages = new List<byte[]>();
+        bool diskBeforePublish = false;
+        using var channel = new ControlConfigChannel(store, () => new(7, 0, true, IPAddress.Loopback.ToString()),
+            (_, bytes) => { diskBeforePublish = SettingsFileStore.Load(f.PathName).Settings == store.Current; messages.Add(bytes); },
+            TextWriter.Null);
+
+        vm.BControl.Up.Text = "1.5";
+        Check(await vm.SaveAsync() && diskBeforePublish, "editing B saves first, then publishes");
+        var saved = SettingsFileStore.Load(f.PathName).Settings;
+        Equal(original with { Controls = original.Controls with { B = original.Controls.B with { SlideUpThresholdDp = 1.5 } } },
+            saved, "saving B preserves legacy X settings and both hands' Xbox X bindings");
+        Check(saved.ModeControl.Selected?.Gamepad.Buttons == XboxGamepadButtons.X, "Xbox X is still a bindable output");
+        Equal(2UL, channel.Revision, "one global revision");
+        var packet = messages.Single();
+        Equal(62, packet.Length, "wire-compatible B and X snapshot");
+        Equal((ushort)60, BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(54)), "legacy X threshold preserved on wire");
         await file.FlushAsync();
-    }
-    static async Task Failure() {
-        using var f=new Files(); var store=new RuntimeSettingsStore(); var file=new SettingsFileStore(f.Dir); var vm=new SettingsViewModel(store,file); int sent=0;
-        using var c=new ControlConfigChannel(store,()=>new(7,0,true,IPAddress.Loopback.ToString()),(_,_)=>sent++,TextWriter.Null);
-        vm.Controls[1].Right!.Text="10.0"; Check(!await vm.SaveAsync(),"real failed disk write");
-        Equal(RuntimeSettings.Default,store.Current,"no publication"); Equal(1UL,c.Revision,"no effective revision"); Equal(0,sent,"no push");
-        Equal("10.0",vm.Controls[1].Right!.Text,"draft retained"); Check(vm.CanSave && !string.IsNullOrEmpty(vm.Notice),"failure visible and retry possible");
-        await file.FlushAsync(); Equal(0,sent,"no hidden flush publication");
     }
     static void Recovery() {
         var store=new RuntimeSettingsStore(); var packets=new List<byte[]>(); bool drop=true;

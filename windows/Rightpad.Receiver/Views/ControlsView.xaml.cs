@@ -37,7 +37,7 @@ public partial class ControlsView : UserControl
     private void Refresh()
     {
         if (Model?.Draft is not { } draft) return;
-        foreach (var button in new[] { SinglePurpose, MenuPurpose, GesturePurpose, MomentaryButton, ToggleButton })
+        foreach (var button in new[] { SinglePurpose, MenuPurpose, GesturePurpose, FireAndAimPurpose, MomentaryButton, ToggleButton })
             button.SetResourceReference(StyleProperty, Equals(button.Tag, draft.Purpose) || Equals(button.Tag, draft.Behavior) ? (object)"PrimaryButton" : typeof(Button));
         bool single = draft.Purpose == ModePurpose.SingleBinding;
         Grid.SetColumn(ModeCard, single ? 2 : 0);
@@ -46,6 +46,7 @@ public partial class ControlsView : UserControl
         Grid.SetColumnSpan(Touchpad, single ? 1 : 3);
         Touchpad.Margin = single ? new Thickness(0) : new Thickness(0,10,0,0);
         SingleSettings.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+        FireAndAimHelp.Visibility = draft.Purpose == ModePurpose.FireAndAim ? Visibility.Visible : Visibility.Collapsed;
         GestureHost.Visibility = draft.Purpose == ModePurpose.GestureBinding ? Visibility.Visible : Visibility.Collapsed;
         MenuEditor.Visibility = draft.Purpose == ModePurpose.ShortcutMenu || draft.Purpose == ModePurpose.GestureBinding && draft.Gesture.Second.Menu ? Visibility.Visible : Visibility.Collapsed;
         singlePicker.ShowAction(new(draft.Kind, draft.Key));

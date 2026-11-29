@@ -16,6 +16,10 @@ public final class ModePressViewFixture {
         int getActionMasked(){return action;} int getPointerCount(){return count;} int getPointerId(int i){return pointer;}
         float getX(){return x;} float getY(){return y;} long getDownTime(){return down;} long getEventTime(){return time;}
         float[] hx={},hy={};
+        long getEventTimeNanos(){return time*1_000_000;}
+        long getHistoricalEventTimeNanos(int i){return getEventTimeNanos()-(hx.length-i)*1_000L;}
+        float getX(int p){return x;} float getY(int p){return y;}
+        float getHistoricalX(int p,int i){return hx[i];} float getHistoricalY(int p,int i){return hy[i];}
         int getToolType(int i){return TOOL_TYPE_FINGER;} int getHistorySize(){return hx.length;}
         float getHistoricalX(int i){return hx[i];} float getHistoricalY(int i){return hy[i];}
         int findPointerIndex(int id){return id==pointer?0:-1;}
@@ -34,12 +38,30 @@ public final class ModePressViewFixture {
             attempts++; if(fail)throw new SecurityException();
         }
     }
-    static final class Sender {
+    final class Sender {
         final ModeContactStream stream=new ModeContactStream(); long now=1_000_000_000L;
         boolean capture=true; int downCalls, accepted, ups, cancels, touchCancels;
         void ready(long generation){stream.reply(new ModeContactStream.Reply(7,generation,0,true),now);}
         boolean canCapture(){return capture;}
-        boolean modeDown(float x,float y){downCalls++; boolean ok=canCapture() && stream.down(now,x,y); if(ok)accepted++; return ok;}
+        final List<TouchSample[]> aimBatches=new ArrayList<>();
+        final List<TouchSample> ordinarySamples=new ArrayList<>();
+        byte[] raw(TouchSample[] samples){return ProtocolV2Encoder.encode(samples,aimBatches.size(),7,ModeContactStream.AIM_HEADER);}
+        ModeContactStream.Admission modeDown(TouchSample down,boolean finger){
+            downCalls++;
+            if(!canCapture())return ModeContactStream.Admission.REJECTED;
+            if(stream.usesAim()){
+                var samples=new TouchSample[]{down};
+                if(!finger || !stream.aimDown(now,down.x,down.y,raw(samples)))return ModeContactStream.Admission.REJECTED;
+                aimBatches.add(samples);accepted++;return ModeContactStream.Admission.AIM;
+            }
+            if(!stream.down(now,down.x,down.y))return ModeContactStream.Admission.REJECTED;
+            accepted++;return ModeContactStream.Admission.CONTROL;
+        }
+        void submit(TouchSample[] samples){touchPackets++; Collections.addAll(ordinarySamples,samples);}
+        void submitAim(TouchSample[] samples){
+            boolean accepted=samples[0].action==TouchSample.Action.UP ? stream.aimUp(raw(samples)) : stream.aimMove(raw(samples));
+            if(accepted)aimBatches.add(samples);
+        }
         void modeBeginEvent(){stream.beginEvent();} void modeSample(float x,float y,boolean feedback){stream.sample(x,y,feedback);} boolean modeEventHint(){return stream.eventHint();}
         void modeUp(){ups++;stream.up();} void modeCancel(){cancels++;stream.cancel();}
         void cancelTouch(){touchCancels++;}
@@ -48,8 +70,9 @@ public final class ModePressViewFixture {
         final Backend backend=new Backend(); final ScreenControlFeedback feedback=new ScreenControlFeedback(backend);
         boolean editor; int downs, touches, edits, cancellations;
         boolean editing(){return editor;} void editTouch(MotionEvent e){edits++;}
-        Map<String,ControlRect> rects(){return Map.of(ScreenControlRouter.MODE_ID,new ControlRect(60,0,20,20),
-                "xbox.b.slide",new ControlRect(0,0,20,20),"xbox.x.slide_lr",new ControlRect(30,0,20,20));}
+        Map<String,ControlRect> areas=Map.of(ScreenControlRouter.MODE_ID,new ControlRect(60,0,20,20),
+                "xbox.b.slide",new ControlRect(0,0,20,20));
+        Map<String,ControlRect> rects(){return areas;}
         void down(String id,MotionEvent e){downs++;} void touch(String id,MotionEvent e){touches++;} void cancel(){cancellations++;}
     }
     final Controls controls=new Controls(); final Sender udpSender=new Sender();
@@ -60,14 +83,14 @@ public final class ModePressViewFixture {
     final Runnable requestSwitchHand=()->handRequests++;
     final float switchHandCenterY=90,switchHandRadius=5;
     Runnable beforeRemoteDown=()->{},requestSettings=()->{},requestExit=()->{};
-    boolean reservedContact,inputModal; long modeDownTime=Long.MIN_VALUE,sessionId,unbufferedDispatchRequests;
+    boolean reservedContact,inputModal,aimContact; long modeDownTime=Long.MIN_VALUE,sessionId,unbufferedDispatchRequests;
     int activePointerId=-1,lastUnbufferedEventIdentity,touchPackets;
     float settingsCenterX=65,settingsCenterY=50,settingsRadius=5,powerCenterX=65,powerCenterY=70,powerRadius=5;
     static final class Logger {void logInterruption(long s,int p,String r){}}
-    static final class Diagnostics {void stop(String reason){}}
+    static final class Diagnostics {void stop(String reason){} boolean active(){return false;} void samples(TouchSample[] s,int history){}}
     final Logger logger=new Logger(); final Diagnostics diagnostics=null;
     float dp(float value){return value;} void requestUnbufferedDispatch(MotionEvent e){}
-    void captureEvent(MotionEvent e,int i,TouchSample.Action action){touchPackets++;}
+    // PRODUCTION_SAMPLES
     void refreshModeGeometry(boolean boundary){}
     // PRODUCTION_DISPATCH
     // PRODUCTION_CLEANUP
@@ -75,7 +98,7 @@ public final class ModePressViewFixture {
     void down(long time){event(MotionEvent.ACTION_DOWN,time,time);}
     void up(long down){event(MotionEvent.ACTION_UP,down,down+10);}
     void isolated(){check(touchPackets==0 && unbufferedDispatchRequests==0 && controls.downs==0 && controls.touches==0,
-            "Mode never enters Touch, B/X contribution or slide dispatch");}
+            "Mode never enters Touch or B slide dispatch");}
     static ModePressViewFixture ready(){var v=new ModePressViewFixture();v.udpSender.ready(100);return v;}
     static ModePressViewFixture gestureReady(){
         var v=ready();
@@ -87,7 +110,48 @@ public final class ModePressViewFixture {
         var e=new MotionEvent(MotionEvent.ACTION_MOVE,1,7,end,5,1,2);
         e.hx=history;e.hy=new float[history.length];Arrays.fill(e.hy,5);onTouchEvent(e);
     }
-    public static void main(String[] args) {
+    static void oldXIsTouchpad() throws Exception {
+        var view=ready();
+        var dir=java.nio.file.Files.createTempDirectory("rightpad-old-x-");
+        var file=dir.resolve("screen-controls.properties");
+        try {
+            var oldLayout=new LinkedHashMap<>(view.controls.areas);
+            oldLayout.put("xbox.x.slide_lr",new ControlRect(30,0,20,20));
+            var store=new ScreenControlLayoutStore(file.toFile());
+            store.save(oldLayout,200,100);
+            view.controls.areas=store.load(ScreenControlDefinition.rightHand(1),200,100);
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.delete(dir);
+        }
+        view.udpSender.stream.geometry(new ModeFixedRegions.Geometry(1,200,100,1,
+                view.controls.areas.get(ScreenControlRouter.MODE_ID),0,0,200,100));
+        view.udpSender.stream.reply(new ModeContactStream.Reply(7,101,0,true,2,3,8,10,1,1),view.udpSender.now);
+
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,35,5,10,10));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,35,5,10,50));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,35,5,1000,1000));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,1,7,45,5,1000,1010));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,1,7,65,5,1000,1020));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,5,1000,1030));
+        var samples=view.udpSender.ordinarySamples;
+        check(samples.stream().map(s->s.action).toList().equals(List.of(TouchSample.Action.DOWN,TouchSample.Action.UP,
+                TouchSample.Action.DOWN,TouchSample.Action.MOVE,TouchSample.Action.MOVE,TouchSample.Action.UP)),
+                "old X tap and swipe use complete ordinary touch sequences");
+        check(samples.stream().map(s->s.x).toList().equals(List.of(35f,35f,35f,45f,65f,65f))
+                && view.unbufferedDispatchRequests==2 && view.router.owner()==ScreenControlRouter.Owner.NONE,
+                "swipe into M sends physical motion and its release");
+        check(view.controls.downs==0 && view.controls.touches==0 && view.controls.backend.availableCalls==0
+                && view.udpSender.downCalls==0 && view.udpSender.aimBatches.isEmpty(),
+                "former X neither presses a button nor starts fire-and-aim");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,5,5,2000,2000));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,5,5,2000,2010));
+        view.down(3000); view.up(3000);
+        check(view.controls.downs==1 && view.controls.touches==1 && view.udpSender.aimBatches.size()==2
+                && samples.size()==6, "B and M keep their own contacts after the old X swipe");
+    }
+    public static void main(String[] args) throws Exception {
+        oldXIsTouchpad();
         var hand = ready();
         hand.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,65,90,10,10));
         hand.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,90,10,75));
@@ -223,6 +287,24 @@ public final class ModePressViewFixture {
         }
         v=ready();v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,85,5,1,1));
         check(v.touchPackets==1 && v.udpSender.downCalls==0,"extension DOWN remains touchpad, never global Mode grab");
+        var aim=ready();
+        aim.udpSender.stream.geometry(new ModeFixedRegions.Geometry(1,200,100,1,new ControlRect(60,0,20,20),0,0,200,100));
+        aim.udpSender.stream.reply(new ModeContactStream.Reply(7,101,0,true,2,3,8,10,1,1),aim.udpSender.now);
+        aim.down(1);aim.move(130,70,80,105);aim.event(MotionEvent.ACTION_UP,1,4);
+        var batches=aim.udpSender.aimBatches;
+        check(batches.size()==3 && batches.get(0)[0].x==65 && batches.get(2)[0].action==TouchSample.Action.UP,"one shot contact");
+        var move=batches.get(1);
+        check(move.length==4 && move[0].x==70 && move[1].x==80 && move[2].x==105 && move[3].x==130 &&
+            move[0].eventTimeNs==1_997_000 && move[3].eventTimeNs==2_000_000,"ordered history and final outside M");
+        check(aim.touchPackets==0 && aim.unbufferedDispatchRequests==1 && aim.controls.backend.attempts==1,"motion-only capture and original PRESS");
+        aim.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,100,5,5,5));
+        aim.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,1,7,65,5,5,6));
+        aim.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,5,5,7));
+        check(aim.touchPackets==3 && batches.size()==3,"outside DOWN sliding into M stays ordinary");
+        aim.down(8);aim.event(MotionEvent.ACTION_UP,1,8);
+        check(aim.aimContact && batches.size()==4,"late UP from a previous touch cannot end this shot");
+        aim.event(MotionEvent.ACTION_POINTER_DOWN,8,9);aim.up(8);
+        check(batches.size()==4 && !aim.aimContact && aim.activePointerId==-1 && aim.udpSender.cancels==1,"second pointer cancels aim without ordinary UP");
         System.out.println("RESULT ModePressFeedbackTests checks="+checks+" failed=0 (production dispatch/cleanup, real router/stream/policy; fake Android shell)");
     }
 }

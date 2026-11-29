@@ -14,7 +14,6 @@ public final class FixedUnbufferedAcquisitionTests {
     public static void main(String[] args) throws Exception {
         var router = new ScreenControlRouter();
         var controls = Map.of("xbox.b.slide", new ControlRect(0, 0, 20, 20),
-                "xbox.x.slide_lr", new ControlRect(30, 0, 20, 20),
                 ScreenControlRouter.MODE_ID, new ControlRect(60, 0, 20, 20));
         check(router.profile() == ScreenControlRouter.Profile.NORMAL, "fresh profile M");
         for (int pass = 0; pass < 2; pass++) {
@@ -27,8 +26,8 @@ public final class FixedUnbufferedAcquisitionTests {
                     "unready or non-finger denied Mouse admission");
             check(router.down(5, 5, 0, false, false, true, controls) == ScreenControlRouter.Owner.SCREEN_CONTROL,
                     "B is not Mouse");
-            check(router.down(35, 5, 0, false, false, true, controls) == ScreenControlRouter.Owner.SCREEN_CONTROL,
-                    "X is not Mouse");
+            check(router.down(35, 5, 0, false, false, true, controls) == ScreenControlRouter.Owner.MOUSE,
+                    "former X admits ordinary Mouse");
             check(router.down(65, 5, 0, false, false, true, controls) == ScreenControlRouter.Owner.MODE,
                     "Mode is not Mouse");
             var before = router.profile();

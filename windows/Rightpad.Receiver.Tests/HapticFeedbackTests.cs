@@ -140,10 +140,11 @@ internal static class HapticFeedbackTests
 
     public static async Task RuntimeLoopback()
     {
-        using var listener = new UdpClient(new IPEndPoint(IPAddress.Loopback, HapticFeedbackCodec.Port));
+        using var listener = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int feedbackPort = ((IPEndPoint)listener.Client.LocalEndPoint!).Port;
         var native = new VirtualHidTests.FakeNative();
         var runtime = new ReceiverRuntime(new(), TextWriter.Null, MouseBackendDefaults.Production,
-            new(IPAddress.Loopback, 0), () => new LibVirtualHidMouseOutput(native));
+            new(IPAddress.Loopback, 0), () => new LibVirtualHidMouseOutput(native), feedbackPort: feedbackPort);
         using var touch = new UdpClient();
         try
         {

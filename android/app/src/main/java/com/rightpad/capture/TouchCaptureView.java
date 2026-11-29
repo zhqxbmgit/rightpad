@@ -46,6 +46,7 @@ final class TouchCaptureView extends View {
     final ScreenControls controls;
     private final ScreenControlRouter router = new ScreenControlRouter();
     private boolean reservedContact; // Consume orphan MOVE/UP after a reserved release/cancel until the next DOWN.
+    private boolean aimContact;
     private long modeDownTime = Long.MIN_VALUE;
     private long unbufferedDispatchRequests;
     private int lastUnbufferedEventIdentity;
@@ -433,7 +434,7 @@ final class TouchCaptureView extends View {
         inputModal = modal;
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+    @SuppressLint({"ClickableViewAccessibility", "NewApi"}) // The right-hand View requires API 34.
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {beforeRemoteDown.run();refreshModeGeometry(false);}
@@ -470,27 +471,47 @@ final class TouchCaptureView extends View {
             reservedContact = owner == ScreenControlRouter.Owner.MODE;
             if (reservedContact) {
                 modeDownTime = event.getDownTime();
-                if (udpSender.modeDown(event.getX(),event.getY()))
+                var down = new TouchSample(event.getX(),event.getY(),event.getEventTimeNanos(),
+                        TouchSample.Action.DOWN,event.getPointerId(0),sessionId+1,false);
+                var admission = udpSender.modeDown(down,event.getToolType(0)==MotionEvent.TOOL_TYPE_FINGER);
+                aimContact = admission == ModeContactStream.Admission.AIM;
+                if (admission != ModeContactStream.Admission.REJECTED)
                     controls.feedback.emit(ScreenControlFeedback.Event.PRESS, ScreenControlFeedback.Style.STRONG_ONE_SHOT);
             }
             if (owner == ScreenControlRouter.Owner.SCREEN_CONTROL) {
                 controls.down(router.controlId(), event);
-            } else if (owner == ScreenControlRouter.Owner.MOUSE) {
-                // Fixed acquisition policy for admitted Touchpad contacts in both M and C.
+            } else if (owner == ScreenControlRouter.Owner.MOUSE || aimContact) {
+                // Both relative-motion owners use the original unbuffered finger DOWN.
                 unbufferedDispatchRequests++;
                 lastUnbufferedEventIdentity = System.identityHashCode(event);
                 requestUnbufferedDispatch(event);
                 sessionId++;
                 activePointerId = event.getPointerId(0);
-                captureEvent(event, 0, TouchSample.Action.DOWN);
+                if (!aimContact) captureEvent(event, 0, TouchSample.Action.DOWN);
             }
             return true;
         }
 
         if (reservedContact) {
-            if (action == MotionEvent.ACTION_CANCEL) {udpSender.modeCancel();router.cancel();}
+            if (aimContact && event.getDownTime()<modeDownTime) return true;
+            if (action == MotionEvent.ACTION_CANCEL ||
+                    router.owner()==ScreenControlRouter.Owner.MODE &&
+                    !router.accepts(event.getPointerCount(), event.getPointerId(0), action==MotionEvent.ACTION_POINTER_DOWN)) {
+                udpSender.modeCancel();
+                router.cancel();
+                if (aimContact) activePointerId=MotionEvent.INVALID_POINTER_ID;
+                aimContact=false;
+            }
             else if (router.owner()!=ScreenControlRouter.Owner.MODE) return true; // Completed contact: orphan UP/MOVE cannot cancel a toggle.
-            else if (!router.accepts(event.getPointerCount(), event.getPointerId(0), action == MotionEvent.ACTION_POINTER_DOWN)) udpSender.modeCancel();
+            else if (aimContact) {
+                if (action==MotionEvent.ACTION_MOVE) captureEvent(event,0,TouchSample.Action.MOVE);
+                if (action==MotionEvent.ACTION_UP) {
+                    captureEvent(event,0,TouchSample.Action.UP);
+                    activePointerId=MotionEvent.INVALID_POINTER_ID;
+                    aimContact=false;
+                    router.cancel();
+                }
+            }
             else if(action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
                 udpSender.modeBeginEvent();
                 for(int i=0;i<event.getHistorySize();i++) udpSender.modeSample(event.getHistoricalX(i),event.getHistoricalY(i),action==MotionEvent.ACTION_MOVE);
@@ -569,10 +590,11 @@ final class TouchCaptureView extends View {
         settingsGesture.onCancel();
         switchHandGesture.onCancel();
         if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
-            udpSender.cancelTouch();
+            if (!aimContact) udpSender.cancelTouch();
             logger.logInterruption(sessionId, activePointerId, reason);
             activePointerId = MotionEvent.INVALID_POINTER_ID;
         }
+        aimContact=false;
         if (diagnostics != null && ("view_detached".equals(reason) || "input_mode_changed".equals(reason)))
             diagnostics.stop(reason);
     }
@@ -596,7 +618,8 @@ final class TouchCaptureView extends View {
         samples[historySize] = new TouchSample(event.getX(pointerIndex), event.getY(pointerIndex),
                 event.getEventTimeNanos(), action, activePointerId, sessionId, false);
         // Raw CANCEL is diagnostic only; stopCapture submits the distinct reliable barrier.
-        if (action != TouchSample.Action.CANCEL) udpSender.submit(samples);
+        if (aimContact) udpSender.submitAim(samples);
+        else if (action != TouchSample.Action.CANCEL) udpSender.submit(samples);
         if (diagnostics != null && diagnostics.active()) diagnostics.samples(samples, event.getHistorySize());
     }
 }

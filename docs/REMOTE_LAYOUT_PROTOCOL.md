@@ -6,7 +6,7 @@ tool bounds. Drafts live in the Receiver until the user starts a trial.
 Existing normalized ratios and unknown properties are preserved by the original
 atomic store. Reading, upgrading and draft edits never write the file.
 
-The layout editor provides an actual-aspect schematic, B/X/Mode selection, read-only
+The layout editor provides an actual-aspect schematic, B and Mode selection, read-only
 integer X/Y/Width/Height, large +/- buttons, 1/10/50 px steps, Refresh, Discard,
 Try, Keep and Restore. Every necessary operation uses left clicks. Green denotes
 editable controls, black the Receiver preview mouse surface, orange fixed circular tools.

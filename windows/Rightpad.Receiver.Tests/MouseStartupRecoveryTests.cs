@@ -23,6 +23,7 @@ internal static class MouseStartupRecoveryTests
         ("mouse startup cancel and fresh run fence", CancelAndRestart),
         ("mouse startup Stop joins and disposes in-flight create", StopCreate),
         ("mouse startup UI cancellation usable", UiCancel),
+        ("diagnostics start and confirmed stop of a running receiver", UiRunningStop),
         ("mouse startup settings Restart retains existing behavior", SettingsRestart)
     ];
     sealed record Wait(TimeSpan Duration, TaskCompletionSource<bool> Done);
@@ -163,8 +164,27 @@ internal static class MouseStartupRecoveryTests
         var vm = new MainViewModel(h.Runtime, new(h.Store, file), new(new(new StartupMemory(), @"C:\fake\Receiver.exe")));
         await vm.StartAsync(); _ = await h.Next(); vm.Refresh();
         Equal("取消启动", vm.ActionText, "cancel label"); Check(vm.CanToggle, "cancel enabled");
-        await vm.ToggleAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await vm.ToggleAsync(() => false).WaitAsync(TimeSpan.FromSeconds(5));
+        Equal(ReceiverState.Starting, h.Runtime.CaptureSnapshot().RuntimeState, "safe default preserves the starting run");
+        await vm.ToggleAsync(() => true).WaitAsync(TimeSpan.FromSeconds(5));
         Equal("启动接收器", vm.ActionText, "start restored"); Check(vm.CanToggle && vm.IsStopped, "UI stopped");
+    }
+    static async Task UiRunningStop()
+    {
+        await using var h = new Harness((state, _) => state.Mouse());
+        var file = new SettingsFileStore(Path.Combine(Path.GetTempPath(), "unused-" + Guid.NewGuid() + ".json"));
+        var vm = new MainViewModel(h.Runtime, new(h.Store, file), new(new(new StartupMemory(), @"C:\fake\Receiver.exe")));
+        await vm.ToggleAsync(() => throw new Exception("Starting must not ask for stop confirmation"));
+        var running = h.Runtime.CaptureSnapshot();
+        var endpoint = h.Runtime.LocalEndpoint!;
+        Equal(ReceiverState.Running, running.RuntimeState, "started");
+        await vm.ToggleAsync(() => false);
+        Equal(ReceiverState.Running, h.Runtime.CaptureSnapshot().RuntimeState, "continue keeps listening");
+        Equal(running.RunId, h.Runtime.CaptureSnapshot().RunId, "same run after continue");
+        await vm.ToggleAsync(() => true);
+        Equal(ReceiverState.Stopped, h.Runtime.CaptureSnapshot().RuntimeState, "explicit stop reaches runtime");
+        using var rebound = new UdpClient(endpoint);
+        Equal(endpoint, rebound.Client.LocalEndPoint, "confirmed stop released the test port");
     }
     static async Task SettingsRestart()
     {

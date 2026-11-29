@@ -4,20 +4,10 @@
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Border Background="{DynamicResource NavigationBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="22,0">
-      <DockPanel LastChildFill="False">
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-          <Path Data="M0,18 L6,0 H12 L6,18 Z M10,18 L16,0 H22 L16,18 Z M20,18 L26,0 H32 L26,18 Z" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
-          <TextBlock Text="rightpad" FontSize="25" FontWeight="Bold" Margin="9,0,0,3"/>
-        </StackPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Ellipse Width="8" Height="8" Margin="0,0,8,0"><Ellipse.Style><Style TargetType="Ellipse">
-            <Setter Property="Fill" Value="{DynamicResource MutedBrush}"/>
-            <Style.Triggers><DataTrigger Binding="{Binding Stats.Status}" Value="Connected"><Setter Property="Fill" Value="{DynamicResource GreenBrush}"/></DataTrigger>
-              <DataTrigger Binding="{Binding Stats.Status}" Value="Error"><Setter Property="Fill" Value="Coral"/></DataTrigger></Style.Triggers>
-          </Style></Ellipse.Style></Ellipse>
-          <TextBlock Text="{Binding Stats.ConnectionLabel}" AutomationProperties.Name="{Binding Stats.Status}" ToolTip="{Binding Stats.Status}" AutomationProperties.AutomationId="GlobalStatus"/>
-        </StackPanel>
-      </DockPanel>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Path Data="M0,18 L6,0 H12 L6,18 Z M10,18 L16,0 H22 L16,18 Z M20,18 L26,0 H32 L26,18 Z" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+        <TextBlock Text="rightpad" FontSize="25" FontWeight="Bold" Margin="9,0,0,3"/>
+      </StackPanel>
     </Border>
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition/></Grid.ColumnDefinitions>

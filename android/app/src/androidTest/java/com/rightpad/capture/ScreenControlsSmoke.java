@@ -196,8 +196,6 @@ public final class ScreenControlsSmoke extends Instrumentation {
             feedbackRules();
             touchpadConfirmPolicy();
             lrPolicyAndScheduling();
-            lrProduction();
-            lrRuntimeConfig();
             modePlaceholder();
             profileAndFixedAcquisition();
             healthIndicator();
@@ -254,7 +252,6 @@ public final class ScreenControlsSmoke extends Instrumentation {
 
             var rectangles = new java.util.LinkedHashMap<String, ControlRect>();
             rectangles.put("xbox.b.slide", new ControlRect(50, 50, 100, 100));
-            rectangles.put("xbox.x.slide_lr", new ControlRect(200, 50, 100, 100));
             rectangles.put(ScreenControls.MODE_ID, new ControlRect(400, 500, 240, 360));
             var editor = new ScreenControlLayoutEditor(controls.definitions, rectangles, 1000, 1200);
             editor.begin();
@@ -277,11 +274,22 @@ public final class ScreenControlsSmoke extends Instrumentation {
             ScreenControlRouter[] route = new ScreenControlRouter[1];
             int[] haptics = {0};
             main(() -> { try {
-                view[0] = new TouchCaptureView(activity, null, sender, () -> { }, () -> { });
+                view[0] = new TouchCaptureView(activity, null, sender, () -> { }, () -> { }, () -> { });
                 view[0].layout(0, 0, 1200, 2670);
                 var rectangles = new java.util.LinkedHashMap<>(view[0].controls.rects());
+                rectangles.put("xbox.b.slide", new ControlRect(1000, 500, 200, 2100));
                 rectangles.put(ScreenControls.MODE_ID, new ControlRect(500, 700, 300, 1800));
-                view[0].controls.layout = new ScreenControlLayoutEditor(view[0].controls.definitions, rectangles, 1200, 2670);
+                // profileMousePackets below exercises the retired X area on a real View and loopback sender.
+                rectangles.put("xbox.x.slide_lr", new ControlRect(280, 480, 80, 80));
+                var legacy = java.io.File.createTempFile("old-right-layout-", ".properties", activity.getCacheDir());
+                try {
+                    var store = new ScreenControlLayoutStore(legacy);
+                    store.save(rectangles, 1200, 2670);
+                    var controls = view[0].controls;
+                    controls.layout = new ScreenControlLayoutEditor(controls.definitions, store.load(controls.definitions, 1200, 2670), 1200, 2670);
+                    check(controls.rects().keySet().equals(java.util.Set.of("xbox.b.slide", ScreenControls.MODE_ID)),
+                            "old three-control layout draws and routes only B and Mode");
+                } finally { java.nio.file.Files.delete(legacy.toPath()); }
                 Field field = TouchCaptureView.class.getDeclaredField("router"); field.setAccessible(true);
                 route[0] = (ScreenControlRouter) field.get(view[0]);
                 view[0].controls.feedback = new ScreenControlFeedback(new ScreenControlFeedback.Backend() {
@@ -404,7 +412,7 @@ public final class ScreenControlsSmoke extends Instrumentation {
         profileEvent(view, time + 12, MotionEvent.ACTION_UP, 300, 500, 0, 1);
         check(view.unbufferedDispatchRequestsForDiagnostics() == requests + 4 && route.owner() == ScreenControlRouter.Owner.NONE,
                 "invalid pointer abort never adds request");
-        for (String id : new String[] {"xbox.b.slide", "xbox.x.slide_lr", ScreenControls.MODE_ID}) {
+        for (String id : new String[] {"xbox.b.slide", ScreenControls.MODE_ID}) {
             ControlRect rect = view.controls.rects().get(id);
             long before = view.unbufferedDispatchRequestsForDiagnostics();
             profileEvent(view, time, MotionEvent.ACTION_DOWN, rect.x + 5, rect.y + 5, 0, 1);
@@ -532,40 +540,6 @@ public final class ScreenControlsSmoke extends Instrumentation {
         screenshot("health");
     }
 
-    private void lrRuntimeConfig() {
-        main(() -> {
-            var output = new java.util.ArrayList<GamepadStateSubmission>();
-            var controls = new ScreenControls(surface, output::add);
-            controls.feedback = new ScreenControlFeedback(new ScreenControlFeedback.Backend() {
-                public int apiLevel() { return 29; }
-                public boolean available() { return false; }
-                public void predefinedClick(ScreenControlFeedback.Event event) { }
-                public void oneShot(ScreenControlFeedback.Event event, long ms, int amplitude) { }
-                public void legacy(ScreenControlFeedback.Event event, long ms) { }
-            });
-            byte[] bytes = java.util.HexFormat.of().parseHex("5250435402010000070000000000000001000000000000000200000000000000020000000100010c07001e00190090010200020e78001e00140019009001");
-            check(controls.config.accept(ControlConfigProtocol.decode(bytes, bytes.length)), "production adapter v2 defaults");
-            String id = "xbox.x.slide_lr";
-            float density = surface.getResources().getDisplayMetrics().density;
-            long now = SystemClock.uptimeMillis();
-            MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 100, 100, 0);
-            controls.down(id, down); down.recycle();
-            var p = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-            p.putLong(24, 3).putShort(54, (short)100).putShort(40, (short)15);
-            check(controls.config.accept(ControlConfigProtocol.decode(bytes, bytes.length)), "production adapter atomic B+X update during contact");
-            MotionEvent move = MotionEvent.obtain(now, now+1, MotionEvent.ACTION_MOVE, 100+4*density, 100, 0);
-            controls.touch(id, move); move.recycle();
-            check(controls.instances.get(id).lrGesture.action()==SlideControlLRGesture.Action.SLIDE_RIGHT, "production active gesture keeps right3");
-            controls.cancel();
-            down = MotionEvent.obtain(now, now+2, MotionEvent.ACTION_DOWN, 100, 100, 0); controls.down(id,down); down.recycle();
-            move = MotionEvent.obtain(now, now+3, MotionEvent.ACTION_MOVE, 100+4*density, 100, 0); controls.touch(id,move); move.recycle();
-            check(controls.instances.get(id).lrGesture.action()==SlideControlLRGesture.Action.NEUTRAL, "production next DOWN uses right10");
-            move = MotionEvent.obtain(now, now+4, MotionEvent.ACTION_MOVE, 100+10*density, 100, 0); controls.touch(id,move); move.recycle();
-            check(controls.instances.get(id).lrGesture.action()==SlideControlLRGesture.Action.SLIDE_RIGHT, "production new right10 commits");
-            check(controls.config.gesture(ControlConfigProtocol.B_ID,1,null).upThresholdPx==1.5f, "production B in same snapshot");
-            controls.cancel();
-        });
-    }
     private void lrPolicyAndScheduling() throws Exception {
         var calls = new java.util.ArrayList<String>();
         int[] api = {34};
@@ -582,11 +556,8 @@ public final class ScreenControlsSmoke extends Instrumentation {
             public void legacy(ScreenControlFeedback.Event event, long ms) { record(event + ":" + ms); }
         });
         main(() -> {
-            check(surface.controls.definitions.size() == 3
-                            && surface.controls.instances.containsKey("xbox.b.slide")
-                            && surface.controls.instances.containsKey("xbox.x.slide_lr")
-                            && surface.controls.instances.containsKey(ScreenControls.MODE_ID),
-                    "B, LR and Mode production layout registry");
+            check(surface.controls.instances.keySet().equals(java.util.Set.of("xbox.b.slide", ScreenControls.MODE_ID)),
+                    "only B and Mode have production instances");
             check(surface.controls.definitions.get(0).feedbackStyle == ScreenControlFeedback.Style.STRONG_ONE_SHOT,
                     "B definition retains strong feedback");
             for (int level : new int[] {25, 26, 28, 29, 36}) {
@@ -657,110 +628,6 @@ public final class ScreenControlsSmoke extends Instrumentation {
                 real.emit(ScreenControlFeedback.Event.DIRECTION_COMMIT, ScreenControlFeedback.Style.SYSTEM_CLICK);
             });
         } finally { main(() -> lr[0].cancel()); }
-    }
-    private void lrProduction() throws Exception {
-        String id = "xbox.x.slide_lr";
-        var feedbackEvents = new java.util.ArrayList<ScreenControlFeedback.Event>();
-        ScreenControlFeedback original = surface.controls.feedback;
-        boolean[] fail = {false};
-        main(() -> surface.controls.feedback = new ScreenControlFeedback(new ScreenControlFeedback.Backend() {
-            public boolean available() { return true; }
-            public int apiLevel() { return 36; }
-            public void predefinedClick(ScreenControlFeedback.Event e) {
-                feedbackEvents.add(e); if (fail[0]) throw new IllegalStateException("LR test failure");
-            }
-            public void oneShot(ScreenControlFeedback.Event e, long ms, int amplitude) { throw new AssertionError("LR must use SYSTEM_CLICK"); }
-            public void legacy(ScreenControlFeedback.Event e, long ms) { throw new AssertionError("LR unexpected legacy"); }
-        }));
-        try {
-            ControlRect[] bounds = new ControlRect[1];
-            main(() -> {
-                bounds[0] = surface.controls.rects().get(id);
-                check(bounds[0].valid(surface.getWidth(), surface.getHeight()), "production X saved rectangle bounded");
-                ControlRect defaultRect = surface.controls.instances.get(id).definition.defaultRect(surface.getWidth(), surface.getHeight());
-                check(defaultRect.valid(surface.getWidth(), surface.getHeight()) && defaultRect.width == defaultRect.height,
-                        "production X bounded default square");
-                check(pixel(bounds[0]) == 0xFF00C853, "production X idle solid green");
-                android.util.Log.i("RightpadSmoke", "X_LAYOUT view=" + surface.getWidth() + "x" + surface.getHeight()
-                        + " rect=" + bounds[0].x + "," + bounds[0].y + "," + bounds[0].width + "," + bounds[0].height);
-            });
-            float x = bounds[0].x + bounds[0].width / 2f, y = bounds[0].y + bounds[0].height / 2f;
-            float density = activity.getResources().getDisplayMetrics().density;
-            ScreenControlInstance c = surface.controls.instances.get(id);
-            long baseline = sequence();
-            event(MotionEvent.ACTION_DOWN, x, y, false);
-            main(() -> check(c.active() && c.neutral() && pixel(bounds[0]) == 0xFFFF3B30, "X pending red no BASE"));
-            event(MotionEvent.ACTION_UP, x, y, false);
-            SystemClock.sleep(80);
-            main(() -> check(c.neutral() && pixel(bounds[0]) == 0xFF00C853 && feedbackEvents.size() == 1, "X Tap release green and one feedback"));
-            event(MotionEvent.ACTION_DOWN, x, y, false);
-            main(() -> {
-                verifyExternalTouchIsolation(id);
-                long now = SystemClock.uptimeMillis();
-                MotionEvent release = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_MOVE, x - 60, y, 0);
-                release.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                release.addBatch(now + 1, x, y, 1, 1, 0);
-                release.setAction(MotionEvent.ACTION_UP);
-                check(release.getHistorySize() == 1, "LR release-history fixture");
-                surface.dispatchTouchEvent(release); release.recycle();
-                check(c.lrGesture.state() == SlideControlLRGesture.State.TAP_PULSE && feedbackEvents.size() == 2,
-                        "LR UP history cannot commit a new direction or feedback");
-            });
-            SystemClock.sleep(80);
-            float[][] moves = {{-12 * density, 0}, {3 * density, 0}, {0, -2 * density}};
-            SlideControlLRGesture.Action[] directions = {SlideControlLRGesture.Action.SLIDE_LEFT,
-                    SlideControlLRGesture.Action.SLIDE_RIGHT, SlideControlLRGesture.Action.SLIDE_UP};
-            for (int i = 0; i < moves.length; i++) for (boolean design : new boolean[] {false, true}) {
-                final int index = i;
-                main(feedbackEvents::clear);
-                event(MotionEvent.ACTION_DOWN, x, y, false);
-                if (design) {
-                    long until = SystemClock.uptimeMillis() + 2000;
-                    boolean[] held = {false};
-                    do {
-                        main(() -> held[0] = c.lrGesture.action() == SlideControlLRGesture.Action.BASE);
-                        if (held[0]) break;
-                        SystemClock.sleep(20);
-                    } while (SystemClock.uptimeMillis() < until);
-                    check(held[0], "X production LongPress");
-                }
-                fail[0] = design;
-                event(MotionEvent.ACTION_MOVE, x + moves[i][0], y + moves[i][1], false);
-                main(() -> check(c.lrGesture.action() == directions[index] && pixel(bounds[0]) == 0xFFFF3B30,
-                        "production LR direction/Design A despite feedback failure"));
-                event(MotionEvent.ACTION_MOVE, 600, 1200, false);
-                main(() -> check(c.lrGesture.action() == directions[index], "X owner retained outside rect"));
-                event(design ? MotionEvent.ACTION_CANCEL : MotionEvent.ACTION_UP, 600, 1200, false);
-                main(() -> check(c.neutral() && feedbackEvents.equals(List.of(ScreenControlFeedback.Event.PRESS,
-                        ScreenControlFeedback.Event.DIRECTION_COMMIT)), "LR UP/CANCEL neutral, exactly two feedback attempts"));
-                fail[0] = false;
-            }
-            event(MotionEvent.ACTION_DOWN, x, y, false);
-            event(MotionEvent.ACTION_MOVE, x + 3 * density, y, false);
-            main(() -> {
-                long now = SystemClock.uptimeMillis();
-                MotionEvent.PointerProperties[] properties = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()};
-                MotionEvent.PointerCoords[] coordinates = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()};
-                for (int i = 0; i < 2; i++) { properties[i].id = i; properties[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
-                    coordinates[i].x = x + i; coordinates[i].y = y; coordinates[i].pressure = 1; }
-                MotionEvent second = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT),
-                        2, properties, coordinates, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
-                surface.dispatchTouchEvent(second); second.recycle();
-                check(neutral(), "second pointer safety clears X and B");
-            });
-            check(sequence() == baseline, "X gestures never create Mouse Touch packets");
-            openEditor();
-            ControlRect beforeB = currentRect();
-            drag(x, y, 20, -20);
-            main(() -> {
-                check(surface.controls.layout.selectedId().equals(id), "generic editor selects X");
-                button("Save").performClick();
-                ControlRect bx = rect(), xx = surface.controls.rects().get(id);
-                check(bx.x == beforeB.x && bx.y == beforeB.y && bx.width == beforeB.width && bx.height == beforeB.height,
-                        "X Save preserves B rect");
-                check(xx.x == bounds[0].x + 20 && xx.y == bounds[0].y - 20, "X editor move persisted");
-            });
-        } finally { main(() -> { surface.controls.feedback = original; surface.stopCapture("lr_smoke_cleanup"); }); }
     }
     private void touchpadConfirmPolicy() {
         main(() -> {
@@ -941,7 +808,7 @@ public final class ScreenControlsSmoke extends Instrumentation {
     }
     private void verifyExternalTouchIsolation(String id) {
         // Reproduce the historical foreign DOWN -> test UP interference at the
-        // Window entry point while a synthetic B/X contact owns the real View.
+        // Window entry point while a synthetic B contact owns the real View.
         long baseline = sequenceOnMain();
         int before = externalTouchEvents;
         long now = SystemClock.uptimeMillis();

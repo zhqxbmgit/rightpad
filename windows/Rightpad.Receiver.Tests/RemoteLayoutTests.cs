@@ -19,7 +19,7 @@ internal static class RemoteLayoutTests
         .Append(("RPLY real UDP multiplex on existing sender/receiver workers", Loopback))
         .Append(("RPLY Runtime Stop immediately invalidates editor capability", RuntimeLifecycle));
     private static readonly LayoutItem[] Items = [new("xbox.b.slide", "B", 0, new(700, 500, 150, 900)),
-        new("xbox.x.slide_lr", "X", 0, new(0,400,60,1200)), new("rightpad.input.mode", "Mode", 0, new(400,500,200,900)),
+        new("rightpad.input.mode", "Mode", 0, new(400,500,200,900)),
         new("settings", "设置", 1, new(800,20,40,40))];
     private static LayoutMessage Snapshot(ulong request = 1, ulong serial = 1) => new(128, 0, 0, 99, 123, 2, 1, 0, request, 1, serial, 0, 1000, 2000, Items);
     private static long Seconds(double value) => (long)(value * Stopwatch.Frequency);
@@ -57,7 +57,8 @@ internal static class RemoteLayoutTests
             Check(receiver.Layout.Begin(2,current,Items.Where(i=>i.Flags==0).ToArray(),Stopwatch.GetTimestamp()),"real route Try");
             var trial=RemoteLayoutProtocol.Decode((await phone.ReceiveAsync(stop.Token)).Buffer)!;
             Equal((byte)2,trial.Kind,"complete Try through existing worker");
-            Equal(3,trial.Items.Length,"all registered editable controls");
+            Check(trial.Items.Select(i => i.Id).SequenceEqual(new[] { "xbox.b.slide", "rightpad.input.mode" }),
+                "the layout editor submits only B and Mode");
             var applied=current with { State=2,Transaction=1,Next=2,Remaining=60000,Serial=2,Request=trial.Request };
             await phone.SendAsync(RemoteLayoutProtocol.Encode(applied),receiver.LocalEndpoint,stop.Token);
             while(receiver.Layout.Capture(Stopwatch.GetTimestamp()).Snapshot?.State!=2) await Task.Delay(5,stop.Token);
@@ -77,7 +78,7 @@ internal static class RemoteLayoutTests
             Equal(run,RemoteLayoutProtocol.Decode(RemoteLayoutProtocol.Encode(unsigned))!.Run,"existing uint64 run domain");
         }
         byte[] bytes = RemoteLayoutProtocol.Encode(Snapshot());
-        Equal("设置", RemoteLayoutProtocol.Decode(bytes)!.Items[3].Label, "UTF8");
+        Equal("设置", RemoteLayoutProtocol.Decode(bytes)!.Items[2].Label, "UTF8");
         for (int n=0; n<bytes.Length; n++) Check(RemoteLayoutProtocol.Decode(bytes[..n]) is null, "all truncations");
         Check(RemoteLayoutProtocol.Decode([..bytes, 0]) is null, "trailing");
         foreach (int offset in new[] { 4,5,6,7,84,85,86,87 })

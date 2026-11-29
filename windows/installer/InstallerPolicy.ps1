@@ -38,8 +38,9 @@ function Remove-InstalledStartup([string]$Program) {
 }
 
 function Assert-ReceiverClosed([string]$Program) {
-    foreach ($process in Get-Process -Name 'Rightpad.Receiver' -ErrorAction SilentlyContinue) {
-        if (!$process.HasExited -and (!$process.Path -or $process.Path -ieq $Program)) {
+    $hosts = @($Program, (Join-Path (Split-Path -Parent $Program) 'Rightpad.Recovery.exe'))
+    foreach ($process in Get-Process -Name 'Rightpad.Receiver','Rightpad.Recovery' -ErrorAction SilentlyContinue) {
+        if (!$process.HasExited -and (!$process.Path -or $process.Path -in $hosts)) {
             throw 'Exit the installed rightpad Receiver using its tray menu first.'
         }
     }

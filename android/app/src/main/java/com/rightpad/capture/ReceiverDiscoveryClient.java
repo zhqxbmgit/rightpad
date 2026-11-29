@@ -21,6 +21,7 @@ import java.net.SocketTimeoutException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.concurrent.ThreadLocalRandom;
 
 final class ReceiverDiscoveryClient implements Closeable {
@@ -49,6 +50,9 @@ final class ReceiverDiscoveryClient implements Closeable {
     private final ConnectivityManager connectivity;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Listener listener;
+    private final Consumer<String> leftLabelListener;
+    private final int phoneModel = DiscoveryProtocol.phoneModel(android.os.Build.MODEL);
+    private volatile int batteryPercent = BatteryDisplay.UNKNOWN_PERCENT;
     private final Map<Network, Wifi> networks = new LinkedHashMap<>(); // UI callback ownership.
     private final Map<Network, LinkProperties> linkProperties = new LinkedHashMap<>();
     private final Map<Network, NetworkCapabilities> capabilities = new LinkedHashMap<>();
@@ -79,7 +83,11 @@ final class ReceiverDiscoveryClient implements Closeable {
         }
     };
     ReceiverDiscoveryClient(Context context, Listener listener) {
+        this(context, listener, null);
+    }
+    ReceiverDiscoveryClient(Context context, Listener listener, Consumer<String> leftLabelListener) {
         this.listener = listener;
+        this.leftLabelListener = leftLabelListener;
         connectivity = context.getSystemService(ConnectivityManager.class);
         worker = new Thread(this::run, "RightpadDiscovery");
         worker.start();
@@ -118,11 +126,18 @@ final class ReceiverDiscoveryClient implements Closeable {
         }
         worker.interrupt();
     }
+    void setBattery(int level, int scale) {
+        batteryPercent = BatteryDisplay.percent(level, scale);
+    }
     private void publish(DiscoverySelection selection, long epoch, Wifi selected) {
         InetSocketAddress target = selection.target;
         String id = selection.current == null ? null : selection.current.identity();
+        String label = selection.leftLabel;
         ui.post(() -> {
-            if (!closed && enabled && generation == epoch && wifi == selected) listener.changed(target, id);
+            if (!closed && enabled && generation == epoch && wifi == selected) {
+                listener.changed(target, id);
+                if (leftLabelListener != null) leftLabelListener.accept(label);
+            }
         });
     }
     private void run() {
@@ -131,7 +146,10 @@ final class ReceiverDiscoveryClient implements Closeable {
         Wifi selected = null;
         long epoch = -1, nonce = 0, started = 0, invalid = 0, lastError = -10000;
         boolean probeOutstanding = false;
-        byte[] buffer = new byte[DiscoveryProtocol.OFFER_SIZE + 1]; // Oversized datagrams cannot masquerade as 40 bytes.
+        InetAddress labelRequestedFrom = null;
+        boolean batterySent = false;
+        int maximum = leftLabelListener == null ? DiscoveryProtocol.OFFER_SIZE : DiscoveryProtocol.MAX_LABEL_REPLY;
+        byte[] buffer = new byte[maximum + 1]; // Keep oversized datagrams distinguishable after truncation.
         try {
             while (!closed) {
                 if (!enabled) { closeSocket(); nap(); continue; }
@@ -147,6 +165,8 @@ final class ReceiverDiscoveryClient implements Closeable {
                     selected = next;
                     epoch = nextEpoch;
                     probeOutstanding = false;
+                    labelRequestedFrom = null;
+                    batterySent = false;
                     schedule.reset(now);
                     started = now;
                     Log.i(TAG, "Searching foregroundReadyMs=" + now + " confirmationRequired=" + (selection.current != null));
@@ -159,7 +179,7 @@ final class ReceiverDiscoveryClient implements Closeable {
                     started = now;
                     schedule.reset(now);
                     publish(selection, epoch, selected);
-                }
+                } else if (selection.expireLeftLabel(now)) publish(selection, epoch, selected);
                 if (selected == null) { nap(); continue; }
                 try {
                     if (socket == null) {
@@ -176,6 +196,8 @@ final class ReceiverDiscoveryClient implements Closeable {
                     DatagramSocket current = socket;
                     if (schedule.due(now, selection.current != null)) {
                         nonce = ThreadLocalRandom.current().nextLong();
+                        batterySent = false;
+                        labelRequestedFrom = null;
                         probeOutstanding = true;
                         byte[] probe = DiscoveryProtocol.discover(nonce);
                         // A failure of one destination must not suppress the other destination.
@@ -199,6 +221,12 @@ final class ReceiverDiscoveryClient implements Closeable {
                     DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
                     current.receive(packet);
                     if (!enabled || wifi != selected || generation != epoch) continue;
+                    long receivedAt = SystemClock.elapsedRealtime();
+                    if (packet.getPort() == DiscoveryProtocol.PORT && packet.getAddress().equals(labelRequestedFrom)
+                            && selection.acceptLeftLabel(buffer, packet.getLength(), nonce, packet.getAddress(), receivedAt)) {
+                        publish(selection, epoch, selected);
+                        continue;
+                    }
                     DiscoveryProtocol.Offer offer = probeOutstanding && packet.getPort() == DiscoveryProtocol.PORT
                             ? DiscoveryProtocol.offer(buffer, packet.getLength(), nonce) : null;
                     if (offer == null) {
@@ -206,7 +234,6 @@ final class ReceiverDiscoveryClient implements Closeable {
                         if (invalid == 1 || invalid % 1024 == 0) Log.w(TAG, "invalid_discovery_packet count=" + invalid);
                         continue;
                     }
-                    long receivedAt = SystemClock.elapsedRealtime();
                     if (selection.expire(receivedAt)) {
                         Log.i(TAG, "timeout -> Searching");
                         started = receivedAt;
@@ -219,6 +246,25 @@ final class ReceiverDiscoveryClient implements Closeable {
                                 + " timeToDiscoveryMs=" + (receivedAt - started));
                         started = 0;
                         publish(selection, epoch, selected);
+                        if (offer.hasBatteryStatus && !batterySent) {
+                            byte[] report = DiscoveryProtocol.batteryStatus(nonce, offer.receiverId, phoneModel,
+                                    leftLabelListener != null, batteryPercent);
+                            try {
+                                current.send(new DatagramPacket(report, report.length, packet.getSocketAddress()));
+                                batterySent = true;
+                            } catch (IOException | SecurityException ignored) {
+                                // The next regular discovery round will carry the current reading.
+                            }
+                        }
+                        if (leftLabelListener != null && offer.hasLeftLabel && !packet.getAddress().equals(labelRequestedFrom)) {
+                            byte[] query = DiscoveryProtocol.leftLabelRequest(nonce);
+                            try {
+                                current.send(new DatagramPacket(query, query.length, packet.getSocketAddress()));
+                                labelRequestedFrom = packet.getAddress();
+                            } catch (IOException | SecurityException ignored) {
+                                // Binding text is optional. The next normal discovery round can request it again.
+                            }
+                        }
                     }
                 } catch (SocketTimeoutException expected) {
                     // Recheck Wi-Fi, lifecycle and presence on the independent worker.

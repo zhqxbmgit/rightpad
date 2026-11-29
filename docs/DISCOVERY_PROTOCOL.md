@@ -1,8 +1,8 @@
 # Receiver Discovery Protocol v1
 
 rightpad automatically selects the local Windows Receiver on a trusted Wi-Fi LAN.
-The current product has one phone and two PCs at different locations; the PCs are
-not expected on the same LAN simultaneously. Opening the Android app requires no
+The left and right phones can select the same receiver concurrently. Each phone
+may find either of two PCs at different locations. Opening the Android app requires no
 IP entry, saved host list, PC selector or APK rebuild after Windows DHCP changes.
 There is no cloud, pairing, authentication or explicit disconnect.
 
@@ -26,14 +26,52 @@ including zero, is valid.
 | 32 | 2 | — | touchPort = 50000 |
 | 34 | 1 | — | touchProtocolVersion = 2 |
 | 35 | 1 | — | reserved = 0 |
-| 36 | 4 | — | capabilities = 0 |
+| 36 | 4 | — | capabilities (bit 0 supports the current left binding label, bit 2 requests a battery reading for this probe) |
 
 Receivers reject every invalid DISCOVER length/header/type/reserved field.
 Android additionally validates exact OFFER length, nonce, touch port, protocol
 and reserved fields. Unknown capabilities are ignored, without enabling behavior.
 Malformed and unknown datagrams increment discovery diagnostics, never Touch
-statistics. A 41-byte Android receive buffer prevents oversized replies from
-being truncated into an apparently valid 40-byte OFFER.
+statistics. Each Android receive buffer reserves one byte beyond the largest
+allowed datagram so truncation cannot turn an oversized packet into a valid one.
+
+### Current left binding label
+
+After accepting an OFFER with bit 0 set, a foreground left phone can send one
+unicast query to that source on port 50001 during the current probe round.
+Its 16 bytes follow DISCOVER with type 3 and the same nonce. The type 4 reply
+uses the same 16-byte header, followed by the 16-byte receiverId and 1–128
+bytes of single-line UTF-8 text. The receiver reads the committed left binding
+when it handles the query. Only the left phone requests this label.
+
+The left phone accepts text from the queried endpoint for the current nonce
+and selected receiverId. Text ages out after 2.5 seconds without a label reply.
+A reply cannot establish or renew the input route. Loss or change of the route,
+foreground restart or a receiver without the capability clears the label.
+The input surface continues to use the usual DISCOVER and OFFER with older peers.
+
+### Overview phone battery levels
+
+Opening or returning to the foreground Overview, or pressing its refresh button,
+requests one reading per connected handset. Windows sets bit 2 (0x04) on the
+next regular discovery OFFER for each phone that still owes a reading. A phone
+accepting that OFFER unicasts one 36-byte type 6 report to the selected receiver.
+The view also samples a phone that joins or reconnects while it is open. The report
+uses the v1 header, the probe nonce at bytes 8–15 and the selected receiverId
+at 16–31. Byte 32 identifies the model (1 Xiaomi 14, 2 Galaxy S21, 0 other),
+byte 33 the active hand (1 left, 2 right), byte 34 the Android battery
+percentage (0–100 or 255 for unknown), and byte 35 is zero. Charging phones
+follow the same rule. Bit 1 and the retired type 5 remain unused.
+
+Windows accepts the latest matching endpoint and nonce for 2.5 seconds. It asks
+on at most three distinct discovery probes per handset for a given refresh. A
+successful response, including an unknown percentage, ends that handset's requests.
+Subsequent regular discovery probes keep a displayed snapshot valid while the
+phone stays connected. A 2.5-second gap in discovery clears its display. Switching
+to another page or app, minimizing, or hiding the receiver cancels pending reads.
+Ordinary connection discovery continues. Known models keep their physical cards
+across hand changes. Other models use the reported hand. Missing levels show a dash.
+Older peers continue ordinary discovery without exchanging battery reports.
 
 **The authoritative Receiver address is the received OFFER datagram's source
 IPv4 address.** OFFER carries no IP or hostname. Neither endpoint enumerates

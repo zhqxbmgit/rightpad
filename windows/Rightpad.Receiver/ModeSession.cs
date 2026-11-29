@@ -62,6 +62,8 @@ internal sealed partial class ModeSession : IDisposable
     private bool menuEnvironmentFault;
     private readonly ModeMenu menu;
     private ModeKey? outputKey;
+    private static readonly ModeKey fnShoulder = ModeKeys.All.Single(k => k.Kind == ModeBindingKind.Gamepad && k.Id == "LB");
+    private bool fnModePress;
     // One open menu executes at most one slot action; the pulse completes (press
     // then release) before the single best-effort confirmation and the auto-close.
     private bool menuActionAccepted;
@@ -96,7 +98,7 @@ internal sealed partial class ModeSession : IDisposable
         ConfigureLeft(initial);
         settings.Published+=Configure;
     }
-    public string Status { get { lock(gate) return binding.Summary+" · "+(error is not null?"输出失败："+error:stopped?"已停止":!presence.Connected?"未连接":!armed?"等待同步 / 新接触":menu.Open?"菜单已打开 · 再点 Mode 关闭":held?"保持中（已提交）":"已释放"); } }
+    public string Status { get { lock(gate) return (held && fnModePress ? fnShoulder.Name : binding.Summary)+" · "+(error is not null?"输出失败："+error:stopped?"已停止":!presence.Connected?"未连接":!armed?"等待同步 / 新接触":menu.Open?"菜单已打开 · 再点 Mode 关闭":held?"保持中（已提交）":"已释放"); } }
     internal bool Held { get { lock(gate) return held; } }
     internal ulong Generation { get { lock(gate) return generation; } }
     internal uint Acknowledged { get { lock(gate) return ack; } }
@@ -123,10 +125,9 @@ internal sealed partial class ModeSession : IDisposable
     {
         lock(gate) {
             if(next.RunId!=presence.RunId || next.RemoteIp!=presence.RemoteIp || next.Connected!=presence.Connected) {
-                if(presence.Connected) {
-                    ClearLeftTaps();
-                    CloseLeftMenu();
-                }
+                fnActive = false;
+                if(presence.Connected || doubleTapAction == LeftDoubleTapAction.FnLayer) ClearLeftTaps();
+                if(presence.Connected) CloseLeftMenu();
                 Reset("presence_change");geometry=null;geometryAt=0;extended=false;
             }
             presence=next;
@@ -147,27 +148,34 @@ internal sealed partial class ModeSession : IDisposable
                     geometry=g;geometryAt=now;Reset("layout_changed");Reply(now,true);return;
                 }
                 geometry=g;geometryAt=now;
-            } else if(extended || binding.Purpose==ModePurpose.GestureBinding) return;
+            } else if(extended || binding.Purpose is ModePurpose.GestureBinding or ModePurpose.FireAndAim) return;
             if(packet.Phase==ModeContactPhase.Idle && ack==0) {
-                bool nextArmed=binding.Purpose!=ModePurpose.GestureBinding || packet.Revision==revision && geometry?.Error(binding.Gesture) is null;
+                bool nextArmed=binding.Purpose switch {
+                    ModePurpose.GestureBinding => packet.Revision==revision && geometry?.Error(binding.Gesture) is null,
+                    ModePurpose.FireAndAim => packet.Revision==revision && geometry is not null,
+                    _ => true
+                };
                 if(!armed && nextArmed) log?.Invoke($"mode_sync: version={(extended?2:1)} revision={revision} geometry={geometry?.Identity??0} purpose={binding.Purpose}");
                 armed=nextArmed;
                 seen=now;Reply(now,true);return;
             }
             if(packet.Phase==ModeContactPhase.Cancel) { Reset("cancel");Reply(now,true);return; }
+            if(binding.Purpose==ModePurpose.FireAndAim) return; // Only type 12 carries the origin and raw contact identity.
             if(!armed || (error is not null && !menuEnvironmentFault)) return;
             if(packet==last && packet.Sequence==ack) { seen=now;Reply(now,false);return; }
             if(packet.Sequence!=ack+1 || packet.Sequence==0) { Reply(now,true);return; }
             if(packet.Phase==ModeContactPhase.Down) {
                 if(touching || packet.Contact!=contact+1 || packet.Contact==0) return;
-                if(gesturePulse || held && binding.Purpose==ModePurpose.GestureBinding) return;
+                if(gesturePulse || held && (fnModePress || binding.Purpose==ModePurpose.GestureBinding)) return;
                 if(binding.Purpose==ModePurpose.GestureBinding && (packet.Revision!=revision || geometry is null || geometry.Error(binding.Gesture) is not null)) {
                     Reset("gesture_not_synchronized");Reply(now,true);return;
                 }
                 if(binding.Purpose==ModePurpose.SingleBinding && held && binding.Behavior==ModePressBehavior.Momentary) return; // Finish the previous short press first.
                 contact=packet.Contact;touching=true;
+                fnModePress=fnActive;
                 contactBinding=binding;contactRevision=packet.Revision;closeContact=menu.Open;
                 if(closeContact) {CloseMenu();SetHeld(false);}
+                else if(fnModePress) SetHeld(true,fnShoulder);
                 else if(binding.Purpose==ModePurpose.GestureBinding) { /* Selection only; UP is the sole commit. */ }
                 else if(binding.Purpose==ModePurpose.ShortcutMenu) ToggleMenu();
                 else if(binding.Behavior==ModePressBehavior.Toggle) SetHeld(!held);
@@ -175,7 +183,7 @@ internal sealed partial class ModeSession : IDisposable
             } else if(packet.Phase==ModeContactPhase.Up) {
                 if(!touching || packet.Contact!=contact) return;
                 touching=false;
-                if(contactBinding?.Purpose==ModePurpose.GestureBinding && !closeContact) {
+                if(!fnModePress && contactBinding?.Purpose==ModePurpose.GestureBinding && !closeContact) {
                     if(packet.Revision!=contactRevision) {Reset("gesture_snapshot_mismatch");Reply(now,true);return;}
                     if(packet.Selection is >=1 and <=3) {
                         var action=contactBinding.Gesture[packet.Selection-1];
@@ -184,7 +192,7 @@ internal sealed partial class ModeSession : IDisposable
                     }
                 }
                 contactBinding=null;closeContact=false;
-                if(binding.Purpose==ModePurpose.SingleBinding && binding.Behavior==ModePressBehavior.Momentary && now>=releaseAt) SetHeld(false);
+                if((fnModePress || binding.Purpose==ModePurpose.SingleBinding && binding.Behavior==ModePressBehavior.Momentary) && now>=releaseAt) SetHeld(false);
             } else return;
             last=packet;ack=packet.Sequence;seen=now;
             if(error is not null) Reset("output_error");
@@ -207,7 +215,7 @@ internal sealed partial class ModeSession : IDisposable
             else if(!gamepad(next?key.Gamepad:default)) throw new IOException("Xbox360 backend unavailable / submission failed");
             held=next;outputKey=next?key:null;
             if(next) releaseAt=clock()+Stopwatch.Frequency/40;
-            log?.Invoke($"mode_output: binding={key.Id} held={held} behavior={binding.Behavior}");
+            log?.Invoke($"mode_output: binding={key.Id} held={held} behavior={(fnModePress ? ModePressBehavior.Momentary : binding.Behavior)}");
         } catch(Exception e) {
             menuEnvironmentFault=false; // A device release failure must keep its output latch.
             error=e.Message;
@@ -232,7 +240,9 @@ internal sealed partial class ModeSession : IDisposable
         if(menu.Open && now>=presentationUntil) {error="菜单显示未响应，已恢复正常输入";menuEnvironmentFault=true;Reset("menu_presentation_timeout");}
         if(held && outputKey?.Kind==ModeBindingKind.Gamepad && !gamepadReady()) { Reset("gamepad_unavailable");error="Xbox360 backend unavailable"; }
         if(armed && Stopwatch.GetElapsedTime(seen,now)>=Lease) Reset("lease_expired");
-        if(held && now>=releaseAt && (gesturePulse || menu.Open || binding.Purpose==ModePurpose.ShortcutMenu || (!touching && binding.Behavior==ModePressBehavior.Momentary))) {
+        bool releaseDue = fnModePress ? !touching :
+            gesturePulse || menu.Open || binding.Purpose==ModePurpose.ShortcutMenu || (!touching && binding.Behavior==ModePressBehavior.Momentary);
+        if(held && now>=releaseAt && releaseDue) {
             bool pulse=menu.Open && menuActionAccepted;
             SetHeld(false);
             gesturePulse=false;
@@ -250,15 +260,17 @@ internal sealed partial class ModeSession : IDisposable
         replyAt=now+Stopwatch.Frequency/10;
         // v1 remains available for old clients and old uses. A gesture purpose
         // never advertises a usable legacy stream or interprets type8 as actions.
-        if(!extended) send(IPAddress.Parse(presence.RemoteIp),ModeProtocol.Reply(run,generation,ack,armed && binding.Purpose!=ModePurpose.GestureBinding));
+        if(!extended) send(IPAddress.Parse(presence.RemoteIp),ModeProtocol.Reply(run,generation,ack,armed && binding.Purpose is ModePurpose.SingleBinding or ModePurpose.ShortcutMenu));
         send(IPAddress.Parse(presence.RemoteIp),ModeGestureProtocol.Reply(run,generation,ack,armed,binding,revision,geometry?.Identity??0));
     }
     private void Reset(string reason)
     {
         CloseMenu();
         SetHeld(false);
+        if(aimOwnsMotion) AbortAimMotion?.Invoke();
+        aimOwnsMotion=false;lastAimEdge=null;
         touching=held=armed=false;ack=contact=0;last=default;releaseAt=replyAt=0;
-        contactBinding=null;contactRevision=0;gesturePulse=closeContact=false;
+        contactBinding=null;contactRevision=0;gesturePulse=closeContact=fnModePress=false;
         generation=(ulong)Interlocked.Increment(ref generationSource);
         log?.Invoke($"mode_reset: reason={reason} generation={generation}");
     }
@@ -330,12 +342,19 @@ internal sealed partial class ModeSession : IDisposable
     }
     internal void CancelTouch()
     {
-        lock(gate) { menu.CancelTouch(); leftMenuTap.Reset(); freshTouch=true; }
+        lock(gate) {
+            if(aimOwnsMotion || FnAimContact) Reset("touch_cancel");
+            menu.CancelTouch(); leftMenuTap.Reset(); freshTouch=true;
+        }
     }
     internal void RouteTouch(TouchPacket packet,RuntimeSettings snapshot,Action movement,Action gestures)
     {
         lock(gate) {
             if(stopped) return;
+            // Raw sequence ordering is shared across both owners. New ordinary input
+            // can arrive before a lost aim UP is retried.
+            if((touching && aimOwnsMotion) || FnAimContact) Reset("touch_supersedes_aim");
+            aimOwnsMotion=false;
             if(leftMenu.Open) {
                 movement();
                 // A fresh right-hand tap closes the left menu and uses the normal

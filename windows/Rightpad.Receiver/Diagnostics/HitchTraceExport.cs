@@ -106,7 +106,7 @@ internal static class HitchTraceExport
         b.AppendLine("AUTO HITCH DETECTION: NOT IMPLEMENTED\nMOTION TUNING: UNCHANGED");
         b.AppendLine("Android and Windows clocks are unsynchronized. NO Android-to-Windows one-way latency is computed.");
         b.AppendLine("AndroidSample: accepted samples only, within runtime/sender/session; duplicates remain zero, backwards intervals omitted (raw values remain in trace.csv). Rejected samples remain in trace.csv.");
-        b.AppendLine("WindowsUdpReceive: all Touch-path datagrams, including heartbeat, malformed and rejected; B/X and config datagrams excluded.");
+        b.AppendLine("WindowsUdpReceive: all Touch-path datagrams, including heartbeat, malformed and rejected; gamepad and config datagrams excluded.");
         b.AppendLine("Windows series do not cross Runtime runs. Idle/contact gaps ARE included; native submit occurs only for nonzero dx/dy. Gaps are observations, not root-cause findings.");
         b.AppendLine("PlayoutTick atQpc is actual observation, deadlineQpc is scheduled deadline; Output includes zero deltas. NativeSubmit atQpc/endQpc bracket the managed native adapter call, not game consumption or individual HID reports.");
         b.AppendLine("Snapshot ordinal is append order. recordedQpc defines retention; atQpc defines Windows intervals. Native status is API success/failure. Event 0 and unused fields mean not applicable; Invalid datagram identity fields are untrusted raw header bytes when present.");

@@ -81,11 +81,54 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     public bool RestartRequired => running && !DirectReconstruction && (ActiveTauMs != Settings.CommittedSettings.SmoothingTauMs ||
         ActiveSupportMs != Settings.CommittedSettings.SmoothingSupportMs);
     public bool CanRestart => RestartRequired && !Settings.IsSaving && !busy && !IsRestarting;
-    public ReceiverPage CurrentPage { get => currentPage; set => Set(ref currentPage, value); }
+    public ReceiverPage CurrentPage
+    {
+        get => currentPage;
+        set
+        {
+            if (currentPage == value) return;
+            Set(ref currentPage, value);
+            UpdateBatteryView();
+        }
+    }
     internal RemoteLayoutClient? LayoutClient => runtime.Layout;
     public SettingsViewModel Settings { get; } = settings;
     public string ModeStatus => runtime.ModeStatus;
-    public string LeftConnection => runtime.LeftHandConnected ? "左手机已连接" : "等待左手机";
+    private byte? leftPercent, rightPercent;
+    private bool windowForeground;
+    private PhoneBatteryLevels? visibleBatteries;
+    private string leftDevice = "三星 Galaxy S21", rightDevice = "小米 14";
+    public string LeftDeviceName => leftDevice;
+    public string RightDeviceName => rightDevice;
+    // WPF binds these values directly to the width of the icon's 100-unit fill track.
+    public double? LeftBatteryPercent => leftPercent;
+    public double? RightBatteryPercent => rightPercent;
+    public bool CanRefreshBatteries => visibleBatteries is not null;
+    internal void SetWindowForeground(bool value)
+    {
+        if (windowForeground == value) return;
+        windowForeground = value;
+        UpdateBatteryView();
+    }
+
+    internal void UpdateBatteryView(bool refresh = false)
+    {
+        var levels = windowForeground && CurrentPage == ReceiverPage.Overview ? runtime.PhoneBatteries : null;
+        if (levels != visibleBatteries)
+        {
+            visibleBatteries?.SetOverviewActive(false);
+            visibleBatteries = levels;
+            visibleBatteries?.SetOverviewActive(true);
+            Changed(nameof(CanRefreshBatteries));
+        }
+        else if (refresh) levels?.SetOverviewActive(true, refresh: true);
+
+        var batteries = levels?.Read(Stopwatch.GetTimestamp()) ?? default;
+        Set(ref leftPercent, batteries.Left?.Percent, nameof(LeftBatteryPercent));
+        Set(ref rightPercent, batteries.Right?.Percent, nameof(RightBatteryPercent));
+        Set(ref leftDevice, batteries.Left?.Model == 0 ? "左手手机" : "三星 Galaxy S21", nameof(LeftDeviceName));
+        Set(ref rightDevice, batteries.Right?.Model == 0 ? "右手手机" : "小米 14", nameof(RightDeviceName));
+    }
     public StartupViewModel Startup { get; } = startup;
     public RuntimeStatsViewModel Stats { get; } = new();
     public string ActionText => running ? "停止接收器" : starting ? "取消启动" : "启动接收器";
@@ -114,6 +157,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     {
         var snapshot = runtime.CaptureSnapshot();
         Stats.Refresh(snapshot, Stopwatch.GetTimestamp());
+        if (windowForeground && CurrentPage == ReceiverPage.Overview) UpdateBatteryView();
         Set(ref activeTouchModeText, snapshot.ActiveTouchMode is { } active
             ? "Active：" + TouchModes.Label(active) : "Active：" + (runtime.UsesLocalTouchMode ? snapshot.RuntimeState.ToString() : "开发模式 " + snapshot.MotionModeName), nameof(ActiveTouchModeText));
         Set(ref pendingTouchModeText, snapshot.PendingTouchMode is { } pending
@@ -126,7 +170,6 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         Set(ref canToggle, !busy && snapshot.RuntimeState != ReceiverState.Stopping, nameof(CanToggle));
         Settings.RefreshNotice();
         Changed(nameof(ModeStatus));
-        Changed(nameof(LeftConnection));
         Settings.Cz1.Refresh(runtime.CaptureCz1State(), runtime.CaptureCz1CadenceState());
         foreach (string name in new[] { nameof(ActiveTauMs), nameof(ActiveSupportMs), nameof(ActiveMotionText),
             nameof(RestartRequired), nameof(CanRestart),
@@ -140,13 +183,16 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         try { await runtime.StartAsync(); }
         finally { busy = false; Refresh(); }
     }
-    public async Task ToggleAsync()
+    public async Task ToggleAsync(Func<bool> confirmStop)
     {
         if (!CanToggle) return;
+        bool stop = !IsStopped;
+        long runId = runtime.CaptureSnapshot().RunId;
         busy = true; Refresh();
         try
         {
-            if (running || starting) await runtime.StopAsync(); else await runtime.StartAsync();
+            if (!stop) await runtime.StartAsync();
+            else if (confirmStop() && runtime.CaptureSnapshot().RunId == runId) await runtime.StopAsync();
         }
         finally { busy = false; Refresh(); }
     }

@@ -4,6 +4,7 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        if (DailyRecoveryTests.IsFixture) return DailyRecoveryTests.RunFixture();
         if (args.Length == 3 && args[0] == "--shared-phone-loopback")
         {
             await GamepadSessionTests.SharedJavaPhones(args[1], args[2]);
@@ -82,6 +83,7 @@ internal static class Program
             .. ReceiverTouchModeTests.Cases,
             .. MotionUiCleanupTests.Cases,
             .. NormalGuiStartupTests.Cases,
+            .. DailyRecoveryTests.Cases,
             .. HitchTraceTests.Cases,
             .. Mr1MotionTests.Cases.Select(test => (test.Name, Sync(test.Run))),
             .. Mf1ReconstructionTests.Cases.Select(test => (test.Name, Sync(test.Run))),
@@ -153,6 +155,10 @@ internal static class Program
             ("discovery other receive SocketException propagates", DiscoveryTests.NonResetReceiveFailure),
             ("discovery identity persistence / atomic create and repair", DiscoveryTests.Identity),
             ("discovery unicast nonce / invalid / repeated / shutdown", DiscoveryTests.Responder),
+            ("left phone reads the current committed binding over discovery", DiscoveryTests.LeftLabel),
+            ("on-demand phone battery offers over discovery", DiscoveryTests.BatteryLevels),
+            ("overview snapshots, quiet discovery, reconnection and bounded retries", Sync(DiscoveryTests.BatteryDemand)),
+            ("battery demand follows foreground, navigation and receiver restarts", DiscoveryTests.BatteryViewLifecycle),
             ("discovery runtime readiness / independent touch / bind failures / release", DiscoveryTests.RuntimeLifecycle),
             ("discovery stops and releases on Runtime output error", DiscoveryTests.RuntimeErrorCleanup),
             ("production Virtual HID default / explicit development overrides", Sync(VirtualHidTests.Arguments)),
@@ -286,6 +292,7 @@ internal static class Program
             ("tray Closing hides without runtime/UDP cleanup", Sync(TrayApplicationBehaviorTests.ClosingHidesWithoutCleanup)),
             ("tray explicit Exit allows Closing", Sync(TrayApplicationBehaviorTests.ExplicitExitAllowsClosing)),
             ("tray Exit runtime/settings/resource cleanup", TrayApplicationBehaviorTests.ExitCleansUp),
+            ("tray dismissed Exit preserves control and permits a later request", TrayApplicationBehaviorTests.DismissedExitPreservesControl),
             ("tray restore hidden window", Sync(TrayApplicationBehaviorTests.RestoreHidden)),
             ("tray restore minimized window", Sync(TrayApplicationBehaviorTests.RestoreMinimized)),
             ("flight snapshot formatting / timestamps / counters", FlightRecorderTests.FormattingAndTimestamps),
@@ -346,6 +353,7 @@ internal static class Program
         [
             .. MouseStartupRecoveryTests.Cases,
             .. NormalGuiStartupTests.Cases,
+            .. DailyRecoveryTests.Cases,
             ("GUI default / explicit dev entries", Sync(SettingsTests.Entry)),
             ("normal GUI M-R1 and explicit historical overrides", Sync(SettingsTests.ProductMotion)),
             ("legacy cadence cannot override normal GUI default", SettingsTests.LegacyCadence),

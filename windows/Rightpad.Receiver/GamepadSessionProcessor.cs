@@ -22,10 +22,12 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
     private readonly Func<long> clock = timestamp ?? Stopwatch.GetTimestamp;
     private bool failed, stopped;
     private bool inputModal, awaitingNeutral;
+    private bool? screenContactFn;
     internal void SetInputModal(bool active)
     {
         lock(gate) {
             if(active) awaitingNeutral=state!=XboxGamepadState.Neutral;
+            screenContactFn = null;
             inputModal=active;Neutral(active?"menu_enter":"menu_exit");
         }
     }
@@ -38,13 +40,17 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
         lock (gate)
         {
             bool newRun = authority.RunId != presence.RunId;
-            if (newRun || !presence.Connected || authority.RemoteIp != presence.RemoteIp) Neutral("presence_change");
+            if (newRun || !presence.Connected || authority.RemoteIp != presence.RemoteIp)
+            {
+                screenContactFn = null;
+                Neutral("presence_change");
+            }
             if (newRun) {sequence = null;awaitingNeutral=false;}
             // Disconnect/reconnect of the same run retains its watermark: late duplicates cannot re-press.
             authority = presence;
         }
     }
-    public bool Process(GamepadStatePacket packet, IPAddress source, long now)
+    public bool Process(GamepadStatePacket packet, IPAddress source, long now, bool fnActive = false)
     {
         lock (gate)
         {
@@ -70,21 +76,22 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
             }
             stats = stats with { Accepted = stats.Accepted + 1 };
             log?.Invoke($"gamepad_received: senderRunId={packet.SenderRunId:X16} sequence={packet.Sequence} buttons={(ushort)packet.State.Buttons} minimumDwellMs={packet.MinimumDwellMs} forceNeutral={packet.ForceNeutral} atTicks={now}");
-            if (packet.ForceNeutral) { Neutral("force_neutral"); return !failed; }
-            if (packet.State == XboxGamepadState.Neutral && now < minimumDwellUntil)
+            if (packet.ForceNeutral) { screenContactFn = null; Neutral("force_neutral"); return !failed; }
+            var next = MapScreenState(packet.State, fnActive);
+            if (next == XboxGamepadState.Neutral && now < minimumDwellUntil)
             {
-                pendingState = packet.State;
+                pendingState = next;
                 WakeDeadline();
                 return true;
             }
             pendingState = null;
             // Zero-dwell same-state refresh renews the lease, not the original dwell deadline.
             // A changed state or a new explicit dwell replaces the previous constraint.
-            if (packet.State != state || packet.MinimumDwellMs != 0)
+            if (next != state || packet.MinimumDwellMs != 0)
                 minimumDwellUntil = now + (long)Math.Ceiling(packet.MinimumDwellMs * (double)Stopwatch.Frequency / 1000);
-            if (packet.State == XboxGamepadState.Neutral) minimumDwellUntil = 0;
+            if (next == XboxGamepadState.Neutral) minimumDwellUntil = 0;
             WakeDeadline();
-            if (packet.State != state && !Output(packet.State)) return false;
+            if (next != state && !Output(next)) return false;
             if (packet.MinimumDwellMs != 0)
             {
                 // Acceptance includes successful backend submission. Backend call time must not
@@ -95,6 +102,21 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
             }
             return true;
         }
+    }
+    private XboxGamepadState MapScreenState(XboxGamepadState raw, bool fnActive)
+    {
+        // The phone reports B's first committed action, possible slide takeover, then neutral.
+        // Lock the layer across refreshes and takeover, independent of deferred HID release.
+        const XboxGamepadButtons bActions = XboxGamepadButtons.B | XboxGamepadButtons.Y | XboxGamepadButtons.A;
+        var actions = raw.Buttons & bActions;
+        if (actions == 0) { screenContactFn = null; return raw; }
+        screenContactFn ??= fnActive;
+        if (!screenContactFn.Value) return raw;
+        var buttons = raw.Buttons & ~bActions;
+        if ((actions & XboxGamepadButtons.B) != 0) buttons |= XboxGamepadButtons.RightShoulder;
+        if ((actions & XboxGamepadButtons.Y) != 0) buttons |= XboxGamepadButtons.DpadUp;
+        if ((actions & XboxGamepadButtons.A) != 0) buttons |= XboxGamepadButtons.DpadDown;
+        return raw with { Buttons = buttons };
     }
     private bool Output(XboxGamepadState next)
     {
@@ -153,6 +175,7 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
         {
             if (stopped || !install()) return false;
             failed = false;
+            screenContactFn = null;
             state = XboxGamepadState.Neutral;
             ClearDwell();
             return true;

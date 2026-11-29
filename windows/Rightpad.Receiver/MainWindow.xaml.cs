@@ -13,22 +13,32 @@ public partial class MainWindow : Window
     private readonly ReceiverRuntime runtime;
     private readonly SettingsFileStore settingsFile;
     private readonly TrayApplicationBehavior trayBehavior = new();
+    private readonly Action plannedExit;
     private readonly DispatcherTimer timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly Forms.NotifyIcon trayIcon;
     private readonly System.Drawing.Icon trayIconImage;
     private readonly ModeMenuPresenter menuPresenter;
+    private ReceiverConfirmationDialog? exitDialog;
 
     internal MainWindow(ReceiverRuntime runtime, SettingsViewModel settings, StartupViewModel startup,
-        SettingsFileStore settingsFile)
+        SettingsFileStore settingsFile, Action plannedExit)
     {
         this.runtime = runtime;
+        this.plannedExit = plannedExit;
         menuPresenter = new(() => runtime.ModeSession, () => runtime.LeftMoveView);
         this.settingsFile = settingsFile;
         settings.ModeGeometry=()=>runtime.ModeSession?.Geometry;
         model = new(runtime, settings, startup);
         InitializeComponent();
         DataContext = model;
-        StateChanged += (_, _) => Workspace.SetHostMinimized(WindowState == WindowState.Minimized);
+        Activated += (_, _) => UpdateWindowForeground();
+        Deactivated += (_, _) => model.SetWindowForeground(false);
+        IsVisibleChanged += (_, _) => UpdateWindowForeground();
+        StateChanged += (_, _) =>
+        {
+            Workspace.SetHostMinimized(WindowState == WindowState.Minimized);
+            UpdateWindowForeground();
+        };
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         timer.Tick += (_, _) => model.Refresh();
@@ -46,17 +56,27 @@ public partial class MainWindow : Window
         };
         trayIcon.DoubleClick += (_, _) => Dispatcher.InvokeAsync(RestoreWindow);
     }
+    private void UpdateWindowForeground() => model.SetWindowForeground(IsActive && IsVisible && WindowState != WindowState.Minimized);
+
     private async void WindowLoaded(object sender, RoutedEventArgs e)
     {
+        UpdateWindowForeground();
         timer.Start();
         await model.StartAsync();
     }
     private void WindowSourceInitialized(object? sender, EventArgs e)
     {
         IntPtr handle = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(handle)?.AddHook(ObserveSessionEnd);
         int enabled = 1;
         if (DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int)) != 0)
             DwmSetWindowAttribute(handle, 19, ref enabled, sizeof(int));
+    }
+    private IntPtr ObserveSessionEnd(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int wmEndSession = 0x0016;
+        if (message == wmEndSession && wParam != IntPtr.Zero) plannedExit();
+        return IntPtr.Zero;
     }
     private void WindowClosing(object? sender, CancelEventArgs e)
     {
@@ -83,18 +103,36 @@ public partial class MainWindow : Window
         () => WindowState = WindowState.Normal,
         () => Activate());
 
-    private async Task RequestExitAsync()
+    private bool ConfirmTrayExit()
     {
-        if (trayBehavior.IsExitRequested) return;
+        if (exitDialog is not null)
+        {
+            exitDialog.Activate();
+            return false;
+        }
+        var dialog = new ReceiverConfirmationDialog();
+        if (IsVisible && WindowState != WindowState.Minimized)
+        {
+            dialog.Owner = this;
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            dialog.ShowInTaskbar = false;
+        }
+        exitDialog = dialog;
+        try { return dialog.ShowDialog() == true; }
+        finally { exitDialog = null; }
+    }
+
+    private Task RequestExitAsync() => trayBehavior.ExitAsync(ConfirmTrayExit, StopForTrayExitAsync,
+        settingsFile.FlushAsync, DisposeTray, () => Application.Current.Shutdown());
+
+    private Task StopForTrayExitAsync()
+    {
+        plannedExit();
         IsEnabled = false;
         timer.Stop();
         menuPresenter.Dispose();
         Workspace.CloseLayout();
-        await trayBehavior.ExitAsync(
-            runtime.StopAsync,
-            settingsFile.FlushAsync,
-            DisposeTray,
-            () => Application.Current.Shutdown());
+        return runtime.StopAsync();
     }
 
     private void DisposeTray()

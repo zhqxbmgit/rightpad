@@ -22,12 +22,14 @@ Xbox mapping, haptic policies and layout format are unchanged.
 | Stable ID | JSON key | Protocol control ID | Display | Behavior kind |
 |---|---|---:|---|---:|
 | xbox.b.slide | b | 1 | B Slide Control | 1 SlideControl |
-| xbox.x.slide_lr | x | 2 | X / Slide LR | 2 SlideControlLR |
+| xbox.x.slide_lr | x | 2 | Legacy X / Slide LR | 2 SlideControlLR |
 
 ID 2 was audited as unallocated before registration. `ControlDefinitions` owns
 this mapping. `VirtualControlsSettings` contains separate immutable
 `SlideControlSettings B` and `SlideControlLRSettings X`; LR fields are not added
-to the B model. The common Controls page enumerates registered field editors.
+to the B model. The right-hand page edits B. Saving B preserves the stored X
+values for older phones that require both RPCT v2 records. The current Android
+layout advertises B and Mode and treats the former X area as ordinary touchpad.
 
 ```json
 "controls": {

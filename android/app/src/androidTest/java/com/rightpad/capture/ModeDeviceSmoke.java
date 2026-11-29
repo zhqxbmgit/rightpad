@@ -27,6 +27,12 @@ public final class ModeDeviceSmoke extends Instrumentation {
     }
     private void pause(long ms) throws Exception {Thread.sleep(ms);}
     private void tap(float x,float y) throws Exception {event(MotionEvent.ACTION_DOWN,x,y);pause(65);event(MotionEvent.ACTION_UP,x,y);}
+    private void tapAndHoldB(long gap) throws Exception {
+        var rect = view.controls.rects().get("xbox.b.slide");
+        float x = rect.x + rect.width / 2f, y = rect.y + rect.height / 2f;
+        tap(x,y); pause(gap);
+        event(MotionEvent.ACTION_DOWN,x,y); pause(700); event(MotionEvent.ACTION_UP,x,y); pause(gap);
+    }
     @Override public void onStart() {
         Bundle result=new Bundle();int code=0;
         try {
@@ -49,20 +55,15 @@ public final class ModeDeviceSmoke extends Instrumentation {
                     tap(x,y);event(MotionEvent.ACTION_UP,x,y);event(MotionEvent.ACTION_MOVE,x,y);pause(1600);tap(x,y);pause(700);break;
                 case "cancel":
                     tap(x,y);pause(500);event(MotionEvent.ACTION_DOWN,x,y);pause(300);event(MotionEvent.ACTION_CANCEL,x,y);pause(700);break;
-                case "bx":
-                    for(String id:new String[]{"xbox.b.slide","xbox.x.slide_lr"}) {
-                        var r=view.controls.rects().get(id);float cx=r.x+r.width/2f,cy=r.y+r.height/2f;
-                        tap(cx,cy);pause(350);event(MotionEvent.ACTION_DOWN,cx,cy);pause(700);event(MotionEvent.ACTION_UP,cx,cy);pause(350);
-                    }break;
+                case "b":
+                case "bx": // Historical command name.
+                    tapAndHoldB(350);break;
                 case "merge":
                     tap(x,y);pause(200);
-                    for(String id:new String[]{"xbox.b.slide","xbox.x.slide_lr"}) {
-                        var r=view.controls.rects().get(id);float cx=r.x+r.width/2f,cy=r.y+r.height/2f;
-                        tap(cx,cy);pause(200);event(MotionEvent.ACTION_DOWN,cx,cy);pause(700);event(MotionEvent.ACTION_UP,cx,cy);pause(200);
-                    }
+                    tapAndHoldB(200);
                     tap(x,y);pause(500);break;
                 case "mouse":
-                    // A continuous mouse corridor in the live layout, away from Mode/B/X.
+                    // A continuous mouse corridor in the live layout, away from Mode and B.
                     x=view.getWidth()*.78f;y=view.getHeight()*.55f;
                     if(ScreenControlRouter.controlAt(x,y,view.controls.rects())!=null)throw new AssertionError("mouse corridor occupied");
                     event(MotionEvent.ACTION_DOWN,x,y);for(int i=1;i<=8;i++){pause(20);event(MotionEvent.ACTION_MOVE,x+i*6,y+i*2);}event(MotionEvent.ACTION_UP,x+48,y+16);pause(700);break;

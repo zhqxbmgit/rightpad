@@ -20,6 +20,7 @@ internal static class GamepadDwellTests
         Sync("lease overrides long dwell", Lease),
         Sync("duplicate/stale/wrap preserve pending", Ordering),
         Sync("zero-dwell refresh preserves minimum", Refresh),
+        Sync("FN B takeover, duplicate, neutral and minimum hold across switches", FnMapping),
         Sync("backend submission time cannot consume dwell", BackendTime),
         Sync("deferred output failure clears pending", Failure),
         ("gamepad dwell real UDP idle deadline release", IdleDeadline)
@@ -45,6 +46,29 @@ internal static class GamepadDwellTests
         { Now = T(ms); return P.Process(new(1, seq, state, dwell, force), Ip, Now); }
         public void Tick(double ms) { Now = T(ms); P.CheckDeadlines(Now); }
     }
+    private static void FnMapping()
+    {
+        var f = new Fixture();
+        bool Send(uint sequence, XboxGamepadState raw, int ms, bool fn, ushort dwell = 0)
+        {
+            f.Now = T(ms);
+            return f.P.Process(new(1, sequence, raw, dwell), Ip, f.Now, fn);
+        }
+        var rb = new XboxGamepadState(XboxGamepadButtons.RightShoulder);
+        Send(0, B, 0, true); Send(1, B, 20, false);
+        Send(2, Y, 40, false);
+        Equal(new XboxGamepadState(XboxGamepadButtons.DpadUp), f.P.State, "B held in FN keeps its layer through a slide takeover");
+        Check(!Send(1, default, 41, false), "late neutral cannot unlock its layer");
+        Send(3, default, 60, false); Send(4, A, 70, false);
+        Equal(A, f.P.State, "new base down-slide uses A");
+        Send(5, default, 71, true); Send(6, A, 72, true);
+        Equal(new XboxGamepadState(XboxGamepadButtons.DpadDown), f.P.State, "new FN down-slide uses d-pad down");
+        Send(7, default, 73, true); Send(8, B, 75, true, 25); Send(9, default, 80, false);
+        f.Tick(99); Equal(rb, f.P.State, "layer switch cannot truncate the RB tap");
+        f.Tick(100); Equal(default, f.P.State, "deferred neutral clears RB");
+        Send(10, B, 101, false); Equal(B, f.P.State, "next base contact uses B again");
+    }
+
     private static void Early(double arrival)
     {
         var f = new Fixture(); f.Send(0, B, 0, 25); f.Send(1, default, arrival);

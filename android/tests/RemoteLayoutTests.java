@@ -20,7 +20,6 @@ public final class RemoteLayoutTests {
         List<RemoteLayoutProtocol.Item> descriptions;
         Fixture() {
             live.put("xbox.b.slide", new ControlRect(700, 500, 150, 900));
-            live.put("xbox.x.slide_lr", new ControlRect(0, 400, 60, 1200));
             live.put("rightpad.input.mode", new ControlRect(400, 500, 200, 900));
             descriptions = new ArrayList<>();
             for (var e : live.entrySet()) descriptions.add(new RemoteLayoutProtocol.Item(e.getKey(), e.getKey(), 0, e.getValue()));
@@ -44,6 +43,8 @@ public final class RemoteLayoutTests {
     public static void main(String[] args) throws Exception {
         var f = new Fixture(); String original = geometry(f.live); int before = f.publications;
         var q = f.query(10); var candidate = f.candidate();
+        ok(q.items().stream().filter(i -> i.flags() == 0).map(RemoteLayoutProtocol.Item::id).toList()
+                .equals(List.of("xbox.b.slide", "rightpad.input.mode")), "only B and Mode are remotely editable");
         ok(f.writes == 0 && f.publications == before && geometry(f.live).equals(original), "query and draft isolation");
         var m = f.begin(100, false);
         ok(m.state()==1 && geometry(f.live).equals(original),"active contact keeps original, pending only");
@@ -90,6 +91,10 @@ public final class RemoteLayoutTests {
         f = new Fixture(); ok(f.session.handle(f.command(2,1,f.candidate()),0,true,true).error()==3,"local editor and remote trial serialized");
         var malformed = new ArrayList<>(f.candidate()); malformed.remove(0);
         ok(f.session.handle(f.command(2,1,malformed),0,true,false).error()==2,"missing known ID rejected whole");
+        f = new Fixture(); malformed = new ArrayList<>(f.candidate());
+        malformed.add(new RemoteLayoutProtocol.Item("xbox.x.slide_lr", "X", 0, new ControlRect(0,400,60,1200)));
+        ok(f.session.handle(f.command(2,1,malformed),0,true,false).error()==2 && f.writes==0
+                && !f.live.containsKey("xbox.x.slide_lr"), "stale three-control trial cannot restore X");
         f = new Fixture(); malformed=new ArrayList<>(f.candidate()); var b=malformed.get(0);
         malformed.set(0,new RemoteLayoutProtocol.Item(b.id(),"B",0,new ControlRect(Integer.MAX_VALUE,0,200,100)));
         ok(f.session.handle(f.command(2,1,malformed),0,true,false).error()==2,"overflow/outside rejected whole");
@@ -99,7 +104,7 @@ public final class RemoteLayoutTests {
         // Shared strict codec: all truncated prefixes, trailing bytes, duplicates, malformed UTF8.
         f = new Fixture(); byte[] wire=RemoteLayoutProtocol.encode(f.query(0));
         var decoded=RemoteLayoutProtocol.decode(wire,wire.length);
-        ok(decoded!=null && decoded.items().get(3).label().equals("设置"),"UTF8 geometry roundtrip");
+        ok(decoded!=null && decoded.items().get(2).label().equals("设置"),"UTF8 geometry roundtrip");
         for(int i=0;i<wire.length;i++) ok(RemoteLayoutProtocol.decode(wire,i)==null,"truncated prefix "+i);
         var extra=java.util.Arrays.copyOf(wire,wire.length+1); ok(RemoteLayoutProtocol.decode(extra,extra.length)==null,"trailing");
         byte[] corrupt=wire.clone(); corrupt[4]=2; ok(RemoteLayoutProtocol.decode(corrupt,corrupt.length)==null,"version");

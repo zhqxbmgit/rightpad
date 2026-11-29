@@ -9,7 +9,15 @@ public partial class DiagnosticsView : UserControl
     }
     private async void ToggleReceiver(object sender, System.Windows.RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel model) await model.ToggleAsync();
+        if (DataContext is MainViewModel model) await model.ToggleAsync(ConfirmStop);
+    }
+    private bool ConfirmStop()
+    {
+        var dialog = ReceiverConfirmationDialog.ForStop();
+        dialog.Owner = System.Windows.Window.GetWindow(this);
+        dialog.WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner;
+        dialog.ShowInTaskbar = false;
+        return dialog.ShowDialog() == true;
     }
     private void StartupChanged(object sender, System.Windows.RoutedEventArgs e)
     {

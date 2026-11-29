@@ -9,7 +9,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +16,7 @@ import java.util.Map;
 /** Canvas adapter and UI-thread deadline scheduling for registered controls. */
 final class ScreenControls {
     static final String MODE_ID = ScreenControlRouter.MODE_ID;
-    final List<ScreenControlDefinition> definitions = new ArrayList<>();
+    final List<ScreenControlDefinition> definitions;
     final Map<String, ScreenControlInstance> instances = new LinkedHashMap<>();
     final ScreenControlLayoutStore store;
     private final View host;
@@ -39,23 +38,14 @@ final class ScreenControls {
         feedback = new ScreenControlFeedback(new ScreenControlHapticFeedback(host.getContext()));
         gamepad = new GamepadAggregator(sink);
         density = host.getResources().getDisplayMetrics().density;
-        // Phase 1 registration. All routing, drawing, state, editing and storage below use IDs.
-        register(new ScreenControlDefinition(ControlConfigProtocol.B_ID, "xbox.b.slide", "B",
-                SlideControlGesture.Config.phaseOne(density), Math.round(64 * density), .65f, .55f,
-                GamepadState.B, GamepadState.Y, GamepadState.A));
-        register(ScreenControlDefinition.lr(SlideControlLRDefinition.phaseSix(), Math.round(64 * density), .15f, .55f,
-                GamepadState.X, GamepadState.DPAD_LEFT, GamepadState.DPAD_RIGHT, GamepadState.DPAD_UP));
-        // Reserved contact keeps its label, geometry and editor identity; no gamepad gesture.
-        // The View requests local PRESS feedback only after Sender admits a new Mode DOWN.
-        register(new ScreenControlDefinition(MODE_ID, "Mode", SlideControlGesture.Config.phaseOne(density),
-                Math.round(64 * density), .42f, .55f));
+        definitions = ScreenControlDefinition.rightHand(density);
+        for (var definition : definitions) register(definition);
         store = new ScreenControlLayoutStore(new File(host.getContext().getFilesDir(), "screen-controls.properties"));
         text.setColor(Color.WHITE);
         text.setTextAlign(Paint.Align.CENTER);
         selection.setColor(Color.WHITE);
     }
     private void register(ScreenControlDefinition definition) {
-        definitions.add(definition);
         instances.put(definition.id, new ScreenControlInstance(definition,
                 (buttons, hold) -> {
                     Log.i("RightpadControl", "id=" + definition.id + " action=" + instances.get(definition.id).actionName()

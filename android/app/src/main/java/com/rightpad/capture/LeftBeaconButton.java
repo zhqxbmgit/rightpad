@@ -6,10 +6,14 @@ import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.WindowInsets;
 import android.widget.Button;
+import java.util.Objects;
 
 /** The existing full-screen button, with a static lamp showing the current discovery route. */
 class LeftBeaconButton extends Button {
@@ -19,12 +23,14 @@ class LeftBeaconButton extends Button {
     private static final Typeface LABEL_FACE = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private static final Typeface BRAND_FACE = Typeface.create("sans-serif", Typeface.BOLD);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint bindingPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final String hand = getResources().getString(R.string.left_hand_label);
     private final float density = getResources().getDisplayMetrics().density;
     final BatteryPowerPainter batteryPower;
     private float batteryLeft;
     private float toolCenterY;
     private boolean connected;
+    private String bindingLabel;
     private Shader mist;
 
     LeftBeaconButton(Context context) {
@@ -39,14 +45,28 @@ class LeftBeaconButton extends Button {
         setTypeface(LABEL_FACE);
         setTextSize(36);
         setTextColor(0xffeef3f5);
+        bindingPaint.setColor(0xffb4ccc4);
+        bindingPaint.setTextAlign(Paint.Align.CENTER);
+        bindingPaint.setTypeface(LABEL_FACE);
+        bindingPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 17,
+                getResources().getDisplayMetrics()));
     }
 
     void setConnected(boolean value) {
         if (mist != null && value == connected) return;
         connected = value;
+        if (!value) bindingLabel = null;
         mist = new RadialGradient(0, 0, 1, value ? 0x33338a72 : 0x3280522a,
                 value ? 0x00338a72 : 0x0080522a, Shader.TileMode.CLAMP);
         setText(value ? R.string.left_connected : R.string.left_disconnected);
+        updateDescription();
+        invalidate();
+    }
+
+    void setBindingLabel(String label) {
+        String next = connected ? label : null;
+        if (Objects.equals(next, bindingLabel)) return;
+        bindingLabel = next;
         updateDescription();
         invalidate();
     }
@@ -65,7 +85,9 @@ class LeftBeaconButton extends Button {
     }
 
     private void updateDescription() {
-        setContentDescription(getResources().getString(R.string.left_accessible_surface, getText(), batteryPower.label()));
+        CharSequence status = bindingLabel == null ? getText() :
+                getResources().getString(R.string.left_status_with_binding, getText(), bindingLabel);
+        setContentDescription(getResources().getString(R.string.left_accessible_surface, status, batteryPower.label()));
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -92,6 +114,12 @@ class LeftBeaconButton extends Button {
         canvas.translate(0, groupTop + barHeight + gap + textHeight / 2 - height / 2);
         super.onDraw(canvas);
         canvas.restore();
+        if (bindingLabel != null) {
+            float available = Math.max(0, width - 48 * density);
+            CharSequence line = TextUtils.ellipsize(bindingLabel, bindingPaint, available, TextUtils.TruncateAt.END);
+            float baseline = groupTop + barHeight + gap + textHeight + 9 * density - bindingPaint.ascent();
+            canvas.drawText(line, 0, line.length(), width / 2, baseline, bindingPaint);
+        }
     }
 
     private void drawHeader(Canvas canvas) {

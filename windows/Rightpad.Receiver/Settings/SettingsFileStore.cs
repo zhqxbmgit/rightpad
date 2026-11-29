@@ -125,6 +125,13 @@ internal sealed class SettingsFileStore(string path)
                     settings = settings with { LeftFaceButton = (XboxGamepadButtons)value };
                 else fallback = true;
             }
+            if (root.TryGetProperty("leftDoubleTapAction", out var doubleTapAction))
+            {
+                if (doubleTapAction.ValueKind == JsonValueKind.Number && doubleTapAction.TryGetInt32(out int value) &&
+                    Enum.IsDefined((LeftDoubleTapAction)value))
+                    settings = settings with { LeftDoubleTapAction = (LeftDoubleTapAction)value };
+                else fallback = true;
+            }
             if (root.TryGetProperty("leftCustomEnabled", out var custom))
             {
                 if (custom.ValueKind is JsonValueKind.True or JsonValueKind.False)

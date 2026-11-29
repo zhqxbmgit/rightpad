@@ -35,8 +35,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Encoder test compilation failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Encoder tests failed.' }
 & $javacPath --release 17 -cp $outputDirectory -d $outputDirectory (Join-Path $PSScriptRoot 'stubs/android/util/Log.java') (Join-Path $sourceDirectory 'SlideControlGesture.java') (Join-Path $sourceDirectory 'SlideControlLRGesture.java') (Join-Path $sourceDirectory 'ControlConfigProtocol.java') (Join-Path $sourceDirectory 'ControlConfigCache.java') (Join-Path $sourceDirectory 'GamepadState.java') (Join-Path $sourceDirectory 'GamepadStateSubmission.java') (Join-Path $sourceDirectory 'GamepadProtocol.java') (Join-Path $sourceDirectory 'GamepadSendState.java') (Join-Path $sourceDirectory 'HeartbeatSchedule.java') (Join-Path $sourceDirectory 'MotionProfileProtocol.java') (Join-Path $sourceDirectory 'TouchRecordWriter.java') (Join-Path $sourceDirectory 'TouchSampleLogger.java') (Join-Path $sourceDirectory 'TouchDiagnostics.java') (Join-Path $sourceDirectory 'UdpTouchSender.java') (Join-Path $PSScriptRoot 'UdpTouchSenderTest.java')
 if ($LASTEXITCODE -ne 0) { throw 'Sender test compilation failed.' }
-& $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $sourceDirectory 'LeftHandSender.java') (Join-Path $PSScriptRoot 'SharedPhoneLoopback.java')
-if ($LASTEXITCODE -ne 0) { throw 'Shared phone loopback compilation failed.' }
 & $javaPath -cp $outputDirectory com.rightpad.capture.UdpTouchSenderTest
 if ($LASTEXITCODE -ne 0) { throw 'Sender tests failed.' }
 & $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $PSScriptRoot 'TouchDiagnosticsTests.java')
@@ -75,6 +73,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Remote layout tests failed.' }
 
 & $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $sourceDirectory 'GamepadAggregator.java') (Join-Path $PSScriptRoot 'GamepadProtocolTests.java') (Join-Path $PSScriptRoot 'GamepadSenderTests.java') (Join-Path $PSScriptRoot 'GamepadAggregatorTests.java')
 if ($LASTEXITCODE -ne 0) { throw 'Gamepad test compilation failed.' }
+& $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $sourceDirectory 'LeftHandSender.java') (Join-Path $PSScriptRoot 'SharedPhoneLoopback.java')
+if ($LASTEXITCODE -ne 0) { throw 'Shared phone loopback compilation failed.' }
 & $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $PSScriptRoot 'GamepadWireHoldTests.java') (Join-Path $PSScriptRoot 'TargetlessSenderTests.java')
 if ($LASTEXITCODE -ne 0) { throw 'Gamepad wire hold test compilation failed.' }
 foreach ($test in @('GamepadProtocolTests', 'GamepadSenderTests', 'GamepadAggregatorTests', 'GamepadWireHoldTests', 'TargetlessSenderTests')) {

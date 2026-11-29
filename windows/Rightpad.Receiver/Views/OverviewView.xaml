@@ -9,6 +9,39 @@
       </Style>
       <Style x:Key="MetricLabel" TargetType="TextBlock" BasedOn="{StaticResource Muted}"><Setter Property="Margin" Value="0,0,8,0"/></Style>
       <Style x:Key="MetricValue" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+      <Style x:Key="PhoneConnectionLight" TargetType="Ellipse">
+        <Setter Property="Width" Value="8"/>
+        <Setter Property="Height" Value="8"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+        <Setter Property="Fill" Value="{DynamicResource MutedBrush}"/>
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding}" Value="Connected"><Setter Property="Fill" Value="{DynamicResource GreenBrush}"/></DataTrigger>
+          <DataTrigger Binding="{Binding}" Value="Error"><Setter Property="Fill" Value="Coral"/></DataTrigger>
+        </Style.Triggers>
+      </Style>
+      <ControlTemplate x:Key="PhoneBatteryIcon" TargetType="Control">
+        <Viewbox Width="21" Height="12" Margin="0,0,5,0">
+          <!-- A full charge spans 100 drawing units. -->
+          <Canvas Width="132" Height="68">
+            <Rectangle Canvas.Left="4" Canvas.Top="5" Width="114" Height="58" RadiusX="10" RadiusY="10"
+                       Stroke="{DynamicResource GreenBrush}" StrokeThickness="7"/>
+            <Rectangle Canvas.Left="124" Canvas.Top="23" Width="8" Height="22" RadiusX="3" RadiusY="3" Fill="{DynamicResource GreenBrush}"/>
+            <Rectangle x:Name="ChargeFill" Canvas.Left="11" Canvas.Top="13" Height="42" RadiusX="4" RadiusY="4"
+                       Width="{Binding TargetNullValue=0, FallbackValue=0}" Fill="{DynamicResource GreenBrush}"/>
+          </Canvas>
+        </Viewbox>
+      </ControlTemplate>
+      <Style x:Key="PhoneBatteryPercentage" TargetType="TextBlock" BasedOn="{StaticResource MetricValue}">
+        <Setter Property="Text" Value="{Binding StringFormat='{}{0}%'}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding StringFormat='电量 {0}%'}"/>
+        <Style.Triggers>
+          <Trigger Property="DataContext" Value="{x:Null}">
+            <Setter Property="Text" Value="—"/>
+            <Setter Property="AutomationProperties.Name" Value="电量未知"/>
+          </Trigger>
+        </Style.Triggers>
+      </Style>
     </ResourceDictionary>
   </UserControl.Resources>
   <StackPanel>
@@ -16,9 +49,9 @@
       <Viewbox Stretch="Uniform" MaxHeight="440">
         <Grid Width="1390" Height="389" RenderOptions.BitmapScalingMode="HighQuality">
           <Image Source="/Rightpad.Receiver;component/Resources/SplitWingDock.jpg"
-                 Stretch="Uniform" IsHitTestVisible="False" AutomationProperties.Name="分翼，闭舱停泊在引力船坞"/>
+                 Stretch="Uniform" IsHitTestVisible="False" AutomationProperties.Name="闭舱的 C-Z1 分翼停泊在引力船坞，两个引擎后各有一道蓝金色光环"/>
           <Image Source="/Rightpad.Receiver;component/Resources/SplitWingViews.png"
-                 Width="354" Margin="24,27,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                 Width="338" Margin="24,24,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                  Stretch="Uniform" IsHitTestVisible="False" AutomationProperties.Name="闭舱分翼的俯视图、侧视图和后视图"/>
           <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" Margin="28,247,0,0">
             <StackPanel Orientation="Horizontal">
@@ -34,18 +67,38 @@
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <Button Style="{StaticResource Berth}" Tag="{x:Static local:ReceiverPage.LeftHand}" Click="OpenPage" AutomationProperties.AutomationId="OpenLeftHand" AutomationProperties.Name="左手控制">
         <Grid><StackPanel Margin="0,0,36,0">
-          <TextBlock Text="三星 Galaxy S21" Style="{DynamicResource Muted}" FontSize="12"/>
+          <DockPanel LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" DataContext="{Binding LeftBatteryPercent}">
+              <Control Template="{StaticResource PhoneBatteryIcon}" Focusable="False" IsTabStop="False" IsHitTestVisible="False"/>
+              <TextBlock AutomationProperties.AutomationId="LeftPhoneBattery" Style="{StaticResource PhoneBatteryPercentage}"/>
+            </StackPanel>
+            <TextBlock Text="{Binding LeftDeviceName}" Style="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+          </DockPanel>
           <TextBlock Text="左手控制" FontSize="21" FontWeight="SemiBold" Margin="0,3"/>
           <WrapPanel><TextBlock Text="{Binding Settings.CommittedSettings.LeftPurposeName}" Foreground="{DynamicResource AccentBrush}"/>
-            <TextBlock Text="{Binding LeftConnection}" Style="{DynamicResource Muted}" Margin="10,0,0,0"/></WrapPanel>
+            <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+              <Ellipse Style="{StaticResource PhoneConnectionLight}" DataContext="{Binding Stats.LeftStatus}"/>
+              <TextBlock Text="{Binding Stats.LeftConnectionLabel}" Style="{DynamicResource Muted}" AutomationProperties.AutomationId="LeftPhoneStatus"/>
+            </StackPanel>
+          </WrapPanel>
         </StackPanel><TextBlock Text="↗" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontSize="21"/></Grid>
       </Button>
       <Button Grid.Column="2" Style="{StaticResource Berth}" Tag="{x:Static local:ReceiverPage.Controls}" Click="OpenPage" AutomationProperties.AutomationId="OpenRightHand" AutomationProperties.Name="右手触控">
         <Grid><StackPanel Margin="0,0,36,0">
-          <TextBlock Text="小米 14" Style="{DynamicResource Muted}" FontSize="12"/>
+          <DockPanel LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" DataContext="{Binding RightBatteryPercent}">
+              <Control Template="{StaticResource PhoneBatteryIcon}" Focusable="False" IsTabStop="False" IsHitTestVisible="False"/>
+              <TextBlock AutomationProperties.AutomationId="RightPhoneBattery" Style="{StaticResource PhoneBatteryPercentage}"/>
+            </StackPanel>
+            <TextBlock Text="{Binding RightDeviceName}" Style="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+          </DockPanel>
           <TextBlock Text="右手触控" FontSize="21" FontWeight="SemiBold" Margin="0,3"/>
-          <WrapPanel><TextBlock Text="触控板 · B / X / Mode" Foreground="{DynamicResource AccentBrush}"/>
-            <TextBlock Text="{Binding Stats.ConnectionLabel}" Style="{DynamicResource Muted}" Margin="10,0,0,0" AutomationProperties.AutomationId="Status" AutomationProperties.Name="{Binding Stats.Status}"/></WrapPanel>
+          <WrapPanel><TextBlock Text="触控板 · B / M" Foreground="{DynamicResource AccentBrush}"/>
+            <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+              <Ellipse Style="{StaticResource PhoneConnectionLight}" DataContext="{Binding Stats.Status}"/>
+              <TextBlock Text="{Binding Stats.ConnectionLabel}" Style="{DynamicResource Muted}" AutomationProperties.AutomationId="Status" AutomationProperties.Name="{Binding Stats.Status}"/>
+            </StackPanel>
+          </WrapPanel>
         </StackPanel><TextBlock Text="↗" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontSize="21"/></Grid>
       </Button>
     </Grid>
@@ -59,6 +112,9 @@
         <TextBlock><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource MetricValue}">
           <Setter Property="Text" Value="M-R1"/><Style.Triggers><DataTrigger Binding="{Binding Settings.CommittedSettings.TouchMode}" Value="{x:Static local:TouchMode.C_Z1}"><Setter Property="Text" Value="C-Z1"/></DataTrigger></Style.Triggers>
         </Style></TextBlock.Style></TextBlock></StackPanel>
+      <Button Content="刷新电量" AutomationProperties.AutomationId="RefreshPhoneBatteries"
+              ToolTip="打开总览时读取两部手机的电量，点击可重新读取" IsEnabled="{Binding CanRefreshBatteries}"
+              Padding="10,3" Margin="0,0,0,6" Click="RefreshBatteries"/>
     </WrapPanel>
   </StackPanel>
 </UserControl>

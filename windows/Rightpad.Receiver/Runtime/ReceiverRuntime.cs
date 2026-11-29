@@ -17,7 +17,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     Func<long>? gamepadStartupTimestamp = null,
     Func<TimeSpan, CancellationToken, Task>? mouseStartupDelay = null,
     Func<long>? mouseStartupTimestamp = null, IModeMenuCursor? leftMoveCursor = null,
-    Func<IModeKeyboard>? modeKeyboardFactory = null)
+    Func<IModeKeyboard>? modeKeyboardFactory = null, int feedbackPort = HapticFeedbackCodec.Port)
 {
     internal static readonly TimeSpan MouseStartupRetryInterval = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan MouseStartupRetryWindow = TimeSpan.FromSeconds(120);
@@ -31,6 +31,14 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     private readonly Func<long> mouseReadinessTimestamp = mouseStartupTimestamp ?? Stopwatch.GetTimestamp;
     private readonly SemaphoreSlim lifecycle = new(1, 1);
     public HitchTraceRecorder HitchTrace { get; } = new();
+    internal PhoneBatteryLevels? PhoneBatteries
+    {
+        get
+        {
+            var run = Volatile.Read(ref current);
+            return run is not null && (ReceiverState)Volatile.Read(ref run.State) == ReceiverState.Running ? run.Batteries : null;
+        }
+    }
     private Run? current;
     private long nextRunId;
     private int restarting;
@@ -93,6 +101,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         public Task Task = Task.CompletedTask;
         public UdpReceiver? Receiver;
         public DiscoveryResponder? Discovery;
+        public readonly PhoneBatteryLevels Batteries = new();
         public IMouseOutput? Mouse;
         public readonly object GamepadGate = new();
         public IVirtualGamepad? Gamepad;
@@ -539,7 +548,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 () => buttonMerge.Set(MouseButtonSource.Gesture, ModeMouseButton.Left, false),
                 output.WriteLine, run.Cancellation.Cancel, initial.ClickHoldMs);
             // Hold belongs to the request, which can occur after the packet's motion output.
-            haptics = new(output);
+            haptics = new(output, feedbackPort);
             Action<TouchPacket>? submitMouseClick = null;
             if (buttons is not null)
             {
@@ -593,7 +602,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                     output.WriteLine(message);
                     flightRecorder?.Event(message);
                 });
-                run.Discovery = new(discoveryEndpoint ?? new(IPAddress.Any, DiscoveryCodec.Port), id, output, flightRecorder);
+                run.Discovery = new(discoveryEndpoint ?? new(IPAddress.Any, DiscoveryCodec.Port), id, output, flightRecorder,
+                    motion is null ? null : () => settings.Current.LeftBeaconLabel, run.Batteries);
             }
             Volatile.Write(ref run.State, (int)ReceiverState.Running);
             if (recoverGamepad) run.GamepadStartupRetry = Task.Run(() => RecoverStartupGamepadAsync(run));
@@ -724,7 +734,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             sendInput.Successes, sendInput.Failures, sendInput.LastSuccessAtTicks, sendInput.LastFailureAtTicks,
             stats.RelativeDx, stats.RelativeDy, stats.AbsDx, stats.AbsDy,
             stats.Successes, stats.Failures, stats.LastSuccessAtTicks, stats.LastFailureAtTicks,
-            run.MotionMode.ToString(), resampled?.TickCount ?? 0, resampled?.MissedTicks ?? 0));
+            run.MotionMode.ToString(), resampled?.TickCount ?? 0, resampled?.MissedTicks ?? 0,
+            LeftHandConnected: r.LeftHandConnected));
     }
 
     private RuntimeStatsSnapshot WithGamepad(Run run, RuntimeStatsSnapshot snapshot)

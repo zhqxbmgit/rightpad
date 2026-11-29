@@ -19,6 +19,11 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        string? host = Path.GetFileName(Environment.ProcessPath);
+        if (string.Equals(host, DailyReceiverRecovery.WatcherName, StringComparison.OrdinalIgnoreCase))
+            return DailyReceiverRecovery.RunWatcher(args);
+        bool daily = args.Length == 0 && string.Equals(host, DailyReceiverRecovery.ReceiverName, StringComparison.OrdinalIgnoreCase);
+        bool recovered = daily && DailyReceiverRecovery.TakeRestartFlag();
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
             MessageBox.Show("rightpad Receiver requires Windows 11.", "rightpad Receiver");
@@ -43,17 +48,25 @@ internal static class Program
         using var instance = new Mutex(initiallyOwned: true, @"Local\rightpad.Receiver.Gui", out bool firstInstance);
         if (!firstInstance)
         {
-            MessageBox.Show("rightpad Receiver is already running.", "rightpad Receiver");
+            if (!recovered) MessageBox.Show("rightpad Receiver is already running.", "rightpad Receiver");
             return 0;
         }
-        try { return RunGui(launch, log); }
+        try
+        {
+            string? recoveryError = null;
+            using var recovery = daily ? DailyReceiverRecovery.TryStart(recovered, out recoveryError) : null;
+            int result = RunGui(launch, log, recovery, recoveryError, recovered);
+            recovery?.PlannedExit();
+            return result;
+        }
         finally { instance.ReleaseMutex(); }
     }
 
-    private static int RunGui(LaunchOptions launch, TextWriter log)
+    private static int RunGui(LaunchOptions launch, TextWriter log, DailyReceiverRecovery? recovery, string? recoveryError, bool recovered)
     {
         using var flightRecorder = FlightRecorder.CreateDefault(log.WriteLine);
-        flightRecorder.Event("receiver_process_start", ("mode", "gui"));
+        flightRecorder.Event("receiver_process_start", ("mode", "gui"), ("recovered", recovered),
+            ("recoveryWatcherPid", recovery?.WatcherId), ("recoveryError", recoveryError));
         string path = launch.SettingsPath ?? SettingsFileStore.DefaultPath;
         var loaded = SettingsFileStore.Load(path);
         var file = new SettingsFileStore(path);
@@ -69,7 +82,17 @@ internal static class Program
         log.WriteLine($"application: mode=gui defaultPage={MainViewModel.DefaultPage}");
         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Current executable path is unavailable.");
         var startup = new StartupViewModel(new(new WindowsStartupValueStore(), executable));
-        try { return app.Run(new MainWindow(runtime, new SettingsViewModel(store, file, loaded.Warning), startup, file)); }
+        try
+        {
+            var window = new MainWindow(runtime, new SettingsViewModel(store, file, loaded.Warning), startup, file,
+                () => recovery?.PlannedExit());
+            if (recovered)
+            {
+                window.ShowActivated = false;
+                window.Loaded += (_, _) => window.Hide();
+            }
+            return app.Run(window);
+        }
         finally { flightRecorder.Event("receiver_shutdown", ("mode", "gui")); }
     }
 

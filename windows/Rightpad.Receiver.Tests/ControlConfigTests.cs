@@ -44,10 +44,10 @@ internal static class ControlConfigTests
     }
     static void Numeric()
     {
-        using var f = new Files(); var store = new RuntimeSettingsStore(); var vm = new SettingsViewModel(store, new(f.PathName)); var c = vm.Controls[0];
+        using var f = new Files(); var store = new RuntimeSettingsStore(); var vm = new SettingsViewModel(store, new(f.PathName)); var c = vm.BControl;
         foreach (var bad in new[] {"0.09", "50.1", "1.55", "1.50"}) { c.Up.Text = bad; Check(!vm.CanSave, "no silent rounding " + bad); }
         c.Up.Restore(); c.Up.Step(1); Equal("0.8", c.Up.Text, "up step/F1");
-        c.Down!.Step(-1); Equal("2.9", c.Down.Text, "down step/F1");
+        c.Down.Step(-1); Equal("2.9", c.Down.Text, "down step/F1");
         c.TapHold.Text = "1"; c.TapHold.Step(1); Equal("2", c.TapHold.Text, "hold step");
         c.LongPress.Text = "413"; c.LongPress.Step(1); Equal("423", c.LongPress.Text, "arbitrary integer plus ten");
         c.TapHold.Text = "201"; Check(!vm.CanSave, "hold upper bound"); c.TapHold.Restore();
@@ -59,12 +59,12 @@ internal static class ControlConfigTests
         using var f = new Files(); var store = new RuntimeSettingsStore(); var file = new SettingsFileStore(f.PathName);
         var vm = new SettingsViewModel(store, file); var messages = new List<byte[]>();
         using var channel = new ControlConfigChannel(store, () => new(1, 0, true, Ip.ToString()), (_, b) => messages.Add(b), TextWriter.Null);
-        vm.Controls[0].Up.Text = "1.5"; Equal(0, messages.Count, "draft does not push");
+        vm.BControl.Up.Text = "1.5"; Equal(0, messages.Count, "draft does not push");
         Check(await vm.SaveAsync(), "Save succeeds"); Equal(Changed, store.Current, "publish committed controls");
         Equal(Changed, SettingsFileStore.Load(f.PathName).Settings, "disk roundtrip"); Equal(1, messages.Count, "Save pushes once without restart");
         using var json = JsonDocument.Parse(File.ReadAllText(f.PathName));
         Equal(1.5, json.RootElement.GetProperty("controls").GetProperty("b").GetProperty("slideUpThresholdDp").GetDouble(), "nested JSON");
-        vm.Controls[0].Up.Text = "2.0"; vm.Controls[0].Up.Restore(); Equal("1.5", vm.Controls[0].Up.Text, "Escape restores last saved");
+        vm.BControl.Up.Text = "2.0"; vm.BControl.Up.Restore(); Equal("1.5", vm.BControl.Up.Text, "Escape restores last saved");
         Check(!vm.CanSave, "restored draft clean"); await file.FlushAsync();
     }
     static async Task Failure()
@@ -72,9 +72,9 @@ internal static class ControlConfigTests
         using var f = new Files(); var store = new RuntimeSettingsStore(); var file = new SettingsFileStore(f.Dir);
         var vm = new SettingsViewModel(store, file); int sent = 0;
         using var channel = new ControlConfigChannel(store, () => new(1, 0, true, Ip.ToString()), (_, _) => sent++, TextWriter.Null);
-        vm.Controls[0].Up.Text = "1.5"; Check(!await vm.SaveAsync(), "directory target causes real disk failure");
+        vm.BControl.Up.Text = "1.5"; Check(!await vm.SaveAsync(), "directory target causes real disk failure");
         Equal(RuntimeSettings.Default, store.Current, "failed Save cannot publish"); Equal(0, sent, "cannot change Android");
-        Equal(1UL, channel.Revision, "no revision on failed Save"); Equal("1.5", vm.Controls[0].Up.Text, "draft preserved");
+        Equal(1UL, channel.Revision, "no revision on failed Save"); Equal("1.5", vm.BControl.Up.Text, "draft preserved");
         Check(vm.CanSave, "retry available"); await file.FlushAsync(); Equal(0, sent, "Flush cannot publish failed draft");
     }
     internal static byte[] Request(ulong run, ulong epoch = 0, ulong revision = 0)

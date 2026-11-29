@@ -7,7 +7,7 @@ namespace Rightpad.Receiver;
 // be inserted before Unbound/Keyboard/Gamepad.
 internal enum ModeBindingKind { Unbound, Keyboard, Gamepad, Mouse }
 internal enum ModePressBehavior { Momentary, Toggle }
-internal enum ModePurpose { SingleBinding, ShortcutMenu, GestureBinding }
+internal enum ModePurpose { SingleBinding, ShortcutMenu, GestureBinding, FireAndAim }
 // Values also identify buttons in the native bridge. Append new codes at the end.
 internal enum ModeMouseButton { Left, Right, Middle, X1, X2 }
 [JsonConverter(typeof(ModeMenuAppearanceConverter))]
@@ -70,7 +70,12 @@ internal sealed record ModeBinding(ModeBindingKind Kind = ModeBindingKind.Unboun
     public bool IsValid => ValidMenuSize(MenuSizePercent) && Gesture?.IsValid == true && Enum.IsDefined(Purpose) && Enum.IsDefined(Appearance) && Slots?.IsValid == true && Enum.IsDefined(Kind) && Enum.IsDefined(Behavior) &&
         (Kind == ModeBindingKind.Unbound ? Key == "" : ModeKeys.All.Any(k => k.Kind == Kind && k.Id == Key));
     public ModeKey? Selected => ModeKeys.All.FirstOrDefault(k => k.Kind == Kind && k.Id == Key);
-    public string Summary => Purpose == ModePurpose.GestureBinding ? "手势绑定 · " + Gesture.Summary : Purpose == ModePurpose.ShortcutMenu ? "电脑快捷菜单 · 六个按钮" : (Selected?.Name ?? "未绑定") + " · " + (Behavior == ModePressBehavior.Toggle ? "切换按住" : "普通按钮");
+    public string Summary => Purpose switch {
+        ModePurpose.FireAndAim => "按住开火，滑动瞄准",
+        ModePurpose.GestureBinding => "手势绑定 · " + Gesture.Summary,
+        ModePurpose.ShortcutMenu => "电脑快捷菜单 · 六个按钮",
+        _ => (Selected?.Name ?? "未绑定") + " · " + (Behavior == ModePressBehavior.Toggle ? "切换按住" : "普通按钮")
+    };
 }
 // A malformed visual preference falls back locally while the rest of the
 // Mode binding goes through the existing deserialization and validation.

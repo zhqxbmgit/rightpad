@@ -18,10 +18,10 @@ internal sealed class TrayApplicationBehavior
         activate();
     }
 
-    public async Task ExitAsync(Func<Task> stopRuntime, Func<Task> flushSettings,
+    public async Task ExitAsync(Func<bool> confirmExit, Func<Task> stopRuntime, Func<Task> flushSettings,
         Action disposeTray, Action shutdown)
     {
-        if (IsExitRequested) return;
+        if (IsExitRequested || !confirmExit()) return;
         IsExitRequested = true;
         try
         {

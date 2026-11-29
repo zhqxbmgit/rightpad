@@ -27,6 +27,7 @@
         <Button x:Name="SinglePurpose" Content="单键绑定" Tag="{x:Static local:ModePurpose.SingleBinding}" MinHeight="38" MinWidth="82" Margin="0,0,6,2" Click="SelectPurpose" AutomationProperties.AutomationId="ModePurposeSingle"/>
         <Button x:Name="MenuPurpose" Content="六向环形菜单" Tag="{x:Static local:ModePurpose.ShortcutMenu}" MinHeight="38" MinWidth="102" Margin="0,0,6,2" Click="SelectPurpose" AutomationProperties.AutomationId="ModePurposeMenu"/>
         <Button x:Name="GesturePurpose" Content="固定三区域" Tag="{x:Static local:ModePurpose.GestureBinding}" MinHeight="38" MinWidth="105" Margin="0,0,6,2" Click="SelectPurpose" AutomationProperties.AutomationId="ModePurposeGesture"/>
+        <Button x:Name="FireAndAimPurpose" Content="按住开火，滑动瞄准" Tag="{x:Static local:ModePurpose.FireAndAim}" MinHeight="38" Margin="0,0,6,2" Click="SelectPurpose" AutomationProperties.AutomationId="ModePurposeFireAndAim"/>
       </WrapPanel>
       <StackPanel x:Name="SingleSettings" HorizontalAlignment="Stretch">
         <TextBlock Text="输出按键" Style="{DynamicResource Muted}" Margin="0,0,0,4"/>
@@ -37,20 +38,16 @@
         </WrapPanel>
       </StackPanel>
       <ContentControl x:Name="GestureHost" HorizontalContentAlignment="Stretch"/>
+      <TextBlock x:Name="FireAndAimHelp" Text="在 M 内落指即按住鼠标左键。保持接触并滑动可跟瞄，滑出 M 也有效，抬手停火。" TextWrapping="Wrap" Style="{DynamicResource Muted}" Visibility="Collapsed" Margin="0,0,0,6"/>
       <local:RingEditor x:Name="MenuEditor" DataContext="{Binding Settings.Mode}" Margin="0,8,0,0"/>
       <TextBlock Text="{Binding Settings.Mode.SavedSummary}" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
       <TextBlock Text="{Binding Settings.Mode.Summary}" TextWrapping="Wrap"/>
       <TextBlock Text="{Binding ModeStatus}" Style="{DynamicResource Muted}" Margin="0,4,0,0" AutomationProperties.AutomationId="ModeRuntimeStatus"/>
     </StackPanel></Border>
     </Grid>
-    <ItemsControl ItemsSource="{Binding Settings.Controls}" Margin="0,10,0,0">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate><DataTemplate>
-        <Border Style="{DynamicResource Card}" Margin="0,0,5,0"><StackPanel>
-          <ContentControl Content="{Binding Name}" Style="{DynamicResource SectionHeading}"/>
-          <ItemsControl ItemsSource="{Binding Fields}"><ItemsControl.ItemTemplate><DataTemplate><local:NumericEditor/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-        </StackPanel></Border>
-      </DataTemplate></ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <Border Style="{DynamicResource Card}" Margin="0,10,0,0"><StackPanel>
+      <ContentControl Content="B 滑动键" Style="{DynamicResource SectionHeading}"/>
+      <ItemsControl ItemsSource="{Binding Settings.BControl.Fields}"><ItemsControl.ItemTemplate><DataTemplate><local:NumericEditor/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    </StackPanel></Border>
   </StackPanel>
 </UserControl>

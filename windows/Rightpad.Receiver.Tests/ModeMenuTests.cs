@@ -904,7 +904,7 @@ internal static class ModeMenuTests
     {
         var store = new RuntimeSettingsStore();
         var vm = new SettingsViewModel(store,new SettingsFileStore(Path.Combine(Path.GetTempPath(),"left-ring-view-unused.json")));
-        var page = new LeftHandView { DataContext = new { Settings = vm, LeftConnection = "左手机已连接" } };
+        var page = new LeftHandView { DataContext = new { Settings = vm, Stats = new RuntimeStatsViewModel() } };
         page.Resources.MergedDictionaries.Add(new ResourceDictionary {
             Source = new Uri("/Rightpad.Receiver;component/Resources/GravityDockTheme.xaml", UriKind.Relative)
         });

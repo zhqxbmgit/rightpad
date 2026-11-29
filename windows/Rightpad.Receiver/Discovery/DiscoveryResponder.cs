@@ -10,17 +10,22 @@ internal sealed class DiscoveryResponder : IDisposable
     private readonly byte[] identity;
     private readonly TextWriter output;
     private readonly FlightRecorder? flightRecorder;
+    private readonly Func<string>? leftLabel;
+    private readonly PhoneBatteryLevels? batteries;
     private long invalid, offers;
     public long InvalidPackets => Interlocked.Read(ref invalid);
     public long OffersSent => Interlocked.Read(ref offers);
     public IPEndPoint LocalEndpoint { get; }
 
-    public DiscoveryResponder(IPEndPoint endpoint, byte[] identity, TextWriter output, FlightRecorder? flightRecorder = null)
+    public DiscoveryResponder(IPEndPoint endpoint, byte[] identity, TextWriter output, FlightRecorder? flightRecorder = null,
+        Func<string>? leftLabel = null, PhoneBatteryLevels? batteries = null)
     {
         if (identity.Length != 16) throw new ArgumentException("Invalid receiver identity.");
         this.identity = (byte[])identity.Clone();
         this.output = output;
         this.flightRecorder = flightRecorder;
+        this.leftLabel = leftLabel;
+        this.batteries = batteries;
         socket = new UdpClient(endpoint);
         LocalEndpoint = (IPEndPoint)socket.Client.LocalEndPoint!;
     }
@@ -32,6 +37,7 @@ internal sealed class DiscoveryResponder : IDisposable
         try
         {
             bool resetReported = false;
+            bool labelFailureReported = false;
             while (!token.IsCancellationRequested)
             {
                 UdpReceiveResult request;
@@ -52,6 +58,25 @@ internal sealed class DiscoveryResponder : IDisposable
                         "discovery_receive", e, token.IsCancellationRequested);
                     throw;
                 }
+                if (leftLabel is not null && DiscoveryCodec.TryLeftLabelRequest(request.Buffer, out ulong query))
+                {
+                    try
+                    {
+                        var reply = DiscoveryCodec.LeftLabelReply(query, identity, leftLabel());
+                        await socket.SendAsync(reply, request.RemoteEndPoint, token).ConfigureAwait(false);
+                    }
+                    catch (Exception e) when (!token.IsCancellationRequested)
+                    {
+                        if (!labelFailureReported) output.WriteLine($"left_label_unavailable: {e.Message}");
+                        labelFailureReported = true;
+                    }
+                    continue;
+                }
+                if (batteries is not null && DiscoveryCodec.TryBatteryStatus(request.Buffer, identity, out var report))
+                {
+                    batteries.Receive(request.RemoteEndPoint, report, System.Diagnostics.Stopwatch.GetTimestamp());
+                    continue;
+                }
                 if (!DiscoveryCodec.TryDiscover(request.Buffer, out ulong nonce))
                 {
                     long count = Interlocked.Increment(ref invalid);
@@ -63,7 +88,10 @@ internal sealed class DiscoveryResponder : IDisposable
                     continue;
                 }
                 token.ThrowIfCancellationRequested();
-                try { await socket.SendAsync(DiscoveryCodec.Offer(nonce, identity), request.RemoteEndPoint, token).ConfigureAwait(false); }
+                uint capabilities = leftLabel is null ? 0 : DiscoveryCodec.LeftLabelCapability;
+                if (batteries?.ShouldRequest(request.RemoteEndPoint, nonce, System.Diagnostics.Stopwatch.GetTimestamp()) == true)
+                    capabilities |= DiscoveryCodec.BatteryStatusCapability;
+                try { await socket.SendAsync(DiscoveryCodec.Offer(nonce, identity, capabilities), request.RemoteEndPoint, token).ConfigureAwait(false); }
                 catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
                 {
                     RuntimeFailureDiagnostics.Report(flightRecorder, output, runtimeRun,

@@ -52,8 +52,11 @@ public final class RemoteLayoutSmoke extends Instrumentation {
             check(java.util.Arrays.equals(originalBytes,java.nio.file.Files.readAllBytes(file.toPath())),"real read does not write");
             var s = bridge.session.snapshot(run,2,SystemClock.elapsedRealtime(),0);
             var oldGeometry = s;
+            var editable = s.items().stream().filter(i -> i.flags()==0).collect(java.util.stream.Collectors.toList());
+            check(editable.size() == 2 && editable.get(0).id().equals("xbox.b.slide")
+                    && editable.get(1).id().equals(ScreenControlRouter.MODE_ID), "phone offers only B and Mode to the computer");
             var geometryTrial = new RemoteLayoutProtocol.Message(2,0,0,run,s.epoch(),s.revision(),s.geometry(),s.next(),20,0,0,0,s.width(),s.height(),
-                    s.items().stream().filter(i -> i.flags()==0).toList());
+                    editable);
             ui(() -> {
                 int width=view.getWidth(), height=view.getHeight();
                 view.layout(0,0,width,height-1);

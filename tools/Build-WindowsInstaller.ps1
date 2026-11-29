@@ -111,7 +111,7 @@ try {
         '-p:RightpadReuseNative=true', "-p:RuntimeFrameworkVersion=$runtimeVersion", '-p:PublishTrimmed=false',
         '-p:PublishSingleFile=false', '-p:DebugType=none', '-p:DebugSymbols=false') 'windows-publish.log'
 
-    foreach ($name in @('Rightpad.Receiver.exe','Rightpad.VirtualHid.dll','coreclr.dll','hostfxr.dll','hostpolicy.dll')) {
+    foreach ($name in @('Rightpad.Receiver.exe','Rightpad.Recovery.exe','Rightpad.VirtualHid.dll','coreclr.dll','hostfxr.dll','hostpolicy.dll')) {
         Assert-X64Pe (Join-Path $payload $name)
     }
     foreach ($name in @('Rightpad.Receiver.dll','PresentationFramework.dll','PresentationCore.dll','WindowsBase.dll',

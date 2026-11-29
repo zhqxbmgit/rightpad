@@ -1,22 +1,34 @@
 # rightpad 新对话完整交接：用户操作条件、开发习惯与当前项目状态
 
-整理日期 **2026-11-28，Asia/Shanghai**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
+交接核对时间 **2026-11-29 20:04（北京时间）**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
 
-## 2026-11-27 新对话接手状态
+## 当前接手状态
+
+**小米 14 上的 rightpad 是用户控制这台电脑的唯一方式。** 用户开始前看一眼手机是否连上，使用中看电脑，几乎不会主动退出接收器。凡可能中断输入的操作，先建立本轮独立恢复保护，结束前用小米实测 Windows 光标移动和一次完整的普通单击。[控制恢复要求](#4-可能中断输入时的恢复要求)
 
 ### 当前日常版与剩余验收
 
-**11 月 28 日 00:06，三星左手「泊位灯」已更新。** 顶栏右侧显示三星本机电量和红色退出按钮。实测系统和界面均为 75%，短按红键退出，长按或从红键滑出均保留在左手界面。这三种操作均未发出左手游戏按下事件。三星已重新打开并连上原接收器，小米继续使用同一右手会话。[三星实机截图](C:/rightpad-artifacts/test-results/20261128-left-power-r1/evidence/samsung-left-power.png) · [验收记录](C:/rightpad-artifacts/test-results/20261128-left-power-r1/evidence/final.json)
+**FN 切层已上线，左手双击已保存为「FN 切层」。** 三星双击一次进入，再双击一次回到普通层。FN 层下，小米按 M 输出 LB，按 B 输出 RB，B 上滑／下滑输出十字键 ↑／↓。两层共用触控板的移动、单击和双击按住拖动。按用户约定，切层没有专门提示。重启接收器或任一手机断连后从普通层开始。要换回环形菜单，在电脑「左手 → 双击用途」选「环形菜单」并保存。[日常版验收](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/final.json) · [双击设置页](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-r3/evidence/gravity-dock/left-fn.png)
 
-**「引力船坞」是日常 Windows 接收器的唯一界面，当前版本为 `20261128-receiver-icons-r1`，图标为「舷标」。** 11 月 28 日 00:21（北京时间）复核时，正式进程 PID **6712** 已连接小米，实机移动和普通单击均通过。Windows 登录后启动同一接收器，默认打开「总览」。此次构建来自本地工作区。11 月 26 日双机统一版对应已推送的 `main` 提交 `79032b4`。[当前部署与恢复包](#2026-11-28-舷标日常版) · [11 月 26 日源码提交](https://github.com/zhqxbmgit/rightpad/commit/79032b40367c879eb9fc9868f3a2b6d4eb9c0e27)
+两部真机已在 Windows 桌面验收。三星双击进入 FN，小米的四种 FN 操作均收到正确的手柄按下和释放。FN 中从原 X 区滑动，Windows 光标移动 406 像素，点按收到一次完整的鼠标左键，手柄保持中立。三星再双击退出，普通层 M 输出 Xbox X，B 输出 B，松手后均释放。现场 Steam 桌面布局将 RB 绑定为切换按住鼠标左键，配对按两次小米 B 后确认左键已松开。自动回归 892/892 通过，C-Z1 和 M-R1 的双发送器回环还覆盖了切层中保持触控板拖动。FN 在游戏中的盲操手感待用户体验。[双机输入记录](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/input-daily/input-smoke.json) · [Steam 桌面绑定](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/steam-desktop-rb.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-r3/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-r3/evidence/dual-phone-loopback.log)
 
-- **两部手机。** 三星 Android 12 用左手「泊位灯」，小米 14 用右手。两机使用同一款 App 和同一 Windows Receiver，共用一只 `libvirtualhid` Xbox 360。11 月 27 日 23:57，小米已在独立恢复保护下升级，右手主屏新增「切换左手」。验收结束时小米处于右手模式，相对移动和普通单击均通过。Android 12 兼容按用户决定保留到换机，系统版本低于 Android 14 时 App 进入左手模式。[统一方案与按键行为](#24-统一接收器与新版左手方案) · [小米实机验收](C:/rightpad-artifacts/test-results/20261127-right-switch-daily-r4/evidence/final.json) · [三星实机验收](C:/rightpad-artifacts/test-results/20261127-left-beacon-r1/evidence/final.json)
-- **当前用法。** 11 月 28 日升级前后的现场设置一致，左手当前使用 **B**。接收器「左手」页可选 A／B／X／Y、MOVE 或自定义按键。MOVE 保留 **300 毫秒双击间隔、上方 Esc**。选用 MOVE 时，原地单击停车，双击打开共用环形菜单。当前选槽方式为「系统光标」，可手动切到「相对位移」，点 Save 后下次开菜单生效。小米单击可关闭左手菜单并照常发送一次普通左键。
-- **左手 MOVE 输出。** 当前使用共享 Xbox 360 左摇杆。在「左手」页选择 MOVE，可在同页的「MOVE 输出模式」选「键盘 WASD（八方向）」，再点「保存设置」。精简后的自定义按键列表也已上线。新版 WASD 在两款目标游戏中的表现待实机验证。[操作与测试范围](#24-统一接收器与新版左手方案)
-- **已有验收。** 桌面试用验证了保存后重新开菜单可切换。用户看到「系统光标」在滑动时两个箭头短暂分开，停下后对齐。「相对位移」在普通桌面停下后仍可错位。《毁灭战士：黑暗时代》已在相对位移候选中验证锁光标时能选中 Esc，用户决定沿用该游戏结果。正式升级后已实测三星 MOVE 按下与松开，以及小米移动光标和单击。 [桌面试用与游戏时间线](#11-月-26-日联测和升级记录)
-- **待验收。** 一是 Steam Input 对共享 Xbox 的游戏布局保存后，重启能否正确加载。二是《地平线：西之绝境》用当前共享 Xbox 时，MOVE 持续前进能否与跳跃落地、鼠标转视角配合。该游戏已有通过记录使用左手 W 扫描码和右手键盘空格。 [游戏验收范围](#24-统一接收器与新版左手方案)
+**右手日常版只保留 B、M 和触控板。** 11 月 29 日 19:04，Windows 接收器和两部手机曾一起更新到 `20261129-remove-right-x-r1`。B、M 保留原位置，原独立 X 区已并入普通触控板。小米前台实测通过。三星在后台完成安装，当时的手机输入实测使用小米。[小米实机画面](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/xiaomi-daily.png) · [日常版验收](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/final.json)
 
-小米 rightpad 是用户控制电脑的唯一方式。任何可能中断输入的任务，先准备独立恢复，结束前确认小米可以继续移动和单击。下一项任务由用户指定。倒计时的内容、时长、动作顺序、分工和观察项目按当轮要求安排。只说“再来一次”就沿用上一轮。 [倒计时方法](#33-桌面倒计时游戏对照) · [控制恢复](#4-可能中断输入时的恢复要求)
+**普通层的 M 仍是「单键绑定」。** 按住 M 输出 Xbox X，松手释放。「按住开火，滑动瞄准」可在接收器「右手」页选择。FN 升级只修改「左手 → 双击用途」这一项保存值，两部手机沿用现有 APK，小米布局与备份逐字节一致。[设置与布局核对](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/final.json)
+
+本次日常接收器 PID 为 **10664**，日常守护进程 PID 为 **10568**。小米已重连，连续观察 61.3 秒，鼠标及手柄输出失败均为零。两项临时保护任务已注销。[日常运行记录](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/committed.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/recovery/)
+
+日常版总览主图采用用户选定的 C-Z1「分翼」，两个引擎后各有一道蓝金光环。左上小屏展示俯视、侧视和后视线稿，船坞背景的型号与说明已移除。[日常总览实图](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-daily-r1/overview-live.png)
+
+- **日常操作。** 接收器打开「引力船坞」总览，关闭主窗口会收至托盘。托盘 **Exit** 默认「取消」，「诊断 → 停止接收器」默认「继续运行」，意外退出可由守护进程恢复。总览在前台时按需读取两机电量，收至托盘、切到游戏或其他页面时停止请求。手机离线约 2.5 秒后在绿色图标旁显示「—」。[接收器界面与行为](RECEIVER_UI.md)
+- **两手配置。** 三星 Android 12 的「泊位灯」显示「已连接电脑」「当前按键 B」，顶栏显示本机电量和红色退出键。小米右手主屏有「切换左手」。左手当前使用 **B**，双击间隔 **300 毫秒**，双击切换 FN。另选环形菜单时，已保存的选槽方式是系统光标，上方是 **Esc**。右手在最近验收时使用 **C-Z1、250 Hz**。[三星实机画面](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/samsung-connected.png) · [统一接收器与按键行为](#24-统一接收器与新版左手方案)
+- **切换 MOVE。** 在电脑「左手」页选择 MOVE，保存后用共享 Xbox 360 左摇杆输出。也可以在同页先选「键盘 WASD（八方向）」再保存。MOVE 原地单击停车，连续两次原地点按会执行已保存的双击用途。菜单选槽也可手动改为「相对位移」，保存后下次打开生效。《毁灭战士：黑暗时代》已在该模式下验证锁光标时能选中 Esc。[三星 MOVE 画面](C:/rightpad-artifacts/test-results/20261128-left-binding-daily-r1/samsung-move.png) · [桌面与游戏对照](#11-月-26-日联测和升级记录)
+- **源码基线。** 11 月 29 日 FN 日常版的源码交付包含右手 M 开火跟瞄、移除右手独立 X 键和左手双击 FN，也包含此前上线的接收器意外退出恢复、退出与停止确认、三星当前按键提示、双机连接与电量显示及总览主图。[Git 与项目备份](#82-git-与项目备份)
+- **待实测。** 新 M 在第一／第三人称射击游戏里同时前进、开火和跟瞄的手感待用户确认。仍需验证 Steam Input 重启后能否加载共享手柄布局、《地平线：西之绝境》里共享摇杆持续前进时能否跳跃落地并转视角，以及新版八方向 WASD 在《瑞奇与叮当：时空跳转》和《地平线：西之绝境》中的表现。已有 W 扫描码对照的具体组合见第 2.4 节。[游戏验收记录](#24-统一接收器与新版左手方案)
+
+**新对话从这里接手。** 右手独立 X 键已从日常版移除，原位置的滑动和普通单击已在小米验收。双击 FN 已在日常版启用，两部真机验收结束时回到普通层。先只读了解项目，简短确认后等用户给出下一项任务。后续若安排游戏对照，倒计时的时长、动作和分工按当轮约定，只说“再来一次”就沿用上一轮。[统一接收器与左手操作](#24-统一接收器与新版左手方案) · [倒计时方法](#33-桌面倒计时游戏对照)
+
+## 11 月 26 至 27 日的历史记录
 
 ### 11 月 27 日引力船坞界面定版
 
@@ -285,11 +297,11 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 ### 2.1 实际操作方式
 
-- **左手操作 LeftPad。** 左手在自己的手机上只用一根手指，能单击、双击和按住，无法滑动。LeftPad 的操作设计以这三种动作为基础。
+- **左手操作三星。** 左手只用一根手指，能单击、双击和按住，无法滑动。这三种动作都在同一块整屏触控区完成。
 - **右手操作 rightpad。** 右手在另一部竖屏手机上只用一根手指，在很小的舒适范围内操作，负责鼠标移动、视角控制及 rightpad 的其他现有输入。
-- **两套输入配合使用。** 现有 LeftPad 和 rightpad 各有自己的 Receiver。新版由一个 Receiver 同时接收两部手机的输入。左手环形菜单和右手 Ring 同一时间只打开一个。
+- **两手共用一个接收器。** 三星和小米都运行 rightpad。Windows 同时接收两部手机的输入，左手环形菜单和右手 Ring 同一时间只打开一个。旧 LeftPad 作为历史操作参考。
 - 开发期间，用户只能用右手 rightpad 控制本机。涉及短暂断连的步骤，由执行者负责恢复右手控制。
-- 通常看电脑，不看手机；需要适合盲操作的稳定位置与动作含义。
+- 开始前看一眼手机的连接状态，使用中只看电脑。手机上的操作位置与动作含义需要稳定。用户几乎不会主动退出 Windows 接收器，平时关闭窗口后让它留在托盘。
 - rightpad 同时承担日常桌面控制和游戏输入，主要用于支持手柄的 Steam 游戏。
 - **Steam Input 必须保持启用。** 用户依靠 Steam Input 的映射控制游戏。游戏测试、布局对照和新版左右手开发均以此为前提，包括临时排查。需要试验绑定时优先使用布局副本，保留可用布局和恢复入口。
 - 用户关心小幅移动控制视角、微调、转向、停止、长时间舒适度，以及单指条件下完成不同动作。
@@ -321,15 +333,17 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 **2026-11-26，统一接收器与新版左手已上线。** `C:\leftpad` 仅用于参考功能和操作行为。新版左手功能按 `C:\rightpad` 的架构独立实现，禁止照搬旧实现或直接复制粘贴旧项目代码。两份源码和仓库地址见[第 5 节](#5-主要路径与运行依赖)。
 
-- **手机的角色。** 两部手机安装同一个 Android App。Android 14 及以上在 App 内选择左手或右手，Android 12／12L／13 直接进入左手模式。当前三星用左手，小米用右手。三星短按右上角红色电源键可退出。其余屏幕区域，包括电量显示，都用作同一个左手键，手指可始终停在同一位置。
+- **电脑总览。** 「左手控制」的灯读取三星的左手会话，「右手触控」的灯读取小米的右手连接。灯旁文字说明对应手机的状态。卡片右上角的绿色电池图标与百分比在打开或切回前台总览时读取，也可点「刷新电量」再读一次。[实机总览](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-daily-r1/overview-live.png) · [接收器界面](RECEIVER_UI.md)
+- **手机的角色。** 两部手机安装同一个 Android App。Android 14 及以上在 App 内选择左手或右手，Android 12／12L／13 直接进入左手模式。当前三星用左手，小米用右手。三星短按右上角红色电源键可退出。其余屏幕区域，包括电量显示，都用作同一个左手键，手指可始终停在同一位置。[三星顶栏与退出验收](C:/rightpad-artifacts/test-results/20261128-left-power-r1/evidence/final.json)
 - **小米切换左右手。** 短按右手主屏右上角齿轮下方的「切换左手」，再选「切换为左手」或「保持右手」。进入左手后，按系统返回键，在菜单中选「切换为右手」。这次在小米实机点了「保持右手」，Windows 收到 410 像素的光标位移和一次完整的左键按下、松开。确认切到左手再切回右手的角色保存逻辑已在隔离测试中通过。[实机确认框](C:/rightpad-artifacts/test-results/20261127-right-switch-daily-r4/evidence/xiaomi-confirm.png) · [切换逻辑验证](C:/rightpad-artifacts/test-results/20261127-right-switch-daily-r4/evidence/role-flow.log)
 - **左手「泊位灯」。** 用户在开始前看一眼连接状态，游戏中整屏盲操。发现电脑接收器后显示一条薄荷绿灯和「已连接电脑」，等待或丢失接收器时显示两段琥珀色空心灯和「未连接电脑」。按系统返回键仍可打开菜单。三星覆盖安装后，电脑总览从「等待左手机」切换到「左手机已连接」，三星前台也显示「已连接电脑」。[实机截图](C:/rightpad-artifacts/test-results/20261127-left-beacon-r1/evidence/samsung-beacon-connected.png) · [两端连接记录](C:/rightpad-artifacts/test-results/20261127-left-beacon-r1/evidence/verified.json)
-- **电脑选左手用途。** 同一个 Windows Receiver 提供左手、右手两页设置。切换设置页面时两部手机仍可同时输入。左手页可选 A、B、X、Y、MOVE 或自定义按键。左手双击打开共用环形菜单。
+- **电脑选左手用途。** 同一个 Windows Receiver 提供左手、右手两页设置。切换设置页面时两部手机仍可同时输入。左手页可选 A、B、X、Y、MOVE 或自定义按键。同页的「双击用途」可选「环形菜单」或「FN 切层」，两者共用双击间隔。旧设置默认环形菜单，本机已保存 FN。[双击设置与键位](RECEIVER_UI.md)
+- **开始前看当前按键。** 三星「已连接电脑」下方的一行小字取自当前连接的接收器。面键显示「当前按键 B」等字样，MOVE 显示「MOVE · Xbox 360 左摇杆」或「MOVE · 键盘 WASD」，自定义按键显示设备和键名。电脑点「保存设置」后自动刷新。断开连接时清除旧提示，连接旧版接收器时仍可查看连接灯。[发现协议](DISCOVERY_PROTOCOL.md)
 
 | 左手用途 | 整块触控区的操作 |
 |---|---|
-| Xbox 360 的 A、B、X、Y | 四项分别可选。第一次按下立即输出所选面键，按住期间持续输出，抬手释放。第一次短按后在设定间隔内再次按下时，菜单打开并接管第二次触摸。 |
-| MOVE | 左手按下时，以当时的 Windows 光标位置为中心。左手原地按住，右手滑动选向，由共享 Xbox 360 左摇杆或键盘 WASD 输出。松手后锁定最后选中的方向并持续行走。再次按住并选向可以转向，点一下且期间未选出方向则松手停车。连续两次点击均未选出方向时，第二次松手打开左手环形菜单。 |
+| Xbox 360 的 A、B、X、Y | 四项分别可选。第一次按下立即输出所选面键，按住期间持续输出，抬手释放。第一次短按后在设定间隔内再次按下时，触发已保存的 FN 切层或环形菜单，并消耗第二次触摸。 |
+| MOVE | 左手按下时，以当时的 Windows 光标位置为中心。左手原地按住，右手滑动选向，由共享 Xbox 360 左摇杆或键盘 WASD 输出。松手后锁定最后选中的方向并持续行走。再次按住并选向可以转向，点一下且期间未选出方向则松手停车。连续两次点击均未选出方向时，第二次松手执行所选的 FN 切层或环形菜单。 |
 
 **2026-11-27 正式版新增自定义按键。** 在「左手 → 选择用途 → 自定义按键」中按分组选一个键，点 Save 后从下次按下起生效。可选 123 个键盘键、5 个鼠标键（含 X1、X2）和 17 个 Xbox 360 输入（含 Guide 和全按 LT、RT）。按住期间保存其他键，松手仍释放原键。双击沿用面键的开环操作。Windows 回归 872/872 和原生模拟设备 809 项检查均通过。本次实机验收保持日常 MOVE 配置，验证了小米的桌面移动和单击。[正式部署](#2026-11-27-日常版复核) · [Windows 回归](C:/rightpad-artifacts/test-results/20261127-left-single-binding-r3/evidence/windows-tests.log) · [原生检查](C:/rightpad-artifacts/test-results/20261127-left-single-binding-r3/evidence/native-tests.log)
 
@@ -467,6 +481,7 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 - 若开发中暂时断开右手 rightpad，执行者应在本轮结束前恢复右手手机与 Receiver 的连接及桌面输入。若候选版本无法恢复控制，使用已验证可用的版本恢复。用户重新能用右手移动光标、点击桌面，是实际控制恢复的判断依据。
 - 持久 Receiver 应通过批准的独立启动方式运行，避免继承 agent shell 的终止生命周期。
+- 日常版自带独立进程 `Rightpad.Recovery.exe`。维护时优先从托盘选择 **Exit**，在确认框里点「退出接收器」。若脚本需要强制停止某个日常实例，先核实正式路径、会话、PID 与创建时间，打开该实例的 `Local\rightpad.Receiver.PlannedExit.<PID>.<创建时间的 Windows FILETIME>` 事件并置位，停止接收器，等待其守护进程退出，再替换文件。主动终止接收器来测试崩溃恢复时保留守护。版本切换仍按本节建立独立的旧版恢复保护。
 - 核对实际 PID、创建时间、EXE 路径、DLL 哈希、当前用户、与 explorer 对应的交互 Session、Medium 权限和 Default 桌面。
 - 停止旧实例后核对退出及 UDP 50000／50001 释放，再核对新实例和监听归属。
 - EXE apphost 哈希可能不随 C# 代码改变，必须核对 Receiver DLL。
@@ -480,8 +495,8 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 
 | 项目 | 本地源码目录 | GitHub 仓库地址 |
 |---|---|---|
-| rightpad（右手） | `C:\rightpad` | [https://github.com/zhqxbmgit/rightpad.git](https://github.com/zhqxbmgit/rightpad) |
-| LeftPad（左手） | `C:\leftpad` | [https://github.com/zhqxbmgit/leftpad.git](https://github.com/zhqxbmgit/leftpad) |
+| rightpad（两部手机与统一接收器） | `C:\rightpad` | [rightpad 仓库](https://github.com/zhqxbmgit/rightpad) |
+| LeftPad（旧左手操作参考） | `C:\leftpad` | [LeftPad 仓库](https://github.com/zhqxbmgit/leftpad) |
 
 | 类别 | 位置或说明 |
 |---|---|
@@ -511,18 +526,18 @@ Windows 0.1.0.2 安装包随包提供 **.NET 10 Desktop 10.0.15**。目标电脑
 
 - Android 采集原始触摸、历史样本和时间戳并传输。
 - Receiver 拥有普通鼠标 Gesture、Motion、设置和输出。
-- 正常 GUI 默认 M-R1：固定 M8 重建、直接重建位置、Q0-C、1 ms 输出机会、重建完成释放，无 glide。1 ms 是输出机会，不是任意负载下硬实时 1000 Hz 保证。
-- C-Z1 是批准的独立选择，日常运行保留固定 C12、4 ms 输出机会、既有 servo 与 true glide。
+- 新设置的默认模式为 M-R1，采用固定 M8 重建、直接重建位置、Q0-C 和 1 ms 输出机会，重建完成后释放，无 glide。1 ms 表示输出机会。
+- 本机已保存 C-Z1。11 月 28 日 17:33 日常版实测为 C12、4 ms／250 Hz、Tau 20 ms、Amax 160000，使用既有 servo 与 true glide。[现场参数](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/final.json)
 - M-R1 的位置整形不使用保存的 Tau/Support；正式灵敏度按既有规则生效。
 - Receiver 本地 M/C 选择与手机 Mode 按钮用途独立。
 - 当前是可信局域网个人设备系统，不主动扩展认证、配对、PIN、账号、HMAC 等体系；现有报文格式、来源/run 关联与防卡住措施仍应保留。
 - 触摸期间静止按住合法，不能用无 MOVE 超时自动释放。
 - 普通 Touch DOWN/UP 原规则为三份，MOVE 一份；网络 UDP 不是必达传输。
 
-### 6.2 B/X 与设置
+### 6.2 右手屏幕键与设置
 
-- B：基础 B，上滑 Y，下滑 A。
-- X：基础 X，左/右/上滑对应方向键。
+- B 点按输出 B，上滑 Y，下滑 A。
+- 原独立 X 区属于普通触控板，可点按或滑动。从这里落指后划过 M，仍然移动鼠标。旧布局中的 X 坐标可以保留，手机只加载 B、M。
 - 已接受的阈值、反馈和现场个人参数保留；不拿文档默认值覆盖用户当前值。
 - 普通 tap 的最小保持机制与真正取消时的安全释放是不同语义。
 - 统一 Save 采用磁盘成功后再发布正式设置；失败保留原正式值并提示。
@@ -531,6 +546,7 @@ Windows 0.1.0.2 安装包随包提供 **.NET 10 Desktop 10.0.15**。目标电脑
 
 ### 6.3 Mode 单键与 Ring 菜单
 
+- 右手 M 当前选用「单键绑定」，按住输出 Xbox X，松手释放。选择「按住开火，滑动瞄准」后，从 M 内落指即可按住鼠标左键，滑出 M 仍可跟瞄，抬手立即释放。从普通触控板落指再划过 M 时继续普通移动。[Mode 用法](MODE_CONTROL.md)
 - Mode 单键用途支持键盘、手柄和鼠标左／右／中键，保留普通按钮和切换按住。手机静态 M 标签与 Receiver 本地 M/C 分别对应不同功能。
 - Mode 还支持固定三区域手势。原地、一档、二档在正常 UP 时提交对应动作，二档可绑定打开／关闭 Ring。档位反馈按每个 MOVE 的起点与最终区域判断。[固定区域契约](MODE_FIXED_REGIONS.md)
 - 菜单使用透明中心的六向 Ring，槽位顺序为上、右上、右下、下、左下、左上。菜单大小 50%～100%，每次调 5 个百分点。仅保存尺寸时，下次打开使用新尺寸，两种菜单入口共用该设置。[Ring 契约](MODE_SHORTCUT_MENU.md)
@@ -659,6 +675,81 @@ guard 健康放行后注销本轮 guard 任务；未触发回滚。真实桌面�
 用户后来明确确认鼠标单键绑定通过。真人验收记录以该反馈的具体范围为准。
 
 ## 8. 当前正式版本与现场快照
+
+### 2026-11-29 右手移除独立 X 键
+
+19:04 完成日常版验收。Windows 正式主 DLL 的 SHA-256 以 `FF43B847FE08` 开头，两部手机安装的 APK 均以 `07467C8EE828` 开头。升级前后接收器设置与小米布局逐字节一致。构建通过 887 项 Windows 回归、Android 单元测试和双手机隔离回环。[最终核对](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/final.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261129-remove-right-x-r1/evidence/windows-tests.log) · [Android 回归](C:/rightpad-artifacts/test-results/20261129-remove-right-x-r1/evidence/android-jvm.log) · [双手机回环](C:/rightpad-artifacts/test-results/20261129-remove-right-x-r1/evidence/dual-phone-loopback.log)
+
+在小米原 X 区内，从 `(254, 1653)` 向左滑到 `(235, 1653)`，Windows 光标向左移动 406 像素。随后轻点原位置，空白测试窗口收到一次鼠标左键按下和松开。期间 80 次手柄采样都没有按键，结束时左键已释放。[小米输入记录](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/input-daily/input-smoke.json) · [升级前画面](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/xiaomi-before.png) · [升级后画面](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/xiaomi-daily.png)
+
+### 2026-11-29 右手 Mode 按住开火滑动瞄准
+
+16:58 完成日常版验收。正式设置仅将 `modeControl.purpose` 从 0 改为 3。原单键绑定 Xbox X 保留，左手仍用 B，双击间隔 300 毫秒。小米沿用原布局、横纵灵敏度 12 和 C-Z1 的 250 Hz 配置。两部手机安装相同 APK，SHA-256 以 `74DEA06B0F05` 开头。[最终核对](C:/rightpad-artifacts/test-results/20261129-mode-fire-aim-daily-r1/final.json) · [新旧包与设置备份](C:/rightpad-artifacts/test-results/20261129-mode-fire-aim-daily-r1/recovery/)
+
+小米在空白测试窗口从 M 内横坐标 908 滑到 929，跨过右边界 913。鼠标左键保持 959.2 毫秒，按住期间光标移动 474 像素，抬手后释放。单点 M 收到一组按下、松开。普通触控板也完成移动 406 像素和一次完整单击。C-Z1 和 M-R1 的双发送器回环均已验证左手保持 W 时右手可开火跟瞄。游戏内的配合与手感留待真人验收。[小米桌面记录](C:/rightpad-artifacts/test-results/20261129-mode-fire-aim-daily-r1/input-daily/input-smoke.json) · [双发送器回环](C:/rightpad-artifacts/test-results/20261129-mode-fire-aim-r2/evidence/dual-phone-loopback.log) · [889 项 Windows 回归](C:/rightpad-artifacts/test-results/20261129-mode-fire-aim-r2/evidence/windows-tests.log)
+
+### 2026-11-28 总览双手机连接灯
+
+23:46 完成日常 Windows 构建 `20261128-overview-phone-lights-r1` 的验收。两项独立任务在交互桌面核验备份和旧版小米输入，23:44:50 确认布防后才切换。新接收器 PID 19028。三星「左手控制」和小米「右手触控」卡片各有一盏绿灯，旁边分别显示「左手机已连接」「右手机已连接」。[日常总览实图](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-daily-r1/overview-live.png) · [布防回执](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-daily-r1/armed.json) · [Windows 构建](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-r1/candidate/Release/) · [887 项 Windows 回归](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-r1/evidence/windows-tests.log)
+
+新版在空白测试窗口收到小米向左移动 **405 像素**，随后收到一次普通左键按下和松开。连续观察 60.3 秒、37 次采样，鼠标和手柄输出失败均为零。正式设置、小米 APK 和布局与备份一致。左手当前为 **B**，双击间隔 **300 毫秒**。两项临时保护任务已注销，日常守护进程运行中。[小米实测](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-daily-r1/input-daily/input-smoke.json) · [最终验收](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-daily-r1/final.json) · [升级前程序与设置](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-daily-r1/recovery/backup-20261128-234200-029/) · [双机 APK](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/candidate/rightpad.apk)
+
+### 2026-11-28 总览绿色电池图标
+
+Windows 构建 `20261128-overview-battery-icon-r5` 使用船坞主题的薄荷绿（`#81D6AF`）绘制电池轮廓和填充。百分比使用白字，电量未知时显示空轮廓和「—」。日常版打开总览和手动刷新时，均实测三星 32%、小米 96%，与两部手机当时的系统读数一致。[实机总览](C:/rightpad-artifacts/test-results/20261128-overview-battery-icon-daily-r3/overview-live.png) · [双机读数](C:/rightpad-artifacts/test-results/20261128-overview-battery-icon-daily-r3/features-accepted.json)
+
+前两轮更新在总览验收时自动回退。修复百分比的辅助功能读取并通过 887 项 Windows 回归后，在独立保护下更新日常版。新实例 PID 18036，主 DLL 的 SHA-256 以 `BFA2199967E3` 开头。小米使光标左移 406 像素，普通左键按下、松开各一次。连续 60 秒连接正常，鼠标与手柄输出失败均为零。临时保护任务已注销。[Windows 构建](C:/rightpad-artifacts/test-results/20261128-overview-battery-icon-r5/candidate/Release/) · [回归结果](C:/rightpad-artifacts/test-results/20261128-overview-battery-icon-r5/evidence/windows-tests.log) · [日常版验收](C:/rightpad-artifacts/test-results/20261128-overview-battery-icon-daily-r3/final.json) · [升级前程序与设置](C:/rightpad-artifacts/test-results/20261128-overview-battery-icon-daily-r3/recovery/backup-20261128-202339-151/) · [双机 APK](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/candidate/rightpad.apk)
+
+### 2026-11-28 总览按需读取电量
+
+19:33 验收日常 Windows 构建 `20261128-battery-on-demand-r1`，主 DLL 的 SHA-256 以 `EC8E5D5041D8` 开头。打开、切回总览或点「刷新电量」时，接收器通过现有发现协议各取一次读数。实机三次均显示三星 38%、小米 85%，与当时两机的系统读数一致。切到左手页的 3 次探测、收至托盘后的 4 次探测均没有请求电量。[实机总览](C:/rightpad-artifacts/test-results/20261128-battery-on-demand-daily-r3/overview-live.png) · [前台与切页核验](C:/rightpad-artifacts/test-results/20261128-battery-on-demand-daily-r3/features-accepted.json) · [托盘核验](C:/rightpad-artifacts/test-results/20261128-battery-on-demand-daily-r3/background-offers.json)
+
+887 项 Windows 回归通过。前两次预检因 Windows 搜索占据前台，在停止旧实例前中止。第三轮在独立保护下实测小米移动和单击后切换，新实例 PID 26880。升级后小米令光标左移 406 像素，空白窗口收到一次普通左键按下与松开。连续 60.2 秒连接健康，鼠标与手柄输出失败均为零。接收器已收回托盘，临时保护任务均已注销。两机沿用原 APK，已核对正式设置、小米布局与登录启动项。[Windows 候选](C:/rightpad-artifacts/test-results/20261128-battery-on-demand-r1/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261128-battery-on-demand-r1/evidence/windows-tests.log) · [最终验收](C:/rightpad-artifacts/test-results/20261128-battery-on-demand-daily-r3/final.json) · [升级前程序与设置](C:/rightpad-artifacts/test-results/20261128-battery-on-demand-daily-r3/recovery/backup-20261128-193126-979/) · [两机当前 APK](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/candidate/rightpad.apk)
+
+### 2026-11-28 总览实时电量
+
+19:09（北京时间）收尾时，Windows 日常构建为 `20261128-overview-battery-r1`，主 DLL 的 SHA-256 以 `AE7F93B8BB19` 开头。三星左手和小米右手均已安装同一签名 APK，SHA-256 以 `6C19179F7E10` 开头。总览两张卡片分别显示「电量 41%」和「电量 80%」。数值是当时的系统读数。之前的电脑低电量弹窗已移除，托盘退出和诊断停止的确认继续生效。[Windows 构建](C:/rightpad-artifacts/test-results/20261128-overview-battery-r1/candidate/Release/) · [双机 APK](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/candidate/rightpad.apk) · [实机总览](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/overview-live.png)
+
+验收时临时把三星读数设为 14%、小米设为 9%，总览分别更新，未出现桌面提醒，随后两部手机均恢复真实系统读数。三星离开前台后自己的卡片显示「电量 —」，小米仍显示「电量 80%」，三星返回后读数自动恢复。[两部手机与总览的对照](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/features-accepted.json)
+
+切换前两个独立任务在交互桌面核对备份，并实测小米移动和普通单击后布防。更新后小米令 Windows 光标向左移动 406 像素，空白窗口收到一次左键按下和松开。新接收器 PID 10864，连续观察 61.6 秒，鼠标和手柄输出失败均为零。正式设置、300 毫秒双击间隔、小米布局和登录启动项核对通过。临时任务已注销。[最终验收](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/final.json) · [升级前 Windows 程序与设置](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/recovery/backup-20261128-190615-485/) · [三星原 APK 与配置](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/recovery/samsung/) · [小米原 APK 与布局](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r4/recovery/xiaomi/)
+
+上一轮保护在实机总览截图时因旧脚本的弹窗尺寸限制触发回退。两机原 APK 和旧接收器恢复后，小米已通过移动和单击。最终轮次按实际窗口尺寸截图，并独立核验电量与输入。[实际回退记录](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r3/restored-both.json) · [回退后的小米输入](C:/rightpad-artifacts/test-results/20261128-overview-battery-daily-r3/restored-input.json)
+
+### 2026-11-28 停止确认与手机低电量提醒
+
+本次 17:33 记录为上一版历史快照。停止接收器的确认继续使用，电量显示已在当日晚些时候移入总览。
+
+11 月 28 日 17:33（北京时间）收尾时，正式接收器 PID 为 15924，守护进程 PID 为 23608。接收器在交互会话 3 的 Default 桌面持有 UDP 50000 和 50001。后续操作以当时正在运行的实例为准。日常 EXE 的固定位置见第 5 节。[正式路径](#5-主要路径与运行依赖) · [部署与文件校验记录](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/final.json)
+
+| 对象 | 本次验收的文件 | 升级前的恢复资料 |
+|---|---|---|
+| Windows 接收器 | 构建 `20261128-stop-battery-r1`，主 DLL 的 SHA-256 以 `44036676DEC3` 开头。[构建目录](C:/rightpad-artifacts/test-results/20261128-stop-battery-r1/candidate/Release/) | [旧程序、settings.json 与备份清单](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/recovery/backup-20261128-172609-773/) |
+| 三星和小米 | 两机安装相同的 APK，SHA-256 以 `E98A81F7E241` 开头。[本次 APK](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/candidate/rightpad.apk) | [三星原 APK 与配置](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/recovery/samsung/) · [小米原 APK 与触控布局](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/recovery/xiaomi/) |
+
+17:31 在日常接收器的「诊断」页打开停止确认框，焦点位于「继续运行」。弹窗打开时，小米在空白窗口将光标向左移动 405 像素并完成一次左键按下和松开。点「继续运行」后，Windows 进程与本次接收保持运行。在隔离环境明确点「停止」后，测试程序可以重新绑定原端口。885 项 Windows 回归通过。[弹窗实测](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/features-accepted.json) · [小米输入](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/input-daily/input-smoke.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261128-stop-battery-r1/evidence/windows-tests.log)
+
+在两部实机上分别临时模拟三星 15% 和小米 14%，电脑显示对应手机名、左右手与百分比。提醒显示约 6 秒，可以点透，前台焦点保持不变。两机各观察超过 12 秒，均只提示一次。随后恢复系统电量读数（三星 51%、小米 77%）。此次在 Windows 桌面验收，独占全屏游戏中的可见性尚无实测记录。Android 全套 JVM 回归通过，其中发现协议检查 311 项。[三星提醒](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/samsung-warning.png) · [小米提醒](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/xiaomi-warning.png) · [Android 回归](C:/rightpad-artifacts/test-results/20261128-stop-battery-android-tests-r2/evidence/android-jvm.log)
+
+升级前已验证独立恢复与小米输入。升级后两机安装同一签名、同一哈希的新版 APK，三星处于左手、小米处于右手。连续观察 61.7 秒、33 次采样，鼠标和手柄输出失败均为零。正式设置逐字节一致，保留 B、300 毫秒及小米原布局。两项临时恢复任务均已注销。[最终记录](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/final.json) · [升级前接收器、设置和两机备份](C:/rightpad-artifacts/test-results/20261128-stop-battery-daily-r1/recovery/)
+
+### 2026-11-28 三星泊位灯显示当前按键
+
+16:43 更新日常 Windows 接收器和三星 Galaxy S21。电脑在「左手」页选中 MOVE、尚未保存时，三星继续显示「当前按键 B」。保存后手机自动显示「MOVE · Xbox 360 左摇杆」。再保存 B 后，两端恢复原设置。三星重新连接期间，同一 Windows 实例继续接收小米右手输入。[三星实机验收](C:/rightpad-artifacts/test-results/20261128-left-binding-daily-r1/beacon-accepted.json) · [Windows 883 项回归](C:/rightpad-artifacts/test-results/20261128-left-binding-r2/evidence/windows-tests.log) · [Android 回归](C:/rightpad-artifacts/test-results/20261128-left-binding-android-tests-r1/evidence/android-jvm.log)
+
+两条独立任务在更新前核对备份并验证了小米移动和单击。升级后小米使 Windows 光标向左移动 406 像素，普通单击产生一次按下和松开。连续观察 61.6 秒，鼠标和手柄输出失败均为零。日常设置与升级前逐字节一致，双击间隔 300 毫秒。小米 APK、布局和 Windows 登录启动项均已核对，临时保护任务已注销。[最终记录](C:/rightpad-artifacts/test-results/20261128-left-binding-daily-r1/final.json) · [升级前接收器和手机备份](C:/rightpad-artifacts/test-results/20261128-left-binding-daily-r1/recovery/)
+
+### 2026-11-28 托盘退出确认
+
+在两项独立回退保护下更新日常版后，从正式接收器的托盘菜单选 **Exit**，验证了隐藏主窗口时的真实弹窗。默认焦点落在「取消」，窗口打开期间，小米将 Windows 光标向左移动 **406 像素**，普通单击产生一次按下与松开。点「取消」后弹窗关闭，接收器与守护进程均继续运行。882 项 Windows 回归通过，包含真实 WPF 弹窗的默认回车、Esc、关闭、取消与明确退出路径。[弹窗确认记录](C:/rightpad-artifacts/test-results/20261128-tray-exit-daily-r1/dialog-accepted.json) · [小米实测](C:/rightpad-artifacts/test-results/20261128-tray-exit-daily-r1/input-daily/input-smoke.json) · [旧版恢复包](C:/rightpad-artifacts/test-results/20261128-tray-exit-daily-r1/recovery/backup-20261128-161815-564/)
+
+16:22 最终复核时，小米仍已连接，连续观察 60.26 秒，37 次采样中鼠标和手柄输出失败均为零。正式设置与升级前逐字节一致，两项临时回退任务均已注销。[最终验收](C:/rightpad-artifacts/test-results/20261128-tray-exit-daily-r1/final.json)
+
+### 2026-11-28 日常接收器自动恢复
+
+16:03 在已布防的两项独立任务保护下，强制结束新版正式接收器 PID **34004**。它的产品守护进程 **16540** 是新接收器 **21376** 的父进程。55 毫秒后观察到新进程，1.544 秒后确认小米连接与输出后端正常。新实例收在托盘，由 **11616** 继续守护。实测小米一次滑动让 Windows 光标向右移动 **405 像素**，随后一次普通单击产生一对按下、松开事件。连续观察 **60.09 秒、37 次**，鼠标与手柄输出失败均为零。16:04 收尾时两项临时任务已注销，正式设置与切换前逐字节一致，登录启动项、小米 APK 与布局均已核对。[故障恢复时间线](C:/rightpad-artifacts/test-results/20261128-daily-recovery-deploy-r1/product-recovery.json) · [小米输入](C:/rightpad-artifacts/test-results/20261128-daily-recovery-deploy-r1/input-daily/input-smoke.json) · [最终复核](C:/rightpad-artifacts/test-results/20261128-daily-recovery-deploy-r1/final.json) · [旧版恢复包](C:/rightpad-artifacts/test-results/20261128-daily-recovery-deploy-r1/recovery/backup-20261128-160008-021/)
+
+日常版每次意外退出后可自动重开一次。恢复后的实例连续运行满 60 秒即重新具备恢复资格。托盘 **Exit** 表示主动退出。普通关闭窗口收至托盘，小米单独断网按原流程重连。881 项 Windows 回归已通过，包含隔离进程连续崩溃、明确退出、维护停机和注销判断。[接收器行为](RECEIVER_UI.md) · [测试记录](C:/rightpad-artifacts/test-results/20261128-daily-recovery-r1/evidence/windows-tests.log)
 
 ### 2026-11-28 舷标日常版
 
@@ -796,20 +887,24 @@ guard 健康放行后注销本轮 guard 任务；未触发回滚。真实桌面�
 
 ### 8.2 Git 与项目备份
 
-11 月 26 日已推送统一双机和左手基础功能的 `60e0d8a`，随后推送左手环形菜单切换的 `79032b4`。推送后核对了远端 `main` 的完整提交号 `79032b40367c879eb9fc9868f3a2b6d4eb9c0e27`。提交说明关联日常构建 `20261126-left-ring-navigation-r1`。本次新对话交接补记位于本地工作区。 [当前源码提交](https://github.com/zhqxbmgit/rightpad/commit/79032b40367c879eb9fc9868f3a2b6d4eb9c0e27)
+11 月 29 日的源码交付对应 Windows 日常构建 `20261129-right-fn-layer-r3`。两部手机沿用 19:04 部署的 `20261129-remove-right-x-r1` APK。源码提交包含 Windows、Android、测试、界面资源、安装器脚本和文档。运行包与个人设置保存在本机恢复目录。[双机日常版验收](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/final.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/recovery/)
+
+11 月 28 日整理时，本机 `main` 与远端跟踪引用 `origin/main` 均指向 `47f779e33444793a69f35e48a936056c34a4c457`。此提交包含「引力船坞」和双手输入改造。其后日常版使用的意外退出恢复、托盘退出确认、三星当前按键提示、停止确认、按需读取电量、总览电池图标、双光环主图和双手机连接灯仍有本地未提交改动。复现本轮验收的运行组合可使用第 8 节列出的 Windows 构建与双机 APK。[已推送提交](https://github.com/zhqxbmgit/rightpad/commit/47f779e33444793a69f35e48a936056c34a4c457) · [日常构建与恢复资料](#2026-11-28-总览双手机连接灯)
+
+11 月 26 日先后推送了统一双机和左手基础功能的 `60e0d8a`，以及左手环形菜单切换的 `79032b4`。后者对应当时的日常构建 `20261126-left-ring-navigation-r1`。[11 月 26 日提交](https://github.com/zhqxbmgit/rightpad/commit/79032b40367c879eb9fc9868f3a2b6d4eb9c0e27)
 
 11 月 25 日源码交付的起点为 `7a894f2de7a04166dee175f64392aef87182695f`，该 11 月 5 日提交包含 Ring 大小和 I/O 取证。本次源码快照涵盖其后的 UDP 接收等待修复、Virtual HID 启动重试、Windows 安装器、.NET 10 迁移、C-Z1 250／500 Hz 手动切换及配套测试和文档。旧安装器的实际构建输入分别见 [0.1.0.1 源码快照](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc1-r3/evidence/build-source.zip) 和 [0.1.0.2 源码快照](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc2-r3/evidence/build-source.zip)。恢复具体版本时核对对应源码快照、安装包和本机设置。
 
 .NET 10 SDK 首次运行曾自动创建未受信任的 localhost 开发证书。开发轮次已撤回新增的证书条目，未处理私钥。打包入口在构建期间设置 `DOTNET_GENERATE_ASPNET_CERTIFICATE=false`，结束后恢复原环境值。[证书取证和收尾](C:/rightpad-artifacts/test-results/20261118-windows-installer-rc2/evidence/development-certificate-restoration.json)
 
-11 月 5 日两份项目备份仍可读取，均位于 `C:\Users\zhq\AppData\Local\Temp\rightpad-project-backups`。
+11 月 5 日的两份历史备份最后一次确认可读取是在 11 月 18 日。11 月 28 日核对时，原目录 `C:\Users\zhq\AppData\Local\Temp\rightpad-project-backups` 仍在，以下两个文件均未在原位置找到。当前日常版的恢复文件见第 8 节。[11 月 28 日恢复资料](#2026-11-28-总览双手机连接灯)
 
 | 备份 | 实际内容 |
 |---|---|
-| `rightpad-project-2026-11-05-191109.zip` | 基准为 `499b0f9`，包含基准之后当时的工作树项目文件，包括 Ring 大小和 I/O 取证。427 个项目文件，另有 `BACKUP-HANDOFF.md` 和 SHA-256 清单。范围为源码、测试、工具和交接文档。[ZIP](C:/Users/zhq/AppData/Local/Temp/rightpad-project-backups/rightpad-project-2026-11-05-191109.zip) |
-| `rightpad-history-2026-11-05-192442.bundle` | `refs/heads/main` 与 `HEAD` 均指向 `7a894f2`，包含该提交可达的 Git 历史。工作树中未提交的文件不在 bundle 里。[Git bundle](C:/Users/zhq/AppData/Local/Temp/rightpad-project-backups/rightpad-history-2026-11-05-192442.bundle) |
+| `rightpad-project-2026-11-05-191109.zip` | 基准为 `499b0f9`，包含基准之后当时的工作树项目文件，包括 Ring 大小和 I/O 取证。427 个项目文件，另有 `BACKUP-HANDOFF.md` 和 SHA-256 清单。范围为源码、测试、工具和交接文档。 |
+| `rightpad-history-2026-11-05-192442.bundle` | `refs/heads/main` 与 `HEAD` 均指向 `7a894f2`，备份范围为该提交可达的 Git 历史。同期未提交的项目文件收在上面的 ZIP 中。 |
 
-两份备份的截止时间均为 11 月 5 日，早于后续两次 Receiver 修复、Windows 安装器和 .NET 10 迁移。ZIP 的备份范围还排除了外部运行包、个人设置、手机私有数据、签名密钥和开发环境。11 月 18 日只核对了本机两份文件仍在，移动硬盘或云盘副本未核实。
+两份备份的截止时间均为 11 月 5 日，早于后续两次 Receiver 修复、Windows 安装器和 .NET 10 迁移。ZIP 的备份范围还排除了外部运行包、个人设置、手机私有数据、签名密钥和开发环境。移动硬盘或云盘副本情况未知。
 
 ## 9. Android 详细录制问题：已修复默认开启，未证明改善手感
 
@@ -914,7 +1009,7 @@ HitchTraceExport 的手动导出从 EXE 向上查找项目路径，在源码树�
 |---|---|
 | Mode 手柄暂未就绪被当作输出失败锁存 | 在恢复窗口操作手柄绑定可能阻断后续 Mode；应区分未尝试输出的暂不可用与结果不明的真实输出失败，不能全局清掉安全锁存 |
 | 首次 Mode 键盘设备同步创建 | 在输入接收/Mode 锁路径内，有服务异常时阻塞风险；实际 5 秒/10 秒停顿未测，不是已确认正常卡顿根因 |
-| Stop Receiver 界面 | 停止会切断 rightpad 输入，受保护重启或维护语义按单独任务讨论 |
+| Stop Receiver 界面 | 11 月 28 日已加入默认「继续运行」的停止确认。确认停止会切断 rightpad 输入。受保护重启或维护语义按单独任务讨论。 |
 | 启动器 CloseMainWindow 与托盘隐藏 | 不能保证走正常退出清理；不等于已证明驱动残留按键；本轮部署已如实处理残留终止 |
 | 日志异常隔离 | 同步日志及错误处理再次写日志可能妨碍故障收尾；不等于必须进行整套异步日志重构或已证明卡顿根因 |
 | 后台 Mode CANCEL 持续重发 | 旧路径存在后台收尾问题；不保证系统任何后台状态都精确 50 Hz；不是本轮专门整改项目 |
@@ -939,7 +1034,7 @@ HitchTraceExport 的手动导出从 EXE 向上查找项目路径，在源码树�
 
 ## 12. 迁移讨论：换电脑、重装 Windows、换手机
 
-Windows 已有自包含安装包和本机覆盖实测。现用三星左手机使用「泊位灯」版，小米右手机使用带「切换左手」按钮的日常 APK。新机的真实首装和换网重连单独验收。Windows 设置导入导出仍是讨论方案，当前可以手动备份设置文件。
+Windows 已有自包含安装包和本机覆盖实测。11 月 28 日的日常接收器部署在第 5 节列出的正式 EXE 路径。三星和小米已安装同一份 APK，三星进入左手「泊位灯」，小米使用右手。换机时可从本次归档取得该 APK，新机首装和换网重连仍待实机验收。Windows 设置目前可手动备份，导入导出仍是讨论方案。[日常构建与双机 APK](#2026-11-28-总览双手机连接灯)
 
 ### 12.1 换电脑/重装系统
 
@@ -968,7 +1063,7 @@ Windows 已有自包含安装包和本机覆盖实测。现用三星左手机使
 - 未来若另获授权发布或换开发电脑后要继续覆盖现装 APK，再核对实际签名和 keystore 的可恢复性。调试 keystore 通常在开发用户 `.android\debug.keystore`，实际位置仍需核对。签名密钥盘点和备份尚未执行。
 - 当前普通用户版本仍为 `0.1 / versionCode 1`，不能只按版本号区分 APK，应使用哈希与签名。
 
-最初的完整迁移包仅讨论过。当前实际交付物是第 8 节的 Windows 安装包与构建快照。后续涉及设备、系统重装、签名或 Git 写入时按各轮授权处理。
+完整迁移包仍是讨论方案。第 8 节记录了 Windows 安装版从 0.1.0.1 覆盖升级到 0.1.0.2 的本机实测，也列出了 11 月 28 日验收的接收器构建、双机 APK 和升级前备份。后续涉及设备、系统重装、签名或 Git 写入时按各轮授权处理。
 
 相关外部核对入口：
 
@@ -1003,6 +1098,8 @@ Windows 已有自包含安装包和本机覆盖实测。现用三星左手机使
 | [原用户约定](C:/rightpad/docs/USER_PREFERENCES_AND_WORKFLOW.md) | 长期条件与完整历史；个别状态滞后，结合本文件更新 |
 | [AGENTS](C:/rightpad/AGENTS.md) | 当前工程约束；顶部覆盖说明优先于被替代旧段 |
 | [架构](C:/rightpad/docs/ARCHITECTURE.md) | 模块职责及历史演进 |
+| [接收器界面](RECEIVER_UI.md) | 引力船坞六个页面、两部手机的独立连接灯、按需查看电量、托盘与诊断确认 |
+| [局域网发现](DISCOVERY_PROTOCOL.md) | 两机发现电脑、左手显示当前按键、电量的按需请求和离线过期 |
 | [Motion](C:/rightpad/docs/MOTION_ENGINE.md) | M-R1/C-Z1 与固定算法 |
 | [Receiver 本地 M/C](C:/rightpad/docs/RECEIVER_TOUCH_MODE.md) | 模式选择权威 |
 | [Ring 菜单](C:/rightpad/docs/MODE_SHORTCUT_MENU.md) | 当前菜单交互 |
@@ -1010,7 +1107,7 @@ Windows 已有自包含安装包和本机覆盖实测。现用三星左手机使
 | [Mode 接触协议](C:/rightpad/docs/MODE_CONTACT_PROTOCOL.md) | 与普通 Touch 取消分开的 Mode 生命周期 |
 | [普通 Touch 取消](C:/rightpad/docs/TOUCH_CANCELLATION_PROTOCOL.md) | 最新 type9/RPTC |
 | [触觉反馈](C:/rightpad/docs/HAPTIC_FEEDBACK_PROTOCOL.md) | 普通点击确认与去重 |
-| [B/X](C:/rightpad/docs/SCREEN_CONTROLS.md) | 已接受的控件行为 |
+| [右手屏幕键](C:/rightpad/docs/SCREEN_CONTROLS.md) | 当前 B、M 及历次控件行为 |
 | [远程布局协议](C:/rightpad/docs/REMOTE_LAYOUT_PROTOCOL.md) | 草稿/试用/保留/恢复 |
 | [软件绘制真人反馈](C:/rightpad/docs/MODE_MENU_CURSOR_SOFTWARE_FOLLOWUP_20261022.md) | 用户“明显改善”及证据边界 |
 | [Virtual HID 启动重试交付](C:/rightpad/docs/VHID_STARTUP_RECOVERY_20261108.md) | 仓库原正式包的修复、部署和恢复证据 |
@@ -1022,7 +1119,7 @@ Windows 已有自包含安装包和本机覆盖实测。现用三星左手机使
 
 ## 15. 可直接贴给新对话的开场文字
 
-> 请先完整阅读 `C:\rightpad\docs\NEW_CHAT_HANDOFF.md`，重点看开头的当前接手状态、第 2.4 节的统一接收器和第 3.3 节的倒计时方法。双机统一版、左手 MOVE 和环形菜单选槽切换已上线，源码在 `main` 的 `79032b4`。`C:\leftpad` 仅作操作参考，后续左手功能在 `C:\rightpad` 上独立实现。小米 rightpad 是我控制电脑的唯一方式。倒计时实验按我当轮要求安排，我只说“再来一次”时沿用上一轮。先只读了解情况，读完简短确认，等我给出下一项具体任务。
+> 请先完整阅读 `C:\rightpad\docs\NEW_CHAT_HANDOFF.md`，重点看开头的当前接手状态、第 2.4 节的统一接收器和第 3.3 节的倒计时方法。三星用左手，小米 14 用右手，小米是我控制电脑的唯一方式。双手机连接灯版已经是日常版，第 8 节有小米实测和恢复包。先只读，读完简短确认，等我给出下一项任务。
 
 ## 16. 后续维护约定
 

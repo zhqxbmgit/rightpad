@@ -1,0 +1,21 @@
+<Window x:Class="Rightpad.Receiver.ReceiverConfirmationDialog" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="rightpad 接收器" Icon="/Rightpad.Receiver;component/Resources/Rightpad.ico"
+        Style="{DynamicResource {x:Type Window}}" Width="400" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        AutomationProperties.AutomationId="TrayExitDialog"
+        FocusManager.FocusedElement="{Binding ElementName=CancelButton}">
+  <StackPanel Margin="24,20,24,22">
+    <TextBlock x:Name="Heading" Text="确定退出接收器？" FontSize="22" FontWeight="SemiBold"/>
+    <TextBlock x:Name="Explanation" Margin="0,10,0,22" TextWrapping="Wrap" Style="{DynamicResource Muted}"
+               Text="退出后，手机将无法控制这台电脑，直到重新打开接收器。"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="ConfirmButton" Content="退出接收器" MinHeight="36" Padding="16,6" TabIndex="1"
+              AutomationProperties.AutomationId="ConfirmTrayExit" Click="Confirm"/>
+      <Button x:Name="CancelButton" Content="取消" MinWidth="88" MinHeight="36"
+              Margin="12,0,0,0" TabIndex="0" IsDefault="True" IsCancel="True"
+              Style="{DynamicResource PrimaryButton}" AutomationProperties.AutomationId="CancelTrayExit"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

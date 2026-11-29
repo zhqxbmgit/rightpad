@@ -15,7 +15,12 @@ final class ProtocolV2Encoder {
     }
 
     static byte[] encode(TouchSample[] samples, long sequence, long senderRunId) {
-        if (samples.length == 0 || samples.length > MAX_SAMPLES) {
+        return encode(samples, sequence, senderRunId, 0);
+    }
+
+    // Reserve space for a Mode envelope while writing the same timestamped raw samples once.
+    static byte[] encode(TouchSample[] samples, long sequence, long senderRunId, int prefix) {
+        if (samples.length == 0 || samples.length > MAX_SAMPLES || prefix + HEADER_SIZE + samples.length * SAMPLE_SIZE > 65507) {
             throw new IllegalArgumentException("invalid_sample_count");
         }
         TouchSample first = samples[0];
@@ -34,8 +39,9 @@ final class ProtocolV2Encoder {
             throw new IllegalArgumentException("uint32_out_of_range");
         }
 
-        ByteBuffer buffer = ByteBuffer.allocate(HEADER_SIZE + samples.length * SAMPLE_SIZE)
+        ByteBuffer buffer = ByteBuffer.allocate(prefix + HEADER_SIZE + samples.length * SAMPLE_SIZE)
                 .order(ByteOrder.LITTLE_ENDIAN);
+        buffer.position(prefix);
         buffer.put((byte) 2).put((byte) eventType).putLong(senderRunId).putShort((short) samples.length)
                 .putInt((int) first.sessionId).putInt((int) sequence);
         for (TouchSample sample : samples) {

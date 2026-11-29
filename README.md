@@ -6,8 +6,9 @@ A dedicated Android-to-Windows gaming touchpad input system.
 
 ## Status
 
-Implemented and deployed: Android touch capture and the Windows Receiver with
-production Finite-Critical Motion, mouse gestures and B/X Screen Controls.
+The daily build uses B, M and the touchpad for right-hand input. The former X
+area supports ordinary taps and mouse movement. Deployment and device checks
+are recorded in the [project handoff](docs/NEW_CHAT_HANDOFF.md).
 
 ## Documentation
 

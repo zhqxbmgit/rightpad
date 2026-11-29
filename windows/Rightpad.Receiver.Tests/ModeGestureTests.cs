@@ -8,7 +8,7 @@ using System.Windows.Threading;
 using Point=System.Windows.Point;
 namespace Rightpad.Receiver.Tests;
 
-internal static class ModeGestureTests
+internal static partial class ModeGestureTests
 {
     public static IEnumerable<(string Name,Func<Task> Run)> Cases => new (string,Action)[] {
         ("Mode gesture exact v2 codec and Java golden",Codec),
@@ -22,7 +22,11 @@ internal static class ModeGestureTests
         ("Mode gesture Ring size uses saved value at UP and preserves protocol state",RingSize),
         ("Mode gesture geometry validation independent widths overflow and old settings",Geometry),
         ("Mode gesture common disk first Save failure and geometry unavailable",Save)
-        ,("Mode gesture production UDP dispatch keeps Touch and config versions independent",UdpRoute)
+        ,("Mode gesture production UDP dispatch keeps Touch and config versions independent",UdpRoute),
+        ("Mode fire and aim routes real samples and immediate edges exactly once", FireAndAimRoute),
+        ("Mode fire and aim fences malformed and obsolete contacts", FireAndAimFences),
+        ("FN M uses momentary LB across normal bindings, Ring and fixed regions", FnModeBindings),
+        ("FN M retains an active shot and cancels orphan aim frames without replay", FnAimOwnership)
     }.Select(c=>(c.Item1,(Func<Task>)(()=>{c.Item2();return Task.CompletedTask;})))
         .Append(("Mode gesture WPF directory and proportional fixed preview",()=>Sta(Ui)));
     static void Check(bool x,string message) {if(!x)throw new Exception(message);}
@@ -83,6 +87,46 @@ internal static class ModeGestureTests
         var reply=ModeGestureProtocol.Reply(7,100,0,true,Config(),1,1);Check(reply.Length==56 && reply[4]==2 && reply[29]==2,"RPMD v2");
         Check(!ModeProtocol.TryDecode(b,out _),"legacy cannot interpret extension");
     }
+    private static void FnModeBindings()
+    {
+        foreach (var saved in new[] { new ModeBinding(), new(ModeBindingKind.Gamepad,"X"),
+            new(ModeBindingKind.Gamepad,"X", ModePressBehavior.Toggle), new() { Purpose = ModePurpose.ShortcutMenu }, Config() })
+        {
+            using var h = new Harness(saved);
+            h.Store.Publish(h.Store.Current with { LeftDoubleTapAction = LeftDoubleTapAction.FnLayer });
+            void Toggle()
+            {
+                var left = h.Store.Current.LeftPurpose;
+                Check(!h.Session.BeginLeftTap(left,h.Now), "pass the first contact");
+                h.Session.FinishLeftTap(h.Now,true);
+                Check(h.Session.BeginLeftTap(left,h.Now), "consume the second");
+            }
+            if (saved.Purpose == ModePurpose.SingleBinding && saved.Behavior == ModePressBehavior.Toggle)
+            {
+                h.Down(); h.Up(0);
+                Check(h.Session.Held, "base X was toggled on");
+            }
+            Toggle();
+            Check(!h.Session.Held, "a latched base key is released before FN");
+            h.Pad.Clear();
+            var down = h.Down(); h.Packet(down); h.Advance(80);
+            Check(h.Session.Held && !h.Session.MenuOpen, "FN M remains held even when the saved purpose is Ring");
+            Toggle();
+            h.Packet(down); h.Up(3);
+            Check(h.Pad.SequenceEqual(new[] {new XboxGamepadState(XboxGamepadButtons.LeftShoulder), default}) &&
+                !h.Session.MenuOpen && h.Mouse.Calls.Count == 0 && h.Keyboard.Calls.Count == 0, "UP uses its DOWN owner, no saved action leaks");
+            Toggle(); h.Down(); h.Up(3); h.Advance(24);
+            Check(h.Session.Held, "a short tap completes its minimum hold");
+            h.Advance(2); Check(!h.Session.Held, "short LB releases on deadline even with saved Toggle");
+            Toggle(); h.Down(); h.Up(1); h.Advance(30);
+            Check(saved.Purpose switch {
+                ModePurpose.ShortcutMenu => h.Session.MenuOpen,
+                ModePurpose.GestureBinding => h.Keyboard.Calls.SequenceEqual(new[] { ("A",true),("A",false) }),
+                _ => saved.Selected == null || h.Pad.Any(p => p.Buttons == XboxGamepadButtons.X)
+            }, "next normal contact restores configured behavior");
+        }
+    }
+
     static void Actions() {
         for(byte selected=0;selected<=3;selected++) {
             using var h=new Harness();h.Down();h.Advance(400);Check(!h.Session.Held && h.Keyboard.Calls.Count==0 && h.Pad.Count==0 && h.Mouse.Calls.Count==0,"DOWN hold 400ms never emits");

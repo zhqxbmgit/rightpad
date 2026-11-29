@@ -13,6 +13,9 @@ internal sealed partial class ModeSession
     private LeftPurpose leftPurpose;
     private LeftButtonBinding? leftBinding;
     private LeftMoveOutputMode leftMoveOutput;
+    private LeftDoubleTapAction doubleTapAction;
+    private volatile bool fnActive;
+    internal bool FnActive => fnActive;
     private int leftDoubleTapIntervalMs;
     private enum LeftOutputOwner { Button, Ring }
     private (ModeKey Key, LeftOutputOwner Owner)? leftHeld;
@@ -23,11 +26,13 @@ internal sealed partial class ModeSession
     private void ConfigureLeft(RuntimeSettings current)
     {
         var binding = current.LeftPurpose == LeftPurpose.Custom ? current.LeftCustomBinding : null;
-        if (leftPurpose != current.LeftPurpose || binding != leftBinding)
+        if (leftPurpose != current.LeftPurpose || binding != leftBinding || doubleTapAction != current.LeftDoubleTapAction)
         {
             leftPurpose = current.LeftPurpose;
             leftBinding = binding;
+            doubleTapAction = current.LeftDoubleTapAction;
             CancelLeftRing();
+            fnActive = false;
         }
         if (leftDoubleTapIntervalMs != current.LeftDoubleTapIntervalMs ||
             leftPurpose == LeftPurpose.MOVE && leftMoveOutput != current.LeftMoveOutput)
@@ -37,7 +42,7 @@ internal sealed partial class ModeSession
     }
 
     // An ordinary button passes its first press through immediately. Its second
-    // DOWN opens the Ring and takes ownership of the rest of that contact.
+    // DOWN performs the selected double-tap action and consumes the rest of the contact.
     internal bool BeginLeftTap(LeftPurpose purpose, long now)
     {
         lock (gate) return BeginLeftTap(purpose, now, settings.Current);
@@ -46,29 +51,29 @@ internal sealed partial class ModeSession
     private bool BeginLeftTap(LeftPurpose purpose, long now, RuntimeSettings configuration)
     {
         ConfigureLeft(configuration);
-        if (stopped || menu.Open || purpose != leftPurpose) return false;
+        if (stopped || (menu.Open && doubleTapAction == LeftDoubleTapAction.Ring) || purpose != leftPurpose) return false;
         long maxGap = Stopwatch.Frequency * leftDoubleTapIntervalMs / 1000;
         bool isSecond = lastLeftTapUp is long up && now >= up && now - up <= maxGap;
         lastLeftTapUp = null;
         if (isSecond && purpose != LeftPurpose.MOVE)
         {
             leftTapContact = null;
-            return OpenLeftRing(configuration.LeftRing);
+            return PerformLeftDoubleTap(configuration);
         }
         leftTapContact = (purpose, now, isSecond);
         return false;
     }
 
-    internal bool BeginLeftButton(long now, out bool openedRing)
+    internal bool BeginLeftButton(long now, out bool consumed)
     {
         lock (gate)
         {
             var configuration = settings.Current;
-            openedRing = false;
+            consumed = false;
             if (stopped || configuration.LeftPurpose != LeftPurpose.Custom ||
                 configuration.LeftCustomBinding.Selected is not { } key || leftHeld != null) return false;
-            openedRing = BeginLeftTap(LeftPurpose.Custom, now, configuration);
-            return openedRing || SetLeftOutput(key, LeftOutputOwner.Button, true);
+            consumed = BeginLeftTap(LeftPurpose.Custom, now, configuration);
+            return consumed || SetLeftOutput(key, LeftOutputOwner.Button, true);
         }
     }
 
@@ -84,7 +89,7 @@ internal sealed partial class ModeSession
                 configuration.LeftDoubleTapIntervalMs != leftDoubleTapIntervalMs ||
                 now < tap.StartedAt || now - tap.StartedAt > maxLeftTapDuration) return;
             // MOVE can qualify its second contact only after the final direction sample.
-            if (tap.IsSecondTap) OpenLeftRing(configuration.LeftRing);
+            if (tap.IsSecondTap) PerformLeftDoubleTap(configuration);
             else lastLeftTapUp = now;
         }
     }
@@ -93,6 +98,27 @@ internal sealed partial class ModeSession
     {
         lastLeftTapUp = null;
         leftTapContact = null;
+    }
+
+    private bool PerformLeftDoubleTap(RuntimeSettings configuration)
+    {
+        if (doubleTapAction == LeftDoubleTapAction.Ring) return OpenLeftRing(configuration.LeftRing);
+        if (!presence.Connected) return true;
+        if (menu.Open)
+        {
+            CloseMenu();
+            SetHeld(false);
+        }
+        // A latched normal Toggle has no future UP to release it after switching layers.
+        if (!fnActive && !fnModePress && binding.Purpose == ModePurpose.SingleBinding && binding.Behavior == ModePressBehavior.Toggle)
+            SetHeld(false);
+        fnActive = !fnActive;
+        return true;
+    }
+
+    internal void LeftDisconnected()
+    {
+        lock (gate) fnActive = false;
     }
 
     // Both hands acquire the menu under the same gate. Only the opening hand
@@ -132,6 +158,7 @@ internal sealed partial class ModeSession
         try
         {
             leftMenu.Show(configuration.MenuBinding);
+            if (aimOwnsMotion) Reset("left_ring_enter");
             freshTouch = true;
             LeftMenuBoundary?.Invoke(true);
             // Snapshot the source and any relative baseline after fencing old mouse output.

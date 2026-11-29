@@ -14,6 +14,165 @@ internal static class DiscoveryTests
         public void Dispose() { }
     }
     private static readonly byte[] Id = Enumerable.Range(0, 16).Select(i => (byte)i).ToArray();
+    public static async Task BatteryLevels()
+    {
+        var levels = new PhoneBatteryLevels();
+        using var server = new DiscoveryResponder(new(IPAddress.Loopback, 0), Id, TextWriter.Null, batteries: levels);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        var loop = server.RunAsync(cancel.Token);
+        using var phone = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        try
+        {
+            async Task<uint> Probe(ulong nonce)
+            {
+                await phone.SendAsync(DiscoveryCodec.Discover(nonce), server.LocalEndpoint);
+                var offer = (await phone.ReceiveAsync(cancel.Token)).Buffer;
+                return BinaryPrimitives.ReadUInt32LittleEndian(offer.AsSpan(36));
+            }
+            Equal(0u, await Probe(70), "ordinary discovery in the tray does not ask for a battery packet");
+            levels.SetOverviewActive(true);
+            Equal(DiscoveryCodec.BatteryStatusCapability, await Probe(71), "viewing the overview requests a sample");
+            var packet = Convert.FromHexString("52504144010600004700000000000000000102030405060708090a0b0c0d0e0f01024d00");
+            foreach (var (offset, value) in new (int, byte)[] { (0, 0), (4, 2), (5, 5), (6, 1), (16, 99), (32, 3), (33, 0), (34, 101), (35, 1) })
+            {
+                var bad = (byte[])packet.Clone(); bad[offset] = value;
+                Check(!DiscoveryCodec.TryBatteryStatus(bad, Id, out _), "invalid report at " + offset);
+            }
+            Check(!DiscoveryCodec.TryBatteryStatus(packet[..35], Id, out _) && !DiscoveryCodec.TryBatteryStatus([..packet, 0], Id, out _), "strict length");
+            await phone.SendAsync(packet, server.LocalEndpoint);
+            while (levels.Read(System.Diagnostics.Stopwatch.GetTimestamp()).Right?.Percent != 77)
+                await Task.Delay(10, cancel.Token);
+            Equal(0u, await Probe(72), "a successful sample silences the next offer");
+            levels.SetOverviewActive(true, refresh: true);
+            Equal(DiscoveryCodec.BatteryStatusCapability, await Probe(73), "manual refresh requests a new sample");
+            levels.SetOverviewActive(false);
+            Equal(0u, await Probe(74), "leaving the overview immediately stops requests");
+            packet[34] = 255;
+            Check(DiscoveryCodec.TryBatteryStatus(packet, Id, out var unknown) && unknown.Percent is null, "unknown is distinct from zero");
+        }
+        finally { cancel.Cancel(); await loop; }
+
+    }
+
+    public static void BatteryDemand()
+    {
+        var clocked = new PhoneBatteryLevels();
+        var samsung = new IPEndPoint(IPAddress.Loopback, 1234);
+        var xiaomi = new IPEndPoint(IPAddress.Loopback, 2345);
+        long second = System.Diagnostics.Stopwatch.Frequency;
+        clocked.SetOverviewActive(true);
+        Check(clocked.ShouldRequest(samsung, 1, second) && clocked.ShouldRequest(xiaomi, 2, second), "one request per phone");
+        clocked.Receive(samsung, new(2, 1, false, 77), second);
+        Check(clocked.Read(second) == default, "different phone or older nonce cannot assign a reading");
+        clocked.Receive(samsung, new(1, 2, true, 0), second);
+        clocked.Receive(xiaomi, new(2, 1, true, 100), second);
+        var both = clocked.Read(second);
+        Check(both.Left?.Percent == 0 && both.Right?.Percent == 100, "physical handsets keep their cards across role changes");
+        Check(!clocked.ShouldRequest(samsung, 1, 2 * second), "duplicate discovery is quiet");
+        clocked.Receive(samsung, new(1, 2, true, 28), 2 * second);
+        Check(clocked.Read(2 * second).Left?.Percent == 0, "duplicate cannot overwrite or renew a reading");
+        for (int i = 2; i <= 3602; i++)
+            Check(!clocked.ShouldRequest(xiaomi, (ulong)i + 10, i * second), "an hour on the overview needs no more samples");
+        long now = 3602 * second;
+        clocked.Receive(xiaomi, new(3, 1, false, 14), now);
+        both = clocked.Read(now);
+        Check(both.Left is null && both.Right?.Percent == 100, "discovery liveness expires only the silent phone");
+        Check(clocked.ShouldRequest(samsung, 4, now), "reconnection while viewing reads the returning phone once");
+        clocked.SetOverviewActive(false);
+        clocked.Receive(samsung, new(4, 2, true, 28), now);
+        Check(clocked.Read(now) == default && !clocked.ShouldRequest(samsung, 5, now), "off-page traffic cannot set a sample");
+        clocked.SetOverviewActive(true);
+        Check(!clocked.ShouldRequest(samsung, 4, now), "a duplicate from the previous viewing cannot reopen the old offer");
+        Check(clocked.ShouldRequest(samsung, 6, now) && clocked.ShouldRequest(xiaomi, 7, now), "both phones are sampled on the next viewing");
+        clocked.Receive(xiaomi, new(7, 1, false, null), now);
+        Check(clocked.Read(now).Right is { Percent: null } && !clocked.ShouldRequest(xiaomi, 8, now), "unknown percentage is a completed response");
+        Check(clocked.ShouldRequest(samsung, 9, now + second) && clocked.ShouldRequest(samsung, 10, now + 2 * second)
+            && !clocked.ShouldRequest(samsung, 11, now + 3 * second), "missing packets have a bounded retry budget");
+        clocked.Receive(samsung, new(10, 2, true, 42), now + 5 * second);
+        Check(clocked.Read(now + 5 * second).Left == null, "expired requests are ignored");
+        clocked.SetOverviewActive(true, refresh: true);
+        Check(clocked.ShouldRequest(samsung, 12, now + 5 * second), "manual refresh retries a missing reading");
+    }
+
+    public static async Task BatteryViewLifecycle()
+    {
+        var store = new RuntimeSettingsStore();
+        var runtime = new ReceiverRuntime(store, TextWriter.Null, MouseBackend.SendInput, new(IPAddress.Loopback, 0), rawMouse: false);
+        var model = new MainViewModel(runtime, new(store, new(Path.Combine(Path.GetTempPath(), "battery-view-unused.json"))), null!);
+        var phone = new IPEndPoint(IPAddress.Loopback, 1234);
+        try
+        {
+            model.SetWindowForeground(true);
+            await model.StartAsync();
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            var first = runtime.PhoneBatteries!;
+            Check(model.CanRefreshBatteries && first.ShouldRequest(phone, 1, now), "foreground overview also applies on receiver startup");
+            first.Receive(phone, new(1, 2, true, 63), now);
+            model.Refresh();
+            Check(model.LeftBatteryPercent == 63 && !first.ShouldRequest(phone, 2, now), "UI ticks reuse the sample");
+            model.CurrentPage = ReceiverPage.LeftHand;
+            Check(!model.CanRefreshBatteries && !first.ShouldRequest(phone, 3, now), "other pages suspend requests");
+            model.CurrentPage = ReceiverPage.Overview;
+            Check(first.ShouldRequest(phone, 4, now), "return to overview requests anew");
+            model.SetWindowForeground(false);
+            Check(!first.ShouldRequest(phone, 5, now), "inactive windows do not request");
+            model.SetWindowForeground(true);
+            Check(first.ShouldRequest(phone, 6, now), "restoring the receiver requests once");
+            await runtime.StopAsync();
+            await model.StartAsync();
+            Check(runtime.PhoneBatteries != first && runtime.PhoneBatteries!.ShouldRequest(phone, 7, now)
+                && !first.ShouldRequest(phone, 7, now), "restarted receiver uses its own viewing session");
+        }
+        finally { await runtime.StopAsync(); }
+    }
+
+    public static async Task LeftLabel()
+    {
+        var saved = new RuntimeSettingsStore(RuntimeSettings.Default with { LeftFaceButton = XboxGamepadButtons.B });
+        using var server = new DiscoveryResponder(new(IPAddress.Loopback, 0), Id, TextWriter.Null,
+            leftLabel: () => saved.Current.LeftBeaconLabel);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var loop = server.RunAsync(cancel.Token);
+        using var phone = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        try
+        {
+            var request = DiscoveryCodec.Discover(71);
+            await phone.SendAsync(request, server.LocalEndpoint);
+            var offer = (await phone.ReceiveAsync(cancel.Token)).Buffer;
+            Check(DiscoveryCodec.TryOffer(offer, 71, out var id) && id.SequenceEqual(Id) &&
+                BinaryPrimitives.ReadUInt32LittleEndian(offer.AsSpan(36)) == DiscoveryCodec.LeftLabelCapability,
+                "legacy offer remains valid and advertises optional left label");
+            request[5] = 3;
+            async Task Verify(string expected)
+            {
+                await phone.SendAsync(request, server.LocalEndpoint);
+                byte[] reply = (await phone.ReceiveAsync(cancel.Token)).Buffer;
+                Equal("52504144010400004700000000000000000102030405060708090A0B0C0D0E0F", Convert.ToHexString(reply.AsSpan(0, 32)), "label identity and query nonce");
+                Equal(expected, System.Text.Encoding.UTF8.GetString(reply.AsSpan(32)), "actual committed label");
+            }
+            var move = saved.Current with { LeftMoveEnabled = true };
+            await Verify("当前按键 B");
+            saved.Publish(move);
+            await Verify("MOVE · Xbox 360 左摇杆");
+            saved.Publish(move with { LeftMoveOutput = LeftMoveOutputMode.KeyboardWasd });
+            await Verify("MOVE · 键盘 WASD");
+            foreach (var key in ModeKeys.LeftButtons)
+            {
+                var custom = RuntimeSettings.Default with { LeftCustomEnabled = true, LeftCustomBinding = new(key.Kind, key.Id) };
+                Equal(custom.LeftCustomBinding.DisplayName, custom.LeftBeaconLabel, "custom catalog name");
+                Check(DiscoveryCodec.LeftLabelReply(71, Id, custom.LeftBeaconLabel).Length <= 160, "custom label fits wire limit");
+            }
+            var mouse = ModeKeys.LeftButtons.First(k => k.Kind == ModeBindingKind.Mouse);
+            var binding = new LeftButtonBinding(mouse.Kind, mouse.Id);
+            saved.Publish(RuntimeSettings.Default with { LeftCustomEnabled = true, LeftCustomBinding = binding });
+            await Verify(binding.DisplayName);
+            foreach (var button in new[] { XboxGamepadButtons.A, XboxGamepadButtons.B, XboxGamepadButtons.X, XboxGamepadButtons.Y })
+                Equal("当前按键 " + button, (RuntimeSettings.Default with { LeftFaceButton = button }).LeftBeaconLabel, "face button");
+            Equal(1L, server.OffersSent, "display queries are independent of discovery offers");
+        }
+        finally { cancel.Cancel(); await loop; }
+    }
+
     public static void Codec()
     {
         const ulong nonce = 0xFEDCBA9876543210;

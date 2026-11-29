@@ -1,5 +1,7 @@
 package com.rightpad.capture;
 
+import java.util.List;
+
 final class ScreenControlDefinition {
     final String id, label;
     final int protocolId;
@@ -9,6 +11,15 @@ final class ScreenControlDefinition {
     private final int defaultSize;
     private final float defaultXRatio, defaultYRatio;
     private final int baseButtons, upButtons, downButtons, leftButtons, rightButtons;
+
+    static List<ScreenControlDefinition> rightHand(float density) {
+        int size = Math.round(64 * density);
+        var slide = SlideControlGesture.Config.phaseOne(density);
+        return List.of(
+                new ScreenControlDefinition(ControlConfigProtocol.B_ID, "xbox.b.slide", "B", slide,
+                        size, .65f, .55f, GamepadState.B, GamepadState.Y, GamepadState.A),
+                new ScreenControlDefinition(ScreenControlRouter.MODE_ID, "Mode", slide, size, .42f, .55f));
+    }
 
     ScreenControlDefinition(String id, String label, SlideControlGesture.Config slide,
             int defaultSize, float defaultXRatio, float defaultYRatio) {

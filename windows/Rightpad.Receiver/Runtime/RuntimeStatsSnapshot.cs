@@ -29,4 +29,4 @@ internal sealed record RuntimeStatsSnapshot(long RunId, ReceiverState RuntimeSta
     MotionProfile AndroidMotionProfile = MotionProfile.Normal,
     Cz1Cadence SelectedCz1Cadence = Cz1Cadence.Hz250,
     Cz1Cadence ActiveCz1Cadence = Cz1Cadence.Hz250,
-    Cz1Cadence? PendingCz1Cadence = null);
+    Cz1Cadence? PendingCz1Cadence = null, bool LeftHandConnected = false);

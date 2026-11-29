@@ -35,7 +35,9 @@ internal static class LeftRingTests
         ("MOVE double taps cannot bridge contact, connection, or purpose loss", () => { MoveTapFences(); return Task.CompletedTask; }),
         ("MOVE Ring shares menu ownership and releases on purpose change", () => { MoveRingOwnership(); return Task.CompletedTask; }),
         ("MOVE double-tap interval saves live for fresh pairs only", MoveIntervalSave),
-        ("left Ring independent disk-first bindings and legacy settings", Settings)
+        ("left Ring independent disk-first bindings and legacy settings", Settings),
+        ("FN face, custom and MOVE double taps, ordering and connection boundaries", () => { FnDoubleTaps(); return Task.CompletedTask; }),
+        ("FN choice saves independently and old or invalid settings use Ring", FnSettings)
     ];
 
     internal sealed class Keyboard : IModeKeyboard
@@ -144,6 +146,61 @@ internal static class LeftRingTests
             Left.CheckTimeout(Now); Mode.Tick(Now);
         }
         public void Dispose() { Left.Retire(); Mode.Dispose(); }
+    }
+
+    private static void FnDoubleTaps()
+    {
+        foreach (var purpose in new[] { LeftPurpose.B, LeftPurpose.Custom, LeftPurpose.MOVE })
+        {
+            using var h = new Harness(move: purpose == LeftPurpose.MOVE, face: XboxGamepadButtons.B);
+            if (purpose == LeftPurpose.Custom) h.Bind(ModeBindingKind.Keyboard, "W");
+            h.Store.Publish(h.Store.Current with { LeftDoubleTapAction = LeftDoubleTapAction.FnLayer });
+            Tap(h); h.Advance(30); h.Down();
+            Check(h.Mode.FnActive == (purpose != LeftPurpose.MOVE), "buttons switch on second DOWN and MOVE waits for release");
+            h.Frame(1, serial: h.Serial); h.Frame(2); h.Up(); h.Frame(4, serial: h.Serial); h.Frame(0);
+            Check(h.Mode.FnActive && !h.Mode.MenuOpen, "retries and matching idle do not toggle twice or open a menu");
+            if (purpose == LeftPurpose.B) Check(h.PrimaryPad.SequenceEqual(new[] { new XboxGamepadState(XboxGamepadButtons.B), default }), "one ordinary left B");
+            if (purpose == LeftPurpose.Custom) Check(h.Keys.Edges.SequenceEqual(new[] { ("W",true), ("W",false) }), "one ordinary left W");
+            Tap(h); h.Advance(30); Tap(h);
+            Check(!h.Mode.FnActive && !h.Mode.MenuOpen, "a second pair restores base");
+            Tap(h); h.Advance(30); Tap(h);
+            h.Advance(2600);
+            Check(!h.Left.Connected && !h.Mode.FnActive, "idle left phone loss restores base");
+            Tap(h); h.Advance(30); Tap(h);
+            Check(h.Mode.FnActive, "fresh pair after reconnect");
+            h.Mode.UpdatePresence(new(7,h.Now,false,"127.0.0.1"));
+            Check(!h.Mode.FnActive, "right disconnect restores base");
+        }
+    }
+
+    private static async Task FnSettings()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            using var h = new Harness(new() { Purpose = ModePurpose.GestureBinding });
+            var vm = new SettingsViewModel(h.Store, new SettingsFileStore(path));
+            vm.LeftDoubleTapAction = LeftDoubleTapAction.FnLayer;
+            Tap(h);
+            Check(h.Store.Current.LeftDoubleTapAction == LeftDoubleTapAction.Ring && !File.Exists(path), "choice is only a draft");
+            Check(await vm.SaveAsync(), "FN saves without right-hand geometry");
+            var saved = SettingsFileStore.Load(path);
+            Check(saved.Warning == null && saved.Settings == h.Store.Current && saved.Settings.LeftRing.Slots == slots, "FN and Ring slots round-trip together");
+            h.Advance(30); Tap(h); Check(!h.Mode.FnActive, "a tap cannot bridge the action change");
+            h.Advance(30); Tap(h); Check(h.Mode.FnActive, "new complete pair enters FN");
+            vm.LeftDoubleTapAction = LeftDoubleTapAction.Ring;
+            Check(h.Mode.FnActive && await vm.SaveAsync() && !h.Mode.FnActive, "committing Ring returns to base");
+            h.Open();
+            var file = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+            file.Remove("leftDoubleTapAction");
+            await File.WriteAllTextAsync(path, file.ToJsonString());
+            Check(SettingsFileStore.Load(path) == (h.Store.Current, null), "missing choice preserves legacy Ring");
+            file["leftDoubleTapAction"] = 99;
+            await File.WriteAllTextAsync(path, file.ToJsonString());
+            var invalid = SettingsFileStore.Load(path);
+            Check(invalid.Warning != null && invalid.Settings == h.Store.Current, "invalid choice falls back without resetting other settings");
+        }
+        finally { File.Delete(path); }
     }
 
     private static void CustomButtons()

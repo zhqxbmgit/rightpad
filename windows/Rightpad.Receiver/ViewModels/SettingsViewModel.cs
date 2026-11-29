@@ -126,7 +126,7 @@ internal sealed class SettingsViewModel : ObservableModel
     public NumericField ClickHold { get; }
     public NumericField DoubleTapInterval { get; }
     public NumericField LeftDoubleTapInterval { get; }
-    public IReadOnlyList<ControlSettingsViewModel> Controls { get; }
+    public ControlSettingsViewModel BControl { get; }
     public Cz1SettingsViewModel Cz1 { get; }
     public ModeSettingsViewModel Mode { get; }
     public ModeSettingsViewModel LeftRing { get; }
@@ -195,6 +195,16 @@ internal sealed class SettingsViewModel : ObservableModel
             Changed(nameof(LeftMoveOutput));
         }
     }
+    public LeftDoubleTapAction LeftDoubleTapAction
+    {
+        get => draftSettings.LeftDoubleTapAction;
+        set
+        {
+            if (!CanEditSettings || value == LeftDoubleTapAction || !Enum.IsDefined(value)) return;
+            UpdateDraft(draftSettings with { LeftDoubleTapAction = value });
+            Changed(nameof(LeftDoubleTapAction));
+        }
+    }
     public LeftRingNavigationMode LeftRingNavigation
     {
         get => draftSettings.LeftRing.NavigationMode;
@@ -237,12 +247,11 @@ internal sealed class SettingsViewModel : ObservableModel
         LeftDoubleTapInterval = new("左手双击间隔", "ms", draftSettings.LeftDoubleTapIntervalMs,
             RuntimeSettings.MinLeftDoubleTapIntervalMs, RuntimeSettings.MaxLeftDoubleTapIntervalMs, 10, "0", true,
             x => UpdateDraft(draftSettings with { LeftDoubleTapIntervalMs = (int)x }), Recalculate);
-        Controls = ControlDefinitions.All.Select(d => new ControlSettingsViewModel(d,
-            () => d.Get(draftSettings.Controls),
-            value => UpdateDraft(draftSettings with { Controls = d.Set(draftSettings.Controls, value) }), Recalculate)).ToArray();
+        BControl = new(() => draftSettings.Controls.B,
+            value => UpdateDraft(draftSettings with { Controls = draftSettings.Controls with { B = value } }), Recalculate);
         fields = [SensitivityX, SensitivityY, SmoothingTau, SmoothingSupport,
             TapMaxDuration, MovementThreshold, ClickHold, DoubleTapInterval, LeftDoubleTapInterval,
-            .. Controls.SelectMany(c => c.Fields)];
+            .. BControl.Fields];
         Cz1 = new(store, file, () => IsSaving || isRestarting, SetSaving, parameters =>
         {
             committedSettings = committedSettings with { Cz1 = parameters };
@@ -290,7 +299,7 @@ internal sealed class SettingsViewModel : ObservableModel
         var rightSettings = snapshot with { LeftFaceButton = committedSettings.LeftFaceButton,
             LeftCustomEnabled = committedSettings.LeftCustomEnabled, LeftCustomBinding = committedSettings.LeftCustomBinding,
             LeftMoveEnabled = committedSettings.LeftMoveEnabled, LeftMoveOutput = committedSettings.LeftMoveOutput,
-            LeftRing = committedSettings.LeftRing,
+            LeftRing = committedSettings.LeftRing, LeftDoubleTapAction = committedSettings.LeftDoubleTapAction,
             LeftDoubleTapIntervalMs = committedSettings.LeftDoubleTapIntervalMs };
         bool checkGeometry = (rightSettings with {
             ModeControl = rightSettings.ModeControl with { MenuSizePercent = committedMode.MenuSizePercent } }) != committedSettings;
@@ -321,7 +330,7 @@ internal sealed class SettingsViewModel : ObservableModel
             ClickHold.SetCommitted(snapshot.ClickHoldMs);
             DoubleTapInterval.SetCommitted(snapshot.DoubleTapIntervalMs);
             LeftDoubleTapInterval.SetCommitted(snapshot.LeftDoubleTapIntervalMs);
-            foreach (var control in Controls) control.SetCommitted(control.Definition.Get(snapshot.Controls));
+            BControl.SetCommitted(snapshot.Controls.B);
             Mode.Committed(snapshot.ModeControl);
             LeftRing.Committed(snapshot.LeftRing.MenuBinding);
             loadWarning = null;

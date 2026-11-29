@@ -54,7 +54,7 @@ final class LeftHandScreen {
         activity.setContentView(root);
         removeBack = android.os.Build.VERSION.SDK_INT >= 33
                 ? BackRegistration.register(activity, this::showMenu) : null;
-        discovery = new ReceiverDiscoveryClient(activity, this::setReceiver);
+        discovery = new ReceiverDiscoveryClient(activity, this::setReceiver, surface::setBindingLabel);
     }
 
     void showMenu() {
@@ -119,7 +119,10 @@ final class LeftHandScreen {
     }
 
     void resume() { discovery.setForeground(true); }
-    void setBatteryLevel(int level, int scale) { surface.setBatteryLevel(level, scale); }
+    void setBatteryLevel(int level, int scale) {
+        surface.setBatteryLevel(level, scale);
+        discovery.setBattery(level, scale);
+    }
     void pause() {
         exit.cancelGesture();
         discovery.setForeground(false);

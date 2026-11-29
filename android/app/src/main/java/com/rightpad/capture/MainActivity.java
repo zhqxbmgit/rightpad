@@ -314,6 +314,9 @@ public final class MainActivity extends Activity {
         int scale = intent == null ? 0
                 : intent.getIntExtra(BatteryManager.EXTRA_SCALE, 0);
         if (leftScreen != null) leftScreen.setBatteryLevel(level, scale);
-        else if (captureView != null) captureView.setBatteryLevel(level, scale);
+        else if (captureView != null) {
+            captureView.setBatteryLevel(level, scale);
+            discovery.setBattery(level, scale);
+        }
     }
 }

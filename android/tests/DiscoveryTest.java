@@ -17,7 +17,7 @@ public final class DiscoveryTest {
         return data;
     }
     public static void main(String[] args) throws Exception {
-        codec(); selection(); broadcasts(); schedule(); display(); transition();
+        codec(); selection(); leftBinding(); batteryStatus(); broadcasts(); schedule(); display(); transition();
         System.out.println("RESULT discovery checks=" + checks + " PASS");
     }
     private static void codec() {
@@ -64,6 +64,67 @@ public final class DiscoveryTest {
         check(!s.expire(102499), "long pause gives bounded fresh confirmation window");
         check(s.accept(b, ipB, 102499), "same target confirmed after pause retains selection");
         check(s.expire(104999), "no offer after resumed window still expires");
+    }
+
+    private static void batteryStatus() {
+        byte[] bytes = offer(71, 42);
+        for (int capability : new int[]{0, 1, 2, 3, 4, 5}) {
+            bytes[36] = (byte)capability;
+            check(DiscoveryProtocol.offer(bytes, bytes.length, 71).hasBatteryStatus == ((capability & 4) != 0),
+                    "status requires its own capability, including on legacy low-notice receivers");
+        }
+        check(DiscoveryProtocol.phoneModel("23127PN0CC") == 1 && DiscoveryProtocol.phoneModel("SM-G9910") == 2
+                && DiscoveryProtocol.phoneModel("Other") == 0, "physical handset independent of hand");
+        byte[] id = new byte[16];
+        for (int i = 0; i < id.length; i++) id[i] = (byte)i;
+        byte[] packet = DiscoveryProtocol.batteryStatus(71, id, 1, false, 77);
+        check(HexFormat.of().formatHex(packet).equals("52504144010600004700000000000000000102030405060708090a0b0c0d0e0f01024d00"), "right Xiaomi battery report golden");
+        for (int level = -1; level <= 100; level++) {
+            byte[] report = DiscoveryProtocol.batteryStatus(0, id, 2, true, level);
+            check(report[33] == 1 && (report[34] & 255) == (level & 255), "all percentages, zero and unknown");
+        }
+    }
+
+    private static void leftBinding() throws Exception {
+        byte[] bytes = offer(71, 42);
+        DiscoveryProtocol.Offer legacy = DiscoveryProtocol.offer(bytes, bytes.length, 71);
+        check(!legacy.hasLeftLabel, "legacy receiver has no binding hint");
+        bytes[36] = 1;
+        DiscoveryProtocol.Offer current = DiscoveryProtocol.offer(bytes, bytes.length, 71);
+        check(current.hasLeftLabel, "left label capability");
+        check(HexFormat.of().formatHex(DiscoveryProtocol.leftLabelRequest(71)).equals("52504144010300004700000000000000"), "left request golden");
+        InetAddress a = InetAddress.getByName("192.0.2.3"), b = InetAddress.getByName("192.0.2.4");
+        DiscoverySelection selection = new DiscoverySelection();
+        selection.accept(current, a, 0);
+        byte[] text = "当前按键 B".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] reply = Arrays.copyOf(bytes, 32 + text.length);
+        reply[5] = 4; System.arraycopy(text, 0, reply, 32, text.length);
+        check(!selection.acceptLeftLabel(reply, reply.length, 72, a, 10), "old probe rejected");
+        check(!selection.acceptLeftLabel(reply, reply.length, 71, b, 10), "other source rejected");
+        reply[16]++;
+        check(!selection.acceptLeftLabel(reply, reply.length, 71, a, 10), "other receiver rejected");
+        reply[16]--;
+        check(selection.acceptLeftLabel(reply, reply.length, 71, a, 10) && "当前按键 B".equals(selection.leftLabel), "UTF-8 label");
+        for (int length : new int[] {0, 16, 32, 161})
+            check(DiscoveryProtocol.leftLabel(Arrays.copyOf(reply, length), length, 71, current.receiverId) == null, "bad size");
+        for (byte invalid : new byte[] {10, (byte)0xff}) {
+            byte[] bad = Arrays.copyOf(reply, 33); bad[32] = invalid;
+            check(!selection.acceptLeftLabel(bad, bad.length, 71, a, 20), "malformed single-line label rejected");
+        }
+        selection.accept(current, a, 2000);
+        check(!selection.expireLeftLabel(2509) && selection.expireLeftLabel(2510) && selection.leftLabel == null
+                && selection.target != null, "missing label expires independently of route");
+        selection.acceptLeftLabel(reply, reply.length, 71, a, 2520);
+        selection.accept(current, b, 2530);
+        check(selection.leftLabel == null && !selection.acceptLeftLabel(reply, reply.length, 71, a, 2540), "new endpoint clears label");
+        selection.acceptLeftLabel(reply, reply.length, 71, b, 2550);
+        selection.awaitResumeConfirmation(3000);
+        check(selection.leftLabel == null, "resume needs a fresh label");
+        selection.accept(current, b, 3010); selection.acceptLeftLabel(reply, reply.length, 71, b, 3020);
+        selection.accept(legacy, b, 3030);
+        check(selection.leftLabel == null && !selection.acceptLeftLabel(reply, reply.length, 71, b, 3040), "capability loss clears label");
+        selection.accept(current, b, 3050); selection.acceptLeftLabel(reply, reply.length, 71, b, 3060);
+        check(selection.expire(5550) && selection.leftLabel == null, "label never renews connectivity");
     }
     private static void broadcasts() throws Exception {
         InetAddress ip = InetAddress.getByName("192.168.19.8");

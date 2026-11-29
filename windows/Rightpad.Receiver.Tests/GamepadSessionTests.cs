@@ -328,6 +328,7 @@ internal static class GamepadSessionTests
             await runtime.StartAsync();
             var endpoint = runtime.LocalEndpoint!;
             await right.SendAsync(PresenceTests.Heartbeat(8), endpoint);
+            await RuntimeTests.Until(() => runtime.CaptureSnapshot() is { LeftHandConnected: false, Presence.Connected: true });
             uint seq = 0;
             foreach (var face in new[] { XboxGamepadButtons.A, XboxGamepadButtons.B, XboxGamepadButtons.X, XboxGamepadButtons.Y })
             {
@@ -337,6 +338,7 @@ internal static class GamepadSessionTests
                 await left.SendAsync(Left(9, ++seq, seq - 1, 0), endpoint);
                 await Expect(default);
             }
+            Check(runtime.CaptureSnapshot().LeftHandConnected, "ordinary left-hand traffic also appears in the overview snapshot");
             uint finger = ++seq;
             await left.SendAsync(Left(9, seq, finger, 1), endpoint);
             await Expect(Y);
@@ -415,21 +417,22 @@ internal static class GamepadSessionTests
         var settings = new RuntimeSettingsStore(RuntimeSettings.Default with { TouchMode = profile });
         var cursor = new MoveCursor { X = 960, Y = 540 };
         var keyboard = new LeftRingTests.Keyboard();
+        var start = new ProcessStartInfo(java) { UseShellExecute = false, RedirectStandardInput = true,
+            RedirectStandardOutput = true, CreateNoWindow = true };
+        foreach (var arg in new[] { "-cp", classes, "com.rightpad.capture.SharedPhoneLoopback" }) start.ArgumentList.Add(arg);
+        using var phones = Process.Start(start)!;
+        int feedbackPort = int.Parse((await phones.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)))!);
         var runtime = new ReceiverRuntime(settings, TextWriter.Null, MouseBackend.VirtualHid, new(Ip, 0),
             () => new LibVirtualHidMouseOutput(mouse), gamepadFactory: () =>
             { created++; return new LibVirtualHidXboxGamepad(native); }, leftMoveCursor:cursor,
             motionMode: MotionMode.M_R1, useProductMotionSettings: true,
-            modeKeyboardFactory: () => keyboard);
-        await runtime.StartAsync();
+            modeKeyboardFactory: () => keyboard, feedbackPort: feedbackPort);
         try
         {
-            var start = new ProcessStartInfo(java) { UseShellExecute = false, RedirectStandardInput = true,
-                RedirectStandardOutput = true, CreateNoWindow = true };
-            foreach (var arg in new[] { "-cp", classes, "com.rightpad.capture.SharedPhoneLoopback", runtime.LocalEndpoint!.Port.ToString() })
-                start.ArgumentList.Add(arg);
-            using var phones = Process.Start(start)!;
             try
             {
+                await runtime.StartAsync();
+                await phones.StandardInput.WriteLineAsync(runtime.LocalEndpoint!.Port.ToString());
                 async Task Send(string command) => await phones.StandardInput.WriteLineAsync(command);
                 async Task Swipe(string command)
                 {
@@ -592,7 +595,71 @@ internal static class GamepadSessionTests
                 await Send("left-cancel"); await Expect(XboxGamepadButtons.B);
                 Console.WriteLine($"PASS {profile}: face double tap passes one Y press and opens Ring, right tap dismisses with one mouse click, " +
                     "left confirms X, holds past lease, overlaps right X, route cancellation preserves right B");
-                settings.Publish(settings.Current with { LeftFaceButton = XboxGamepadButtons.X });
+                settings.Publish(settings.Current with { LeftCustomEnabled = true, LeftCustomBinding = new(ModeBindingKind.Keyboard, "W"),
+                    ModeControl = settings.Current.ModeControl with { Purpose = ModePurpose.FireAndAim } });
+                await Send("aim-ready");
+                Equal("aim-ready", await phones.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6)), "real Mode handshake");
+                int keyStart = keyboard.Edges.Count, mouseStart = mouse.Events.Count;
+                await Send("left-down"); await RuntimeTests.Until(() => keyboard.Edges.Count == keyStart + 1);
+                await Send("aim-down"); await RuntimeTests.Until(() => mouse.Events.Skip(mouseStart).Any(e => e.Kind == "down"));
+                await Task.Delay(700);
+                Check(runtime.ModeSession!.Held, "stationary aim held beyond the Mode lease");
+                await Send("aim-move");
+                await RuntimeTests.Until(() => mouse.Events.Skip(mouseStart).Any(e => e.Kind == "move" && e.X > 0));
+                await Send("aim-up"); await RuntimeTests.Until(() => mouse.Events.Skip(mouseStart).Any(e => e.Kind == "up"));
+                await Send("aim-tap");
+                await RuntimeTests.Until(() => mouse.Events.Skip(mouseStart).Count(e => e.Kind == "up") == 2);
+                await Send("right-tap");
+                await RuntimeTests.Until(() => mouse.Events.Skip(mouseStart).Count(e => e.Kind == "up") == 3);
+                Check(mouse.Events.Skip(mouseStart).Where(e => e.Kind is "down" or "up").Select(e => e.Kind)
+                    .SequenceEqual(new[] { "down","up","down","up","down","up" }), "hold, point shot and ordinary click have one edge pair each");
+                Check(keyboard.Edges.Skip(keyStart).SequenceEqual(new[] { ("W",true) }), "left forward held during all right input");
+                await Send("left-up"); await RuntimeTests.Until(() => keyboard.Edges.Count == keyStart + 2);
+                Check(keyboard.Edges.Last() == ("W",false), "only the left lift releases forward");
+                Console.WriteLine($"PASS {profile}: two Android senders, physical left W hold, stationary fire, aim across M, single shot and ordinary click");
+                await Send("right-up"); await Expect(XboxGamepadButtons.None);
+                settings.Publish(settings.Current with { LeftDoubleTapAction = LeftDoubleTapAction.FnLayer });
+                await DoubleTapLeft();
+                await RuntimeTests.Until(() => runtime.ModeSession!.FnActive);
+                Check(!runtime.ModeSession!.MenuOpen, "FN double tap does not open Ring");
+                int padStart;
+                lock (native.States) padStart = native.States.Count;
+                await Send("b-tap");
+                await RuntimeTests.Until(() => { lock (native.States) return
+                    native.States.Skip(padStart).Any(s => s.Buttons == XboxGamepadButtons.RightShoulder) &&
+                    native.States.Last().Buttons == XboxGamepadButtons.None; });
+                foreach (var (command, expected) in new[] { ("b-slide-up", XboxGamepadButtons.DpadUp), ("b-slide-down", XboxGamepadButtons.DpadDown) })
+                {
+                    await Send(command); await Expect(expected);
+                    await Send("b-lift"); await Expect(XboxGamepadButtons.None);
+                }
+                lock (native.States) Check(native.States.Skip(padStart).Select(s => s.Buttons).SequenceEqual(new[] {
+                    XboxGamepadButtons.RightShoulder, XboxGamepadButtons.None, XboxGamepadButtons.DpadUp,
+                    XboxGamepadButtons.None, XboxGamepadButtons.DpadDown, XboxGamepadButtons.None }), "real B gestures emit exactly their FN actions");
+                int mouseBeforeFnM = mouse.Events.Count;
+                await Send("aim-down"); await Expect(XboxGamepadButtons.LeftShoulder);
+                await Send("aim-move"); await DoubleTapLeft();
+                await RuntimeTests.Until(() => !runtime.ModeSession.FnActive);
+                await Expect(XboxGamepadButtons.LeftShoulder);
+                await Send("aim-up"); await Expect(XboxGamepadButtons.None);
+                Check(!mouse.Events.Skip(mouseBeforeFnM).Any(e => e.Kind is "down" or "up" or "move"),
+                    "FN M suppresses saved fire and aim through lift after changing layers");
+
+                await DoubleTapLeft(); await RuntimeTests.Until(() => runtime.ModeSession.FnActive);
+                int dragStart = mouse.Events.Count;
+                await Send("pad-drag-start");
+                await RuntimeTests.Until(() => mouse.Events.Skip(dragStart).Count(e => e.Kind == "down") == 2);
+                await DoubleTapLeft(); await RuntimeTests.Until(() => !runtime.ModeSession.FnActive);
+                await Send("pad-drag-move");
+                await RuntimeTests.Until(() => mouse.Events.Skip(dragStart).Any(e => e.Kind == "move" && e.X > 0));
+                Check(mouse.Events.Skip(dragStart).Count(e => e.Kind == "up") == 1, "ongoing drag survives layer change");
+                await Send("pad-drag-lift");
+                await RuntimeTests.Until(() => mouse.Events.Skip(dragStart).Count(e => e.Kind == "up") == 2);
+                await Send("b-slide-up"); await Expect(XboxGamepadButtons.Y);
+                await Send("b-lift"); await Expect(XboxGamepadButtons.None);
+                Console.WriteLine($"PASS {profile}: FN and base via two Android senders, RB tap, both D-pad slides, LB over fire/aim, continuous ordinary click-drag across toggle");
+                await Send("right-b"); await Expect(XboxGamepadButtons.B);
+                settings.Publish(settings.Current with { LeftCustomEnabled = false, LeftFaceButton = XboxGamepadButtons.X });
                 await Send("left-down"); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);
                 await Send("left-off"); await Expect(XboxGamepadButtons.B);
                 await Send("right-up"); await Expect(XboxGamepadButtons.None);

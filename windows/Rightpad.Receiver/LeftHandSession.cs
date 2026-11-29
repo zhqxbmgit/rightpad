@@ -10,7 +10,7 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
     ModeSession? menus = null)
 {
     private enum Phase : byte { Idle, Down, Held, End, Up }
-    private enum ContactOwner { None, Face, Move, Ring, Custom }
+    private enum ContactOwner { None, Face, Move, Ring, Custom, DoubleTap }
     private readonly LeftMove move = new(cursor ?? new WindowsModeMenuCursor(), submittedDisplacement, submit, menus, log);
     public LeftMoveView? MoveView => move.View;
     private readonly HashSet<ulong> retired = [];
@@ -88,7 +88,10 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         {
             Release();
             if (Stopwatch.GetElapsedTime(lastSeen, now) >= UdpReceiver.PresenceTimeout)
+            {
+                menus?.LeftDisconnected();
                 Volatile.Write(ref address, null); // Keep serial watermark across silence.
+            }
         }
         else if (move.RequiresRelease(settings())) Release();
         else if (move.NextSample is long next && now >= next && !move.Sample(now)) Release();
@@ -109,12 +112,12 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         }
         else if (purpose == LeftPurpose.Custom)
         {
-            if (menus != null && menus.BeginLeftButton(now, out bool openedRing))
-                return openedRing ? ContactOwner.Ring : ContactOwner.Custom;
+            if (menus != null && menus.BeginLeftButton(now, out bool consumed))
+                return consumed ? ContactOwner.DoubleTap : ContactOwner.Custom;
         }
         else if (RuntimeSettings.IsFaceButton((XboxGamepadButtons)purpose))
         {
-            if (menus?.BeginLeftTap(purpose, now) == true) return ContactOwner.Ring;
+            if (menus?.BeginLeftTap(purpose, now) == true) return ContactOwner.DoubleTap;
             if (submit(new((XboxGamepadButtons)purpose))) return ContactOwner.Face;
         }
         menus?.CancelLeftRing();
@@ -156,6 +159,7 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
     public void Retire()
     {
         Release();
+        menus?.LeftDisconnected();
         if (run.HasValue) retired.Add(run.Value);
         run = null;
         contact = 0;

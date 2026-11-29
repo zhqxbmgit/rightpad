@@ -17,7 +17,8 @@ public final class ModePressFeedbackTests {
         String source = Files.readString(root.resolve("app/src/main/java/com/rightpad/capture/TouchCaptureView.java"));
         String fixture = Files.readString(root.resolve("tests/fixtures/ModePressViewFixture.java.txt"))
                 .replace("// PRODUCTION_DISPATCH", method(source, "public boolean onTouchEvent(MotionEvent event)"))
-                .replace("// PRODUCTION_CLEANUP", method(source, "void stopCapture(String reason)"));
+                .replace("// PRODUCTION_CLEANUP", method(source, "void stopCapture(String reason)"))
+                .replace("// PRODUCTION_SAMPLES", method(source, "private void captureEvent(MotionEvent event, int pointerIndex, TouchSample.Action action)"));
         Path file = output.resolve("ModePressViewFixture.java");
         Files.writeString(file, fixture);
         String cp = System.getProperty("java.class.path");
