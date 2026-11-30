@@ -80,7 +80,7 @@ internal sealed partial class ModeSession : IDisposable
         Func<IModeKeyboard>? keyboardFactory=null,Action<string>? log=null,Func<long>? clock=null,Func<bool>? gamepadReady=null,
         IModeMenuCursor? menuCursor=null,Action<IPAddress,ClickFeedback>? haptic=null,Action<ModeMouseButton,bool>? mouse=null,
         Func<XboxGamepadState,bool>? leftGamepad=null,Action<TouchPacket>? submitMouseClick=null,
-        Func<(long X, long Y)>? submittedDisplacement=null,Action<ModeMouseButton,bool>? leftMouse=null)
+        Func<(long X, long Y)>? submittedDisplacement=null,Action<ModeMouseButton,bool>? leftMouse=null,FnLayerSound? fnSound=null)
     {
         var initial=settings.Current;
         this.settings=settings;this.gamepad=gamepad;this.send=send;this.keyboardFactory=keyboardFactory??(()=>new NativeModeKeyboard());
@@ -89,7 +89,7 @@ internal sealed partial class ModeSession : IDisposable
         var cursor=menuCursor??new WindowsModeMenuCursor();
         menu=new(cursor,Pulse,UnboundTap,log);
         leftRingCursor=new(cursor,submittedDisplacement??(()=>default));
-        leftMenu=new(leftRingCursor,log);this.leftGamepad=leftGamepad;this.leftMouse=leftMouse;
+        leftMenu=new(leftRingCursor,log);this.leftGamepad=leftGamepad;this.leftMouse=leftMouse;this.fnSound=fnSound;
         leftMenuTap=new((_,packet)=> {
             CloseLeftMenu();
             log?.Invoke("left_ring_mouse_dismiss");
@@ -125,7 +125,7 @@ internal sealed partial class ModeSession : IDisposable
     {
         lock(gate) {
             if(next.RunId!=presence.RunId || next.RemoteIp!=presence.RemoteIp || next.Connected!=presence.Connected) {
-                fnActive = false;
+                ResetFnLayer();
                 if(presence.Connected || doubleTapAction == LeftDoubleTapAction.FnLayer) ClearLeftTaps();
                 if(presence.Connected) CloseLeftMenu();
                 Reset("presence_change");geometry=null;geometryAt=0;extended=false;
@@ -405,6 +405,7 @@ internal sealed partial class ModeSession : IDisposable
     {
         lock(gate) {
             if(stopped) return;
+            fnSound?.Dispose();
             settings.Published-=Configure;CancelLeftRing();LeftButtonUp();Reset("stop");stopped=true;
             CloseKeyboard();
         }

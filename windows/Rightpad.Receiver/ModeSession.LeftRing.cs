@@ -14,6 +14,7 @@ internal sealed partial class ModeSession
     private LeftButtonBinding? leftBinding;
     private LeftMoveOutputMode leftMoveOutput;
     private LeftDoubleTapAction doubleTapAction;
+    private readonly FnLayerSound? fnSound;
     private volatile bool fnActive;
     internal bool FnActive => fnActive;
     private int leftDoubleTapIntervalMs;
@@ -32,7 +33,7 @@ internal sealed partial class ModeSession
             leftBinding = binding;
             doubleTapAction = current.LeftDoubleTapAction;
             CancelLeftRing();
-            fnActive = false;
+            ResetFnLayer();
         }
         if (leftDoubleTapIntervalMs != current.LeftDoubleTapIntervalMs ||
             leftPurpose == LeftPurpose.MOVE && leftMoveOutput != current.LeftMoveOutput)
@@ -113,12 +114,19 @@ internal sealed partial class ModeSession
         if (!fnActive && !fnModePress && binding.Purpose == ModePurpose.SingleBinding && binding.Behavior == ModePressBehavior.Toggle)
             SetHeld(false);
         fnActive = !fnActive;
+        fnSound?.Switched(fnActive);
         return true;
+    }
+
+    private void ResetFnLayer()
+    {
+        fnActive = false;
+        fnSound?.Reset();
     }
 
     internal void LeftDisconnected()
     {
-        lock (gate) fnActive = false;
+        lock (gate) ResetFnLayer();
     }
 
     // Both hands acquire the menu under the same gate. Only the opening hand

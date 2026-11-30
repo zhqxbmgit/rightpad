@@ -1,6 +1,6 @@
 # rightpad 新对话完整交接：用户操作条件、开发习惯与当前项目状态
 
-交接核对时间 **2026-11-29 20:04（北京时间）**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
+交接核对时间 **2026-11-30 00:11（北京时间）**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
 
 ## 当前接手状态
 
@@ -8,15 +8,17 @@
 
 ### 当前日常版与剩余验收
 
-**FN 切层已上线，左手双击已保存为「FN 切层」。** 三星双击一次进入，再双击一次回到普通层。FN 层下，小米按 M 输出 LB，按 B 输出 RB，B 上滑／下滑输出十字键 ↑／↓。两层共用触控板的移动、单击和双击按住拖动。按用户约定，切层没有专门提示。重启接收器或任一手机断连后从普通层开始。要换回环形菜单，在电脑「左手 → 双击用途」选「环形菜单」并保存。[日常版验收](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/final.json) · [双击设置页](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-r3/evidence/gravity-dock/left-fn.png)
+**FN 切层已上线，左手双击已保存为「FN 切层」。** 三星双击一次进入，再双击一次回到普通层。FN 层下，小米按 M 输出 LB，按 B 输出 RB，B 上滑／下滑输出十字键 ↑／↓。两层共用触控板的移动、单击和双击按住拖动。重启接收器或任一手机断连后从普通层开始。要换回环形菜单，在电脑「左手 → 双击用途」选「环形菜单」并保存。[日常版验收](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/final.json) · [双击设置页](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-r3/evidence/gravity-dock/left-fn.png)
 
-两部真机已在 Windows 桌面验收。三星双击进入 FN，小米的四种 FN 操作均收到正确的手柄按下和释放。FN 中从原 X 区滑动，Windows 光标移动 406 像素，点按收到一次完整的鼠标左键，手柄保持中立。三星再双击退出，普通层 M 输出 Xbox X，B 输出 B，松手后均释放。现场 Steam 桌面布局将 RB 绑定为切换按住鼠标左键，配对按两次小米 B 后确认左键已松开。自动回归 892/892 通过，C-Z1 和 M-R1 的双发送器回环还覆盖了切层中保持触控板拖动。FN 在游戏中的盲操手感待用户体验。[双机输入记录](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/input-daily/input-smoke.json) · [Steam 桌面绑定](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/steam-desktop-rb.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-r3/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-r3/evidence/dual-phone-loopback.log)
+**11 月 30 日 00:11，FN 青轴音效已更新到 Windows 日常版。** 三星双击成功进入 FN 时，电脑响一声 135 毫秒的高音。再次双击成功回到普通层时，响一声降低七个半音的 170 毫秒低音。两段录音均按原始幅度的 30% 播放。断连复位、普通按键和环形菜单静音。双机桌面实测中，Windows 默认音频输出与高、低音样本分别匹配一次，顺序正确。该版本的 Windows 回归 895/895 通过，C-Z1 和 M-R1 的双发送器回环均通过。游戏背景音里的辨识度待用户体验。[日常音频输出](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/fn-audio-output.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261129-fn-switch-sound-r2/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261129-fn-switch-sound-r2/evidence/dual-phone-loopback.log)
+
+本次桌面验收用三星双击切层，小米的 M、B 和 B 上滑／下滑均输出预期的手柄按下与释放。FN 中从原 X 区滑动，Windows 光标移动 406 像素，点按得到一次完整的鼠标左键，手柄保持中立。退出 FN 后实测普通层 M 输出 Xbox X、B 输出 Xbox B，松手均释放。本次 Steam 桌面配置的 RB 为空。11 月 29 日上一轮验收时，RB 曾设为切换按住鼠标左键。两轮按各自现场配置验证。[本次双机输入](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/input-daily/input-smoke.json) · [本次 Steam 桌面绑定](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/steam-desktop-rb.json) · [上次双机验收](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/final.json)
 
 **右手日常版只保留 B、M 和触控板。** 11 月 29 日 19:04，Windows 接收器和两部手机曾一起更新到 `20261129-remove-right-x-r1`。B、M 保留原位置，原独立 X 区已并入普通触控板。小米前台实测通过。三星在后台完成安装，当时的手机输入实测使用小米。[小米实机画面](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/xiaomi-daily.png) · [日常版验收](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/final.json)
 
-**普通层的 M 仍是「单键绑定」。** 按住 M 输出 Xbox X，松手释放。「按住开火，滑动瞄准」可在接收器「右手」页选择。FN 升级只修改「左手 → 双击用途」这一项保存值，两部手机沿用现有 APK，小米布局与备份逐字节一致。[设置与布局核对](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/final.json)
+**普通层的 M 仍是「单键绑定」。** 按住 M 输出 Xbox X，松手释放。「按住开火，滑动瞄准」可在接收器「右手」页选择。11 月 29 日启用 FN 时保存了「左手 → 双击用途」。本次音效升级后，正式设置和小米布局均与升级前逐字节一致，两部手机沿用原有 APK。[设置与布局核对](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/final.json)
 
-本次日常接收器 PID 为 **10664**，日常守护进程 PID 为 **10568**。小米已重连，连续观察 61.3 秒，鼠标及手柄输出失败均为零。两项临时保护任务已注销。[日常运行记录](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/committed.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/recovery/)
+00:11 核对时，日常接收器 PID 为 **8152**，日常守护进程 PID 为 **7288**。小米已重连，连续观察 61.4 秒，鼠标和手柄输出失败均为零。两项临时保护任务已注销。验收后三星回到原应用任务并恢复息屏，小米继续控制桌面。[日常运行记录](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/committed.json) · [三星收尾](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/samsung-restored.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/recovery/backup-20261130-000256-354/)
 
 日常版总览主图采用用户选定的 C-Z1「分翼」，两个引擎后各有一道蓝金光环。左上小屏展示俯视、侧视和后视线稿，船坞背景的型号与说明已移除。[日常总览实图](C:/rightpad-artifacts/test-results/20261128-overview-phone-lights-daily-r1/overview-live.png)
 
@@ -26,7 +28,7 @@
 - **源码基线。** 11 月 29 日 FN 日常版的源码交付包含右手 M 开火跟瞄、移除右手独立 X 键和左手双击 FN，也包含此前上线的接收器意外退出恢复、退出与停止确认、三星当前按键提示、双机连接与电量显示及总览主图。[Git 与项目备份](#82-git-与项目备份)
 - **待实测。** 新 M 在第一／第三人称射击游戏里同时前进、开火和跟瞄的手感待用户确认。仍需验证 Steam Input 重启后能否加载共享手柄布局、《地平线：西之绝境》里共享摇杆持续前进时能否跳跃落地并转视角，以及新版八方向 WASD 在《瑞奇与叮当：时空跳转》和《地平线：西之绝境》中的表现。已有 W 扫描码对照的具体组合见第 2.4 节。[游戏验收记录](#24-统一接收器与新版左手方案)
 
-**新对话从这里接手。** 右手独立 X 键已从日常版移除，原位置的滑动和普通单击已在小米验收。双击 FN 已在日常版启用，两部真机验收结束时回到普通层。先只读了解项目，简短确认后等用户给出下一项任务。后续若安排游戏对照，倒计时的时长、动作和分工按当轮约定，只说“再来一次”就沿用上一轮。[统一接收器与左手操作](#24-统一接收器与新版左手方案) · [倒计时方法](#33-桌面倒计时游戏对照)
+**新对话从这里接手。** 右手独立 X 键已从日常版移除，原位置的滑动和普通单击已在小米验收。日常版已启用三星双击切层和青轴提示音，进 FN 高音、回普通层低音，双机验收结束时回到普通层。先只读了解项目，简短确认后等用户给出下一项任务。后续若安排游戏对照，倒计时的时长、动作和分工按当轮约定，只说“再来一次”就沿用上一轮。[统一接收器与左手操作](#24-统一接收器与新版左手方案) · [倒计时方法](#33-桌面倒计时游戏对照)
 
 ## 11 月 26 至 27 日的历史记录
 
@@ -886,6 +888,8 @@ Windows 构建 `20261128-overview-battery-icon-r5` 使用船坞主题的薄荷�
 恢复目录中的旧 APK 和旧 Windows 包按各自备份时点使用。脚本依赖本机用户、路径、会话或设备地址，恢复前核对对应交付计划。[10 月 23 日证据索引](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/EVIDENCE_INDEX.md) · [10 月 23 日鼠标键部署后复核](C:/rightpad-artifacts/test-results/20261023-mode-mouse-buttons/evidence/post-deploy-verification.json)
 
 ### 8.2 Git 与项目备份
+
+11 月 30 日的源码快照对应带青轴音效的日常构建 `20261129-fn-switch-sound-r2`。在 11 月 29 日的 FN 基础提交 `dcc3b1b` 上，这一版加入了切层播放代码、高低两段 WAV、素材许可及回归测试。日常接收器、手机 APK 和个人设置的恢复入口见[当前日常版与剩余验收](#当前日常版与剩余验收)。
 
 11 月 29 日的源码交付对应 Windows 日常构建 `20261129-right-fn-layer-r3`。两部手机沿用 19:04 部署的 `20261129-remove-right-x-r1` APK。源码提交包含 Windows、Android、测试、界面资源、安装器脚本和文档。运行包与个人设置保存在本机恢复目录。[双机日常版验收](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/final.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261129-right-fn-layer-daily-r4/recovery/)
 

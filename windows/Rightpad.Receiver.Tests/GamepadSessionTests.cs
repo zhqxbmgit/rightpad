@@ -411,6 +411,7 @@ internal static class GamepadSessionTests
 
     private static async Task SharedJavaPhones(string java, string classes, TouchMode profile)
     {
+        var fnCues = new System.Collections.Concurrent.ConcurrentQueue<bool>();
         var native = new Native();
         var mouse = new VirtualHidTests.FakeNative();
         int created = 0;
@@ -426,7 +427,8 @@ internal static class GamepadSessionTests
             () => new LibVirtualHidMouseOutput(mouse), gamepadFactory: () =>
             { created++; return new LibVirtualHidXboxGamepad(native); }, leftMoveCursor:cursor,
             motionMode: MotionMode.M_R1, useProductMotionSettings: true,
-            modeKeyboardFactory: () => keyboard, feedbackPort: feedbackPort);
+            modeKeyboardFactory: () => keyboard, feedbackPort: feedbackPort,
+            fnSoundFactory: () => new FnLayerSound(play: active => { fnCues.Enqueue(active); return true; }));
         try
         {
             try
@@ -657,7 +659,9 @@ internal static class GamepadSessionTests
                 await RuntimeTests.Until(() => mouse.Events.Skip(dragStart).Count(e => e.Kind == "up") == 2);
                 await Send("b-slide-up"); await Expect(XboxGamepadButtons.Y);
                 await Send("b-lift"); await Expect(XboxGamepadButtons.None);
-                Console.WriteLine($"PASS {profile}: FN and base via two Android senders, RB tap, both D-pad slides, LB over fire/aim, continuous ordinary click-drag across toggle");
+                await RuntimeTests.Until(() => fnCues.Count >= 4);
+                Check(fnCues.SequenceEqual(new[] { true, false, true, false }), "exactly one audio cue per accepted FN switch across both Android senders");
+                Console.WriteLine($"PASS {profile}: FN and base via two Android senders, four ordered sound cues, RB tap, both D-pad slides, LB over fire/aim, continuous ordinary click-drag across toggle");
                 await Send("right-b"); await Expect(XboxGamepadButtons.B);
                 settings.Publish(settings.Current with { LeftCustomEnabled = false, LeftFaceButton = XboxGamepadButtons.X });
                 await Send("left-down"); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);

@@ -17,7 +17,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     Func<long>? gamepadStartupTimestamp = null,
     Func<TimeSpan, CancellationToken, Task>? mouseStartupDelay = null,
     Func<long>? mouseStartupTimestamp = null, IModeMenuCursor? leftMoveCursor = null,
-    Func<IModeKeyboard>? modeKeyboardFactory = null, int feedbackPort = HapticFeedbackCodec.Port)
+    Func<IModeKeyboard>? modeKeyboardFactory = null, int feedbackPort = HapticFeedbackCodec.Port,
+    Func<FnLayerSound>? fnSoundFactory = null)
 {
     internal static readonly TimeSpan MouseStartupRetryInterval = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan MouseStartupRetryWindow = TimeSpan.FromSeconds(120);
@@ -573,7 +574,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 menuCursor:leftMoveCursor,haptic:haptics.TryEnqueue,leftGamepad:state=>SetMergedGamepadState(state, GamepadSource.Left),
                 mouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Mode,button,down),
                 leftMouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Left,button,down),
-                submitMouseClick:submitMouseClick,submittedDisplacement:motion.SubmittedDisplacement);
+                submitMouseClick:submitMouseClick,submittedDisplacement:motion.SubmittedDisplacement,fnSound:fnSoundFactory?.Invoke());
             receiver = new UdpReceiver(endpoint ?? new(IPAddress.Any, UdpReceiver.Port), output,
                 motion: motion, detailedLogging: !rawMouse, gesture: gesture, settings: settings,
                 controlSend: haptics.TryEnqueueConfig,

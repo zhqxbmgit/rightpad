@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using static Rightpad.Receiver.Tests.Program;
 
@@ -36,7 +39,10 @@ internal static class LeftRingTests
         ("MOVE Ring shares menu ownership and releases on purpose change", () => { MoveRingOwnership(); return Task.CompletedTask; }),
         ("MOVE double-tap interval saves live for fresh pairs only", MoveIntervalSave),
         ("left Ring independent disk-first bindings and legacy settings", Settings),
-        ("FN face, custom and MOVE double taps, ordering and connection boundaries", () => { FnDoubleTaps(); return Task.CompletedTask; }),
+        ("FN face, custom and MOVE double taps, sound ordering and connection boundaries", FnDoubleTaps),
+        ("FN sound stays silent for Ring, invalid taps and automatic reset", FnSoundBoundaries),
+        ("FN sound preserves real switch order and isolates a blocked or failed audio device", FnSoundWorker),
+        ("FN high and low recordings, attribution and playback level", () => { FnSoundWaves(); return Task.CompletedTask; }),
         ("FN choice saves independently and old or invalid settings use Ring", FnSettings)
     ];
 
@@ -85,7 +91,7 @@ internal static class LeftRingTests
         public int MovementCalls, OrdinaryGestureCalls;
 
         public Harness(ModeBinding? right = null, bool move = false, XboxGamepadButtons face = XboxGamepadButtons.X,
-            LeftRingNavigationMode navigation = LeftRingNavigationMode.RelativeMotion)
+            LeftRingNavigationMode navigation = LeftRingNavigationMode.RelativeMotion, FnLayerSound? fnSound = null)
         {
             Store = new(RuntimeSettings.Default with { LeftMoveEnabled = move, LeftFaceButton = face,
                 LeftRing = new() { Slots = slots, NavigationMode = navigation },
@@ -98,7 +104,7 @@ internal static class LeftRingTests
                     FailNextPad = false; return false;
                 }, submitMouseClick: MouseClicks.Add, submittedDisplacement: () => SubmittedDisplacement,
                 mouse: (key, down) => MouseButtons.Set(MouseButtonSource.Mode, key, down),
-                leftMouse: (key, down) => MouseButtons.Set(MouseButtonSource.Left, key, down));
+                leftMouse: (key, down) => MouseButtons.Set(MouseButtonSource.Left, key, down), fnSound: fnSound);
             Mode.LeftMenuBoundary = open =>
             {
                 if (open) ringOrigin = SubmittedDisplacement;
@@ -148,15 +154,19 @@ internal static class LeftRingTests
         public void Dispose() { Left.Retire(); Mode.Dispose(); }
     }
 
-    private static void FnDoubleTaps()
+    private static async Task FnDoubleTaps()
     {
         foreach (var purpose in new[] { LeftPurpose.B, LeftPurpose.Custom, LeftPurpose.MOVE })
         {
-            using var h = new Harness(move: purpose == LeftPurpose.MOVE, face: XboxGamepadButtons.B);
+            var cues = new ConcurrentQueue<bool>();
+            var sound = new FnLayerSound(play: active => { cues.Enqueue(active); return true; });
+            using var h = new Harness(move: purpose == LeftPurpose.MOVE, face: XboxGamepadButtons.B, fnSound: sound);
             if (purpose == LeftPurpose.Custom) h.Bind(ModeBindingKind.Keyboard, "W");
             h.Store.Publish(h.Store.Current with { LeftDoubleTapAction = LeftDoubleTapAction.FnLayer });
             Tap(h); h.Advance(30); h.Down();
             Check(h.Mode.FnActive == (purpose != LeftPurpose.MOVE), "buttons switch on second DOWN and MOVE waits for release");
+            await sound.WhenIdle;
+            Equal(purpose == LeftPurpose.MOVE ? 0 : 1, cues.Count, "sound follows the actual commit edge");
             h.Frame(1, serial: h.Serial); h.Frame(2); h.Up(); h.Frame(4, serial: h.Serial); h.Frame(0);
             Check(h.Mode.FnActive && !h.Mode.MenuOpen, "retries and matching idle do not toggle twice or open a menu");
             if (purpose == LeftPurpose.B) Check(h.PrimaryPad.SequenceEqual(new[] { new XboxGamepadState(XboxGamepadButtons.B), default }), "one ordinary left B");
@@ -164,13 +174,97 @@ internal static class LeftRingTests
             Tap(h); h.Advance(30); Tap(h);
             Check(!h.Mode.FnActive && !h.Mode.MenuOpen, "a second pair restores base");
             Tap(h); h.Advance(30); Tap(h);
+            await sound.WhenIdle;
+            Check(cues.SequenceEqual(new[] { true, false, true }), "one high, low and high for three committed switches");
             h.Advance(2600);
             Check(!h.Left.Connected && !h.Mode.FnActive, "idle left phone loss restores base");
             Tap(h); h.Advance(30); Tap(h);
             Check(h.Mode.FnActive, "fresh pair after reconnect");
+            await sound.WhenIdle;
             h.Mode.UpdatePresence(new(7,h.Now,false,"127.0.0.1"));
             Check(!h.Mode.FnActive, "right disconnect restores base");
+            await sound.WhenIdle;
+            Check(cues.SequenceEqual(new[] { true, false, true, true }), "both forced returns were silent");
         }
+    }
+
+    private static async Task FnSoundBoundaries()
+    {
+        var cues = new ConcurrentQueue<bool>();
+        var sound = new FnLayerSound(play: active => { cues.Enqueue(active); return true; });
+        using var h = new Harness(new(ModeBindingKind.Keyboard, "F13"), fnSound: sound);
+        h.Open(); Tap(h);
+        h.Store.Publish(h.Store.Current with { LeftDoubleTapAction = LeftDoubleTapAction.FnLayer });
+        h.Right(ModeContactPhase.Down); h.Right(ModeContactPhase.Up);
+        h.RightTouch(TouchEventType.Down, 1); h.RightTouch(TouchEventType.Up, 1);
+        Tap(h, 330); h.Advance(30); Tap(h); h.Advance(400); Tap(h);
+        h.Mode.UpdatePresence(new(7, h.Now, false, "127.0.0.1"));
+        Tap(h); h.Advance(30); Tap(h);
+        h.Mode.UpdatePresence(new(7, h.Now, true, "127.0.0.1"));
+        h.Store.Publish(h.Store.Current with { LeftMoveEnabled = true });
+        Tap(h); h.Advance(30); h.Down(); h.SubmittedDisplacement.X += 24; h.Up();
+        await sound.WhenIdle;
+        Check(!h.Mode.FnActive && cues.IsEmpty, "Ring, ordinary inputs, rejected pairs, right loss and MOVE steering are silent");
+        h.Store.Publish(h.Store.Current with { LeftMoveEnabled = false });
+        Tap(h); h.Advance(30); Tap(h);
+        await sound.WhenIdle;
+        h.Store.Publish(h.Store.Current with { LeftDoubleTapAction = LeftDoubleTapAction.Ring });
+        h.Open(); Tap(h); h.Dispose();
+        await sound.WhenIdle;
+        Check(!h.Mode.FnActive && cues.SequenceEqual(new[] { true }), "Save, Ring and stopping never synthesize an exit sound");
+    }
+
+    private static async Task FnSoundWorker()
+    {
+        var cues = new ConcurrentQueue<bool>();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim(false);
+        var sound = new FnLayerSound(play: active =>
+        {
+            cues.Enqueue(active);
+            if (started.TrySetResult())
+            {
+                if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+                throw new IOException("simulated unavailable audio device");
+            }
+            return true;
+        });
+        using var h = new Harness(fnSound: sound);
+        h.Store.Publish(h.Store.Current with { LeftDoubleTapAction = LeftDoubleTapAction.FnLayer });
+        void Toggle() { Tap(h); h.Advance(30); Tap(h); }
+        Toggle(); await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        try
+        {
+            Toggle(); Toggle();
+            Check(h.Mode.FnActive && cues.Count == 1, "blocked device does not hold up input or subsequent switches");
+            h.Mode.LeftDisconnected(); // The old queued low/high belong to the retired left session.
+            Toggle(); Toggle(); Toggle();
+            Check(h.Mode.FnActive && cues.Count == 1, "switches are committed while audio is busy");
+        }
+        finally { release.Set(); }
+        await sound.WhenIdle.WaitAsync(TimeSpan.FromSeconds(2));
+        Check(cues.SequenceEqual(new[] { true, true, false, true }), "stale cues discarded, failed cue never retried, later switches delivered in order");
+    }
+
+    private static void FnSoundWaves()
+    {
+        var assembly = typeof(FnLayerWaves).Assembly;
+        foreach (var (active, file, digest, frames) in new[] {
+            (true, "mode-on-complete135.wav", "DA1408D51C320D7D62E8E1FEA4038B67CF532DE37DFB9DF9EF543B29A7A01BD3", 6480),
+            (false, "mode-off-minus7-complete170.wav", "3890DF8F1B035F8DB9E032938D8DA03FEE4CFDBCFE218F7EEB02D12003F361DA", 8160) })
+        {
+            using var stream = assembly.GetManifestResourceStream(FnLayerWaves.ResourcePrefix + file)!;
+            byte[] original = new byte[stream.Length]; stream.ReadExactly(original);
+            Equal(digest, Convert.ToHexString(SHA256.HashData(original)), "user-selected recording");
+            byte[] played = FnLayerWaves.WaveFor(active);
+            Equal(44 + 4 * frames, played.Length, "full 48 kHz stereo cue");
+            Check(original.AsSpan(0, 44).SequenceEqual(played.AsSpan(0, 44)), "original WAV format");
+            for (int i = 44; i < original.Length; i += 2)
+                if (BinaryPrimitives.ReadInt16LittleEndian(played.AsSpan(i)) != BinaryPrimitives.ReadInt16LittleEndian(original.AsSpan(i)) * 30 / 100)
+                    throw new Exception("Playback must use the selected pitch, both channels and the fixed gain");
+        }
+        using var notice = new StreamReader(assembly.GetManifestResourceStream(FnLayerWaves.ResourcePrefix + "LICENSE-source.txt")!);
+        Check(notice.ReadToEnd().Contains("Copyright (c) 2021 Hai Nguyen"), "audio license is distributed in the assembly");
     }
 
     private static async Task FnSettings()

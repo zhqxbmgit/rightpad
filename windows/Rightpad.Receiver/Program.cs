@@ -75,7 +75,7 @@ internal static class Program
         using var motionTrace = launch.MotionTraceDirectory is null ? null : new MotionTrace(launch.MotionTraceDirectory, selectedMotion);
         var runtime = new ReceiverRuntime(store, log, flightRecorder: flightRecorder, backend: launch.Backend,
             motionMode: selectedMotion, motionTrace: motionTrace,
-            useProductMotionSettings: !launch.MotionExplicit);
+            useProductMotionSettings: !launch.MotionExplicit, fnSoundFactory: () => new FnLayerSound(log.WriteLine));
         flightRecorder.StartSnapshots(runtime.CaptureSnapshot);
         var app = new App();
         app.InitializeComponent();
@@ -114,7 +114,8 @@ internal static class Program
         var store = new RuntimeSettingsStore(new(o.SensitivityX, o.SensitivityY, o.TapMaxDurationMs, o.TapMovementThresholdPx, o.ClickHoldMs, o.DoubleTapIntervalMs));
         using var motionTrace = launch.MotionTraceDirectory is null ? null : new MotionTrace(launch.MotionTraceDirectory, launch.Motion);
         var runtime = new ReceiverRuntime(store, log, rawMouse: launch.Mode == LaunchMode.RawMouse,
-            flightRecorder: flightRecorder, backend: launch.Backend, motionMode: launch.Motion, motionTrace: motionTrace);
+            flightRecorder: flightRecorder, backend: launch.Backend, motionMode: launch.Motion, motionTrace: motionTrace,
+            fnSoundFactory: () => new FnLayerSound(log.WriteLine));
         flightRecorder.StartSnapshots(runtime.CaptureSnapshot);
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
