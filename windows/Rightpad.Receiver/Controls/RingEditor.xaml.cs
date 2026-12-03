@@ -7,15 +7,21 @@ namespace Rightpad.Receiver;
 
 public partial class RingEditor : UserControl
 {
+    public static readonly DependencyProperty IsLeftRingProperty = DependencyProperty.Register(
+        nameof(IsLeftRing), typeof(bool), typeof(RingEditor),
+        new PropertyMetadata(false, (editor, _) => ((RingEditor)editor).Refresh()));
+    public bool IsLeftRing
+    {
+        get => (bool)GetValue(IsLeftRingProperty);
+        set => SetValue(IsLeftRingProperty, value);
+    }
+
     private int slot;
-    private readonly ModeActionPicker picker = new("槽位绑定");
     private ModeSettingsViewModel? Model => DataContext as ModeSettingsViewModel;
 
     public RingEditor()
     {
         InitializeComponent();
-        PickerHost.Content = picker;
-        picker.Chosen += action => Model?.Slot(slot, action.Kind, action.Key);
         for (int index = 0; index < ModeMenuSlots.Directions.Length; index++)
         {
             var button = new Button { Content = ModeMenuSlots.Directions[index], Tag = index,
@@ -42,24 +48,33 @@ public partial class RingEditor : UserControl
     private void Refresh(bool resetPicker = false)
     {
         if (Model is not { } model) return;
+        if (PickerHost.Content is not ModeActionPicker picker || picker.UsesLeftRingNames != IsLeftRing)
+        {
+            picker = new("槽位绑定", useLeftRingNames: IsLeftRing);
+            picker.Chosen += choice => Model?.Slot(slot, choice.Kind, choice.Key);
+            PickerHost.Content = picker;
+        }
         var draft = model.Draft;
         var action = draft.Slots[slot];
+        string DisplayName(ModeMenuAction binding) => IsLeftRing && binding.Selected is { } key ? key.LeftRingName : binding.Name;
         foreach (Button button in Slots.Children)
         {
             int index = (int)button.Tag;
             button.SetResourceReference(StyleProperty, index == slot ? (object)"PrimaryButton" : typeof(Button));
             var binding = draft.Slots[index];
             string direction = ModeMenuSlots.Directions[index];
-            button.Content = binding.Kind == ModeBindingKind.Unbound ? direction : direction + " · " + binding.Name;
-            AutomationProperties.SetName(button, direction + " · " + binding.Name);
+            string description = direction + " · " + DisplayName(binding);
+            button.Content = binding.Kind == ModeBindingKind.Unbound ? direction : description;
+            AutomationProperties.SetName(button, description);
         }
         picker.ShowAction(new(action.Kind, action.Key), resetPicker);
-        SlotLabel.Text = ModeMenuSlots.Directions[slot] + "槽位 · " + action.Name;
+        SlotLabel.Text = ModeMenuSlots.Directions[slot] + "槽位 · " + DisplayName(action);
         int size = draft.MenuSizePercent;
         Percent.Text = size + "%";
         Smaller.IsEnabled = size > ModeBinding.MinMenuSizePercent;
         Larger.IsEnabled = size < ModeBinding.MaxMenuSizePercent;
-        Preview.State = new(MenuPlacement.Create(new(0,0,480,480),240,240,size), draft,240,240,slot,-1,0);
+        Preview.State = new(MenuPlacement.Create(new(0,0,480,480),240,240,size), draft,240,240,slot,-1,0)
+            { IsLeftRing = IsLeftRing };
     }
 
     private void Decrease(object sender, RoutedEventArgs e) => Model?.StepMenuSize(-1);

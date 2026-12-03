@@ -37,6 +37,7 @@ public final class SharedPhoneLoopback {
         try (LeftHandSender left = new LeftHandSender();
              UdpTouchSender right = new UdpTouchSender(endpoint, null)) {
             CountDownLatch ready = new CountDownLatch(1);
+            var modeState = new java.util.concurrent.atomic.AtomicReference<ModeContactStream.Reply>();
             right.modeGeometry(new ModeFixedRegions.Geometry(1,1200,2670,3,new ControlRect(600,772,264,1881),0,90,1200,2670));
             Thread replies = new Thread(() -> {
                 byte[] bytes = new byte[2048];
@@ -44,9 +45,13 @@ public final class SharedPhoneLoopback {
                     while (!feedback.isClosed()) {
                         var packet = new DatagramPacket(bytes, bytes.length);
                         feedback.receive(packet);
+                        if (!packet.getAddress().equals(endpoint.getAddress())) continue;
+                        var query = DrivingContactProtocol.decode(bytes, packet.getLength());
+                        if (query != null) { right.drivingQuery(query); continue; }
                         var reply = ModeContactStream.decode(bytes,packet.getLength());
-                        if (!packet.getAddress().equals(endpoint.getAddress()) || reply == null || reply.run() != right.getSenderRunId()) continue;
+                        if (reply == null || reply.run() != right.getSenderRunId()) continue;
                         right.modeReply(reply);
+                        if (reply.version() == 2) modeState.set(reply);
                         if (reply.ready() && reply.purpose() == ModeContactStream.FIRE_AND_AIM && reply.geometry() == 1) ready.countDown();
                     }
                 } catch (java.io.IOException ex) {
@@ -92,6 +97,22 @@ public final class SharedPhoneLoopback {
                         }
                     }
                     case "b-lift" -> controls.batch(b::cancel);
+                    case "drive-switch" -> {
+                        long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+                        while (true) {
+                            var config = modeState.get();
+                            if (config != null && config.ready() && config.purpose() == 0 && config.geometry() == 1 &&
+                                    right.modeDown(new TouchSample(850,800,System.nanoTime(),TouchSample.Action.DOWN,0,session,false),true)
+                                    == ModeContactStream.Admission.CONTROL) break;
+                            if (System.nanoTime() >= timeout) throw new AssertionError("driving M not synchronized");
+                            Thread.sleep(10);
+                        }
+                        right.modeUp();
+                    }
+                    case "steer-down" -> right.submit(new TouchSample[] {new TouchSample(100,100,System.nanoTime(),TouchSample.Action.DOWN,0,++session,false)});
+                    case "steer-right" -> right.submit(new TouchSample[] {new TouchSample(142,127,System.nanoTime(),TouchSample.Action.MOVE,0,session,false)});
+                    case "steer-left" -> right.submit(new TouchSample[] {new TouchSample(25,121,System.nanoTime(),TouchSample.Action.MOVE,0,session,false)});
+                    case "steer-lift" -> right.submit(new TouchSample[] {new TouchSample(25,121,System.nanoTime(),TouchSample.Action.UP,0,session,false)});
                     case "pad-drag-start" -> {
                         long id = ++session;
                         right.submit(new TouchSample[] {new TouchSample(100,100,System.nanoTime(),TouchSample.Action.DOWN,0,id,false)});

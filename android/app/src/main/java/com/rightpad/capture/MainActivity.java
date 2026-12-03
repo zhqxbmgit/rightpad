@@ -107,6 +107,7 @@ public final class MainActivity extends Activity {
         udpSender.setUpObserver(haptics::expectUp);
         haptics.layouts = remoteLayout::receive;
         haptics.modes = udpSender::modeReply;
+        haptics.driving = udpSender::drivingQuery;
         haptics.cancellations = udpSender::cancelReply;
         udpSender.setResyncObserver(() -> {
             captureView.stopCapture("touch_cancel_resync");

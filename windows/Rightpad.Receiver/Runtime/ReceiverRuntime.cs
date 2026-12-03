@@ -107,6 +107,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         public readonly object GamepadGate = new();
         public IVirtualGamepad? Gamepad;
         public XboxGamepadState ScreenGamepad, ModeGamepad, LeftGamepad;
+        public short? DrivingAxis;
         public ModeSession? Mode;
         public GamepadSessionProcessor? GamepadSession;
         public bool GamepadClosed;
@@ -130,8 +131,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         => SetMergedGamepadState(state, GamepadSource.Right);
     public bool LeftHandConnected => Volatile.Read(ref current)?.Receiver?.LeftHandConnected == true;
     public LeftMoveView? LeftMoveView => Volatile.Read(ref current)?.Receiver?.LeftMoveView;
-    private enum GamepadSource { Right, Mode, Left }
-    private bool SetMergedGamepadState(XboxGamepadState state, GamepadSource source)
+    private enum GamepadSource { Right, Mode, Left, Driving }
+    private bool SetMergedGamepadState(XboxGamepadState state, GamepadSource source, short? drivingAxis = null)
     {
         var run = Volatile.Read(ref current);
         if (run is null) return false;
@@ -145,10 +146,14 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 case GamepadSource.Right: run.ScreenGamepad = state; break;
                 case GamepadSource.Mode: run.ModeGamepad = state; break;
                 case GamepadSource.Left: run.LeftGamepad = state; break;
+                case GamepadSource.Driving: run.DrivingAxis = drivingAxis; break;
             }
             var merged = ModeKeys.Merge(ModeKeys.Merge(run.ScreenGamepad, run.ModeGamepad), run.LeftGamepad);
             if (run.LeftGamepad.LeftThumbX != 0 || run.LeftGamepad.LeftThumbY != 0)
                 merged = merged with { LeftThumbX = run.LeftGamepad.LeftThumbX, LeftThumbY = run.LeftGamepad.LeftThumbY };
+            if (run.ModeGamepad.LeftThumbX != 0 || run.ModeGamepad.LeftThumbY != 0)
+                merged = merged with { LeftThumbX = run.ModeGamepad.LeftThumbX, LeftThumbY = run.ModeGamepad.LeftThumbY };
+            if (run.DrivingAxis is short x) merged = merged with { LeftThumbX = x };
             try { return run.Gamepad.SetState(merged); }
             catch (Exception e)
             {
@@ -574,7 +579,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 menuCursor:leftMoveCursor,haptic:haptics.TryEnqueue,leftGamepad:state=>SetMergedGamepadState(state, GamepadSource.Left),
                 mouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Mode,button,down),
                 leftMouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Left,button,down),
-                submitMouseClick:submitMouseClick,submittedDisplacement:motion.SubmittedDisplacement,fnSound:fnSoundFactory?.Invoke());
+                submitMouseClick:submitMouseClick,submittedDisplacement:motion.SubmittedDisplacement,fnSound:fnSoundFactory?.Invoke(),
+                steeringAxis:x=>SetMergedGamepadState(default,GamepadSource.Driving,x));
             receiver = new UdpReceiver(endpoint ?? new(IPAddress.Any, UdpReceiver.Port), output,
                 motion: motion, detailedLogging: !rawMouse, gesture: gesture, settings: settings,
                 controlSend: haptics.TryEnqueueConfig,

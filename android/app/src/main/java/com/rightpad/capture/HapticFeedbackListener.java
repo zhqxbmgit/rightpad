@@ -23,6 +23,7 @@ final class HapticFeedbackListener implements Closeable {
     private final Runnable feedback;
     java.util.function.Consumer<byte[]> layouts = ignored -> { };
     java.util.function.Consumer<ModeContactStream.Reply> modes = ignored -> { };
+    java.util.function.Consumer<DrivingContactProtocol.Query> driving = ignored -> { };
     java.util.function.Consumer<TouchCancellation.Ack> cancellations = ignored -> { };
     interface SocketFactory { DatagramSocket open() throws IOException; }
     private final SocketFactory socketFactory;
@@ -102,6 +103,12 @@ final class HapticFeedbackListener implements Closeable {
                         opened.receive(packet);
                         if(closed || current!=identity || generation!=reception) break;
                         failures=0;
+                        if (DrivingContactProtocol.matches(bytes, packet.getLength())) {
+                            var query = DrivingContactProtocol.decode(bytes, packet.getLength());
+                            if (query != null && query.run() == current.runId && current.address.equals(packet.getAddress()))
+                                driving.accept(query);
+                            continue;
+                        }
                         if(TouchCancellation.matches(bytes,packet.getLength())) {
                             var ack=TouchCancellation.decode(bytes,packet.getLength());
                             InetAddress source=packet.getAddress();

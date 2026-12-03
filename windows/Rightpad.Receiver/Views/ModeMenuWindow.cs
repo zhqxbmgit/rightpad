@@ -173,6 +173,7 @@ internal sealed class ModeMenuFrameMetrics(long frequency=0)
 internal sealed class ModeMenuVisual : FrameworkElement
 {
     private ModeMenuSnapshot? state;
+    private SmokyLensRing? leftRing;
     private bool preview;
     private readonly DrawingVisual cursorVisual=new();
     private readonly MatrixTransform cursorTransform=new();
@@ -182,7 +183,7 @@ internal sealed class ModeMenuVisual : FrameworkElement
             if(ReferenceEquals(state,value)) return;
             bool sameDecoration=state is { } old && value is { } next &&
                 old.Placement==next.Placement && old.Configuration==next.Configuration &&
-                old.Hovered==next.Hovered && old.Pressed==next.Pressed;
+                old.Hovered==next.Hovered && old.Pressed==next.Pressed && old.IsLeftRing==next.IsLeftRing;
             state=value;UpdateCursor();
             if(!sameDecoration) InvalidateVisual();
         }
@@ -232,6 +233,13 @@ internal sealed class ModeMenuVisual : FrameworkElement
         dc.PushClip(new RectangleGeometry(new Rect(0,0,ActualWidth,ActualHeight)));
         dc.PushTransform(new ScaleTransform(ActualWidth/a.Width,ActualHeight/a.Height));
         dc.PushTransform(new TranslateTransform(-a.X,-a.Y));
+        if (s.IsLeftRing) (leftRing ??= new()).Draw(dc, s, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        else DrawModeRing(dc, s);
+        dc.Pop();dc.Pop();dc.Pop();
+    }
+    private void DrawModeRing(DrawingContext dc, ModeMenuSnapshot s)
+    {
+        var p=s.Placement;
         double d=p.Diameter;
         for(int i=0;i<6;i++) {
             Brush fill=s.Pressed==i?Pressed:s.Hovered==i?Hover:Tile;
@@ -245,9 +253,8 @@ internal sealed class ModeMenuVisual : FrameworkElement
             dc.DrawGeometry(fill,Edge,path);
             var center=p.SlotCenter(i);var action=s.Configuration.Slots[i];
             Text(dc,action.Name,center.X,center.Y-d*.035,d*.033,d*.255,Brushes.White);
-            Text(dc,action.Kind switch {ModeBindingKind.Keyboard=>"键盘 · 点按",ModeBindingKind.Gamepad=>"手柄 · 点按",_=>"未绑定"},center.X,center.Y+d*.045,d*.024,d*.25,Brushes.LightGray);
+            Text(dc,action.Kind switch {ModeBindingKind.Keyboard=>"键盘 · 点按",ModeBindingKind.Gamepad=>"手柄 · 点按",ModeBindingKind.Driving or ModeBindingKind.Climb=>"切换",_=>"未绑定"},center.X,center.Y+d*.045,d*.024,d*.25,Brushes.LightGray);
         }
-        dc.Pop();dc.Pop();dc.Pop();
     }
     private void Text(DrawingContext dc,string text,double x,double y,double size,double width,Brush brush)
     {

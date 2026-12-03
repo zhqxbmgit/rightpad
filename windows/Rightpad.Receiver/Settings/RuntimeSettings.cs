@@ -7,6 +7,13 @@ internal enum LeftPurpose { A = 1, B = 2, X = 4, Y = 8, MOVE = 16, Custom = 32 }
 internal enum LeftMoveOutputMode { XboxLeftStick = 0, KeyboardWasd = 1 }
 internal enum LeftDoubleTapAction { Ring = 0, FnLayer = 1 }
 internal enum LeftRingNavigationMode { SystemCursor = 0, RelativeMotion = 1 }
+internal enum DrivingOutput { XboxLeftStickX, KeyboardAD }
+
+internal sealed record DrivingSettings(DrivingOutput Output = DrivingOutput.XboxLeftStickX, double DeadZoneDp = 3, double FullTravelDp = 25)
+{
+    internal bool IsValid => Enum.IsDefined(Output) && RuntimeSettings.InRange(DeadZoneDp, 0, 50) &&
+        RuntimeSettings.InRange(FullTravelDp, 1, 100) && (Output == DrivingOutput.KeyboardAD || DeadZoneDp < FullTravelDp);
+}
 
 internal sealed record LeftButtonBinding(ModeBindingKind Kind = ModeBindingKind.Unbound, string Key = "")
 {
@@ -55,6 +62,7 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
     public Cz1Parameters Cz1 { get; init; } = Cz1Parameters.Default;
     public VirtualControlsSettings Controls { get; init; } = VirtualControlsSettings.Default;
     public ModeBinding ModeControl { get; init; } = new();
+    public DrivingSettings Driving { get; init; } = new();
     public XboxGamepadButtons LeftFaceButton { get; init; } = XboxGamepadButtons.X;
     public bool LeftMoveEnabled { get; init; }
     public LeftMoveOutputMode LeftMoveOutput { get; init; } = LeftMoveOutputMode.XboxLeftStick;
@@ -90,14 +98,14 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
     public static bool InRange(double value, double min, double max) =>
         double.IsFinite(value) && value >= min && value <= max;
 
-    public bool IsProductValid => ValidLeftHand && InRange(SensitivityX, .1, 30) && InRange(SensitivityY, .1, 30) &&
+    public bool IsProductValid => ValidLeftHand && Driving?.IsValid == true && InRange(SensitivityX, .1, 30) && InRange(SensitivityY, .1, 30) &&
         InRange(TapMaxDurationMs, 50, 1500) && InRange(TapMovementThresholdPx, .5, 100) &&
         InRange(ClickHoldMs, 1, 200) && InRange(DoubleTapIntervalMs, 50, 1000) &&
         InRange(SmoothingTauMs, 8, 60) && InRange(SmoothingSupportMs, 40, 300) && Controls?.IsValid == true && ModeControl?.IsValid == true && TouchModes.IsValid(TouchMode) && Cz1?.IsValid == true;
 
     public void ValidateCore()
     {
-        if (!ValidLeftHand || !double.IsFinite(SensitivityX) || SensitivityX <= 0 ||
+        if (!ValidLeftHand || Driving?.IsValid != true || !double.IsFinite(SensitivityX) || SensitivityX <= 0 ||
             !double.IsFinite(SensitivityY) || SensitivityY <= 0 || TapMaxDurationMs <= 0 ||
             !double.IsFinite(TapMovementThresholdPx) || TapMovementThresholdPx <= 0 || ClickHoldMs <= 0 ||
             !InRange(DoubleTapIntervalMs, 50, 1000) || !InRange(SmoothingTauMs, 8, 60) ||

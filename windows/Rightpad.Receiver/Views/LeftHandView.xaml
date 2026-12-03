@@ -7,7 +7,7 @@
     <TextBlock Text="{Binding Stats.LeftConnectionLabel, StringFormat='三星 Galaxy S21  ·  {0}'}" Style="{DynamicResource Muted}" Margin="0,0,0,12"/>
     <Grid IsEnabled="{Binding Settings.CanEditSettings}">
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Border Style="{DynamicResource Card}" VerticalAlignment="Stretch"><StackPanel>
         <ContentControl Content="整屏用途" Style="{DynamicResource SectionHeading}"/>
         <TextBlock Text="{Binding Settings.CommittedSettings.LeftPurposeName, StringFormat='已保存 · {0}'}" Style="{DynamicResource Muted}"/>
@@ -63,6 +63,9 @@
                     </ComboBox>
                 </StackPanel>
                 <StackPanel>
+                    <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+                        <DataTrigger Binding="{Binding Settings.LeftKeyChoiceVisible}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                    </Style.Triggers></Style></StackPanel.Style>
                     <Label Content="按键" Target="{Binding ElementName=CustomKey}" Foreground="{DynamicResource TextBrush}"/>
                     <ComboBox Name="CustomKey" ItemsSource="{Binding Settings.LeftKeyChoices}" TextSearch.TextPath="Name"
                         SelectedItem="{Binding Settings.LeftSelectedKey, Mode=TwoWay}" MinWidth="120" MinHeight="44">
@@ -117,9 +120,17 @@
           Style="{DynamicResource Card}" Visibility="{Binding ElementName=RingNavigationEditor, Path=Visibility}">
         <StackPanel>
         <ContentControl Content="左手环形菜单" Style="{DynamicResource SectionHeading}"/>
-        <local:RingEditor x:Name="LeftRingEditor" DataContext="{Binding Settings.LeftRing}"/>
+        <local:RingEditor x:Name="LeftRingEditor" IsLeftRing="True" DataContext="{Binding Settings.LeftRing}"/>
         <TextBlock Text="右手滑动选槽，左手再次按下确认。保存后，下次开环使用新设置。" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
       </StackPanel></Border>
+      <Border x:Name="ClimbOptions" DataContext="{Binding Settings.Mode}" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,10,0,0" Style="{DynamicResource Card}">
+        <StackPanel>
+          <ContentControl Content="攀爬模式" Style="{DynamicResource SectionHeading}"/>
+          <TextBlock Text="三星攀爬时输出" Style="{DynamicResource Muted}" Margin="0,0,0,4"/>
+          <ContentControl x:Name="ClimbPickerHost" DataContext="{Binding Draft.ClimbButton}" HorizontalContentAlignment="Stretch"/>
+          <TextBlock Text="攀爬时按住小米 M，再按三星会触发这里选的按键。" Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
+      </Border>
     </Grid>
   </StackPanel>
 </UserControl>

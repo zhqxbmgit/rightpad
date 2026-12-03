@@ -32,7 +32,7 @@ internal sealed partial class ModeSession
     private static readonly ModeKey aimButton = ModeKeys.All.Single(k => k.Kind == ModeBindingKind.Mouse && k.Mouse == ModeMouseButton.Left);
     private PacketHeader? lastAimEdge;
     private bool aimOwnsMotion;
-    private bool FnAimContact => touching && fnModePress && binding.Purpose == ModePurpose.FireAndAim;
+    private bool FnAimContact => touching && fnModePress && UsesRawMode;
     internal Action? BeginAim { get; set; }
     internal Action<TouchPacket,long>? AimMovement { get; set; }
     internal Action? AbortAimMotion { get; set; }
@@ -44,7 +44,7 @@ internal sealed partial class ModeSession
             TickLocked(now);
             var touch = packet.Touch;
             var header = touch.Header;
-            if (stopped || !armed || error != null || binding.Purpose != ModePurpose.FireAndAim ||
+            if (stopped || !armed || error != null || !UsesRawMode ||
                 !presence.Connected || header.SenderRunId != presence.RunId || source.ToString() != presence.RemoteIp ||
                 !extended || packet.Generation != generation || packet.Revision != revision || geometry?.Identity != packet.Geometry) return false;
             if (header.EventType == TouchEventType.Move)
@@ -52,7 +52,9 @@ internal sealed partial class ModeSession
                 if (!touching || packet.Contact != contact || packet.Transition != ack ||
                     header.SessionId != lastAimEdge?.SessionId || !order.Observe(header).Accepted) return false;
                 seen = geometryAt = now;
-                if (!fnModePress) AimMovement?.Invoke(touch, now);
+                if (climbing) UpdateClimb(touch);
+                else if (aimOwnsMotion) AimMovement?.Invoke(touch, now);
+                if (error != null) { Reset("climb_output_error"); Reply(now, true); return false; }
                 return true;
             }
             // Retries and stationary-hold refreshes renew the lease without consuming raw input again.
@@ -66,9 +68,15 @@ internal sealed partial class ModeSession
             if (header.EventType == TouchEventType.Down)
             {
                 if (touching || held || packet.Contact != contact + 1) return false;
+                if (ActivePurpose == ModePurpose.Climb && !fnActive && (driving || pendingDriving.HasValue))
+                {
+                    Reset("touch_supersedes_aim");
+                    Reply(now, true);
+                    return false;
+                }
                 var p = touch.Samples[0];
                 var r = geometry!.Mode;
-                if (leftMenu.Open || menu.Open || p.X < r.X || p.X >= r.X+r.Width || p.Y < r.Y || p.Y >= r.Y+r.Height ||
+                if ((leftMenu.Open || menu.Open) && !climbMode || p.X < r.X || p.X >= r.X+r.Width || p.Y < r.Y || p.Y >= r.Y+r.Height ||
                     !order.Observe(header).Accepted)
                 {
                     Reset("aim_down_fenced");
@@ -77,19 +85,29 @@ internal sealed partial class ModeSession
                 }
                 // The phone keeps its saved wire format. FN can therefore act on the very
                 // next DOWN, including an aim frame, without waiting for a config round-trip.
-                fnModePress = fnActive;
-                if (!fnModePress) BeginAim?.Invoke();
-                SetHeld(true, fnModePress ? fnShoulder : aimButton);
+                closeContact = leftMenu.Open || menu.Open;
+                fnModePress = !closeContact && fnActive;
+                aimOwnsMotion = !closeContact && !fnModePress && ActivePurpose == ModePurpose.FireAndAim;
+                if (menu.Open) CloseMenu();
+                else if (fnModePress) SetHeld(true, fnShoulder);
+                else if (!closeContact)
+                {
+                    BeginAim?.Invoke();
+                    if (ActivePurpose == ModePurpose.Climb) BeginClimb(p);
+                    else SetHeld(true, aimButton);
+                }
                 contact = packet.Contact;
                 touching = true;
-                aimOwnsMotion = !fnModePress;
             }
             else
             {
                 if (!touching || packet.Contact != contact || header.SessionId != lastAimEdge?.SessionId) return false;
                 if (!order.Observe(header).Accepted) { Reset("aim_up_superseded"); Reply(now, true); return false; }
-                if (!fnModePress || now >= releaseAt) SetHeld(false);
                 touching = false;
+                if (climbing) FinishClimbContact(touch);
+                else if (!closeContact && (!fnModePress || now >= releaseAt)) SetHeld(false);
+                closeContact = false;
+                if (generation != packet.Generation) return true;
             }
             if (error != null)
             {
@@ -97,7 +115,7 @@ internal sealed partial class ModeSession
                 Reply(now, true);
                 return false;
             }
-            if (!fnModePress) AimMovement?.Invoke(touch, now);
+            if (aimOwnsMotion) AimMovement?.Invoke(touch, now);
             lastAimEdge = header;
             ack = packet.Transition;
             seen = geometryAt = now;

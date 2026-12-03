@@ -36,7 +36,10 @@ internal sealed record MenuPlacement(MenuArea Area, double CenterX, double Cente
 
 // Pointer coordinates are expressed in the opening monitor's physical pixels.
 internal sealed record ModeMenuSnapshot(MenuPlacement Placement, ModeBinding Configuration, double CursorX, double CursorY,
-    int Hovered, int Pressed, long Revision);
+    int Hovered, int Pressed, long Revision)
+{
+    public bool IsLeftRing { get; init; }
+}
 
 // Diagnostics of the existing read path, never an additional position source.
 internal readonly record struct ModeMenuObservation(ModeMenuSnapshot Snapshot,long Reads,long Changes,long LastReadTicks);
@@ -49,7 +52,7 @@ internal interface IModeMenuCursor
 
 // Owned by ModeSession's gate. Accepted menu movement reaches the Windows cursor
 // only through the original Motion/HID path; this class never writes a position.
-internal class RingNavigation(IModeMenuCursor cursor, Action<string>? log)
+internal class RingNavigation(IModeMenuCursor cursor, Action<string>? log, bool isLeftRing)
 {
     private long revision;
     private long reads,changes,lastReadTicks;
@@ -61,7 +64,7 @@ internal class RingNavigation(IModeMenuCursor cursor, Action<string>? log)
     {
         var p = cursor.Capture(binding.MenuSizePercent);
         reads=1;changes=0;lastReadTicks=Stopwatch.GetTimestamp();
-        Snapshot = new(p, binding, p.CenterX, p.CenterY, -1, -1, ++revision);
+        Snapshot = new(p, binding, p.CenterX, p.CenterY, -1, -1, ++revision) { IsLeftRing = isLeftRing };
         log?.Invoke($"mode_menu_anchor: x={p.CenterX} y={p.CenterY} dpi={p.Area.Scale * 96} neutralRadius={p.NeutralRadius}");
     }
     public virtual void Close() => Snapshot = null;
@@ -90,7 +93,7 @@ internal sealed class ModeMenu : RingNavigation
     private readonly GestureProcessor gestures;
     private RuntimeSettings contactSettings = RuntimeSettings.Default;
     public ModeMenu(IModeMenuCursor cursor, Action<ModeKey,ClickFeedback> execute, Action<ClickFeedback>? unbound = null, Action<string>? log = null)
-        : base(cursor, log)
+        : base(cursor, log, isLeftRing: false)
     {
         this.execute = execute; this.unbound = unbound;
         gestures = new GestureProcessor((int _,TouchPacket packet) => Click(packet), RuntimeSettings.Default, () => { }, () => { });

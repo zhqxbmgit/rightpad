@@ -2,6 +2,18 @@
 
 ## Protocol v2 — CURRENT (2026-09-09)
 
+### Driving candidate, 2026-12-01
+
+The Receiver uses the existing reverse UDP 50002 channel to query the Xiaomi's current ordinary contact when a reachable binding selects the driving toggle. A little-endian query is exactly 32 bytes. It contains ASCII `RPDQ` (offset 0), a 32-bit version of 1 (4), the sender run (8), a 64-bit observation generation (16) and a positive 64-bit Receiver stopwatch timestamp (24).
+
+The phone replies from its existing sender on UDP 50000. The 40-byte reply carries version 2 (0), type 13 (1), run (2), observation generation (10), echoed timestamp (18), one byte for the latest edge (26), a reserved zero (27), the unsigned raw edge sequence (28), session ID (32) and float View density (36). Edge 0 means no contact history and requires zero sequence and session. Edge 1 is the last accepted ordinary DOWN. Edge 2 is its UP or explicit cancellation. A DOWN with sequence zero is valid. MOVE does not change the observed edge.
+
+While driving, the Receiver queries about every 100 ms. While a toggle is available but idle it queries about every 333 ms. Only responses to its recent outstanding queries from the current right phone qualify. The echoed send time limits the lifetime of a report to 600 ms. A release report can neutralize a missing raw UP. Steering and click admission still require raw touch events. Presence keeps its existing lease. If the phone is unavailable or lacks this extension, the pending switch expires and the next fresh ordinary contact works as a mouse.
+
+### Existing input extensions
+
+The Receiver handles the climbing switch from a Samsung custom binding, either Ring, an M single binding or an M gesture region. Each transition releases the previous M output and any Samsung climbing key, starts a fresh RPMD generation and advances its configuration revision. During climbing it advertises the existing raw M purpose (wire value 3) and waits for the phone’s geometry and idle synchronization before accepting type 12 input. Exit advertises the saved M purpose. A fresh stationary M tap can exit a direct M binding or reopen the right Ring for another slot confirmation. For these exit gestures, the Receiver checks the raw samples including the final UP against the saved tap duration and the 3 dp movement limit. A Samsung climbing press consumes the M tap. Ordinary Xiaomi touchpad packets continue along their usual mouse route. The switch state lives in the Receiver session.
+
 2026-10-23 adds the narrowly scoped ordinary-contact cancellation barrier in
 [TOUCH_CANCELLATION_PROTOCOL.md](TOUCH_CANCELLATION_PROTOCOL.md). Type9 and its
 independent RPTC acknowledgement reuse existing workers/ports; types1..8 retain

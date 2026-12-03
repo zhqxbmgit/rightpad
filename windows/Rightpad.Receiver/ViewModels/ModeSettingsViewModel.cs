@@ -8,7 +8,20 @@ internal sealed class ModeSettingsViewModel(Func<ModeBinding> draft,Action<ModeB
     public void Select(ModeBindingKind kind,string key) { update(Draft with {Kind=kind,Key=key});Refresh(); }
     public void Behavior(ModePressBehavior behavior) {update(Draft with {Behavior=behavior});Refresh();}
     public void Purpose(ModePurpose purpose) {update(Draft with {Purpose=purpose});Refresh();}
-    public void Slot(int slot,ModeBindingKind kind,string key) {update(Draft with {Slots=Draft.Slots.With(slot,new(kind,key))});Refresh();}
+    public void SelectClimbButton(ModeBindingKind kind, string key)
+    {
+        var action = new ModeMenuAction(kind, key);
+        if (!ModeKeys.IsClimbKind(kind) || !action.IsValid) return;
+        update(Draft with { ClimbButton = action });
+        Refresh();
+    }
+    public void Slot(int slot,ModeBindingKind kind,string key)
+    {
+        var action = new ModeMenuAction(kind,key);
+        if (!action.IsValid) return;
+        update(Draft with { Slots = Draft.Slots.With(slot,action) });
+        Refresh();
+    }
     public void StepMenuSize(int direction)
     {
         var current=Draft;

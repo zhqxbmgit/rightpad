@@ -147,7 +147,38 @@ internal static class DockWorkspaceTests
             Check(Descendants(host).OfType<TextBlock>().Single(t => AutomationProperties.GetAutomationId(t) == "ModeRuntimeStatus")
                 .Text.Contains("按住开火，滑动瞄准"), "live status reflects the committed purpose after refresh");
             Picture("right-fire-and-aim");
+            Click(FindButton("ModePurposeMenu"));
+            var rightGroups = Descendants(host).OfType<ComboBox>().Single(c => c.IsVisible && AutomationProperties.GetName(c) == "槽位绑定 · 按键组");
+            rightGroups.SelectedItem = "攀爬模式切换";
+            Check(settings.Mode.Draft.Slots.Top.Selected == ModeKeys.Climb, "right Ring can select the same output type");
+            Go(ReceiverPage.LeftHand);
+            Click(FindButton("MenuSlot_2"));
+            var leftGroups = Descendants(host).OfType<ComboBox>().Single(c => c.IsVisible && AutomationProperties.GetName(c) == "槽位绑定 · 按键组");
+            leftGroups.SelectedItem = "攀爬";
+            var climbGroups = Descendants(host).OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "三星攀爬时输出 · 按键组");
+            var climbKeys = Descendants(host).OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "三星攀爬时输出 · 按键");
+            Check(climbGroups.IsVisible && Equals(climbGroups.SelectedItem, "Xbox 360 手柄") && climbGroups.Items.Contains("攀爬模式切换") &&
+                climbKeys.SelectedItem is ModeKey { Id: "A" }, "Samsung climb output offers the switch and defaults to A");
+            var doubleTapPicker = (ComboBox)((LeftHandView)host.Content).FindName("DoubleTapAction");
+            doubleTapPicker.SelectedValue = LeftDoubleTapAction.FnLayer;
+            Flush();
+            Check(!leftGroups.IsVisible && climbGroups.IsVisible, "Samsung climb output can be edited with FN selected");
+            climbGroups.SelectedItem = "键盘 · 常用与锁定";
+            climbKeys.SelectedItem = climbKeys.Items.OfType<ModeKey>().Single(k => k.Id == "Space");
+            Check(settings.LeftRing.Draft.Slots.LowerRight.Selected == ModeKeys.Climb && store.Current.LeftRing.Slots == baseline.LeftRing.Slots,
+                "left slot is a draft until Save");
+            Click(FindButton("SaveSettings"));
+            WaitFor(() => !settings.IsSaving);
+            var climbSettings = SettingsFileStore.Load(path).Settings;
+            Check(climbSettings.LeftRing.Slots == baseline.LeftRing.Slots.With(2,new(ModeBindingKind.Climb,"toggle")) &&
+                climbSettings.ModeControl == (priorMode with { Purpose = ModePurpose.ShortcutMenu, ClimbButton = new(ModeBindingKind.Keyboard,"Space"),
+                    Slots = priorMode.Slots.With(0,new(ModeBindingKind.Climb,"toggle")) }), "left and right slots and Samsung output save independently");
+            Picture("left-climb");
+            Go(ReceiverPage.Controls);
             Click(FindButton("ModePurposeSingle"));
+            var singleGroups = Descendants(host).OfType<ComboBox>().Single(c => c.IsVisible && AutomationProperties.GetName(c) == "Mode 输出 · 按键组");
+            singleGroups.SelectedItem = ModeKeys.Climb.Name;
+            Check(settings.Mode.Draft.Selected == ModeKeys.Climb && !FindButton("ModeToggle").IsVisible, "M single switch has no physical hold selector");
             Click(FindButton("SaveSettings"));
             WaitFor(() => !settings.IsSaving);
             Picture("right");

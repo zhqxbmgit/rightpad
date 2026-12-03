@@ -32,6 +32,7 @@
     <Resource Include="Resources\Rightpad.ico" />
     <Resource Include="Resources\SplitWingDock.jpg" />
     <Resource Include="Resources\SplitWingViews.png" />
+    <Resource Include="Resources\LeftRingNeon.png" />
     <EmbeddedResource Include="Resources\FnLayerSound\*.wav;Resources\FnLayerSound\LICENSE-source.txt" LogicalName="Rightpad.FnLayerSound.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Rightpad.Receiver.Tests" />
     <Using Remove="System.Windows.Forms" />

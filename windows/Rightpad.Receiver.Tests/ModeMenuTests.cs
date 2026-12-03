@@ -54,6 +54,8 @@ internal static class ModeMenuTests
         .Append(("Mode menu observed arrow hotspot and DIP size across origins DPI and small overlays",()=>Sta(CursorRenderCoordinates)))
         .Append(("Mode menu hollow ring highlights and topmost arrow clips without clamping",()=>Sta(CursorRenderLayers)))
         .Append(("Mode menu preview ignores cursor position and absent snapshot draws nothing",()=>Sta(CursorRenderPreview)))
+        .Append(("Left Ring smoked glass, six orange selections, hollow center and shared preview",()=>Sta(SmokyLensRendering)))
+        .Append(("Left Ring short names, complete labels and owner changes on the retained overlay",()=>Sta(SmokyLensLabels)))
         .Append(("Mode menu retained arrow updates latest snapshot without rebuilding unchanged labels",()=>Sta(CursorRetainedUpdates)))
         .Append(("Mode menu hidden HWND uses software rendering only for overlay and preserves no-activation",()=>Sta(OverlaySoftwareRendering)))
         .Append(("Mode menu settings fixed ring preview no Islands and six-slot Save",()=>Sta(SettingsWindow)))
@@ -871,7 +873,7 @@ internal static class ModeMenuTests
                 Check(ids.Contains("MenuAppearancePreview"),"fixed ring preview remains");
                 Check(!ids.Contains("MenuAppearance_Islands") && !ids.Contains("MenuAppearance_Ring"),"no appearance choice buttons");
                 var preview=nodes.OfType<ModeMenuVisual>().Single();
-                Check(preview.Preview,"preview is non-interactive");
+                Check(preview.Preview && preview.State is { IsLeftRing: false },"right preview uses the non-interactive Mode ring");
                 var smaller=nodes.OfType<Button>().Single(b=>AutomationProperties.GetAutomationId(b)=="MenuSizeDecrease");
                 var larger=nodes.OfType<Button>().Single(b=>AutomationProperties.GetAutomationId(b)=="MenuSizeIncrease");
                 var percent=nodes.OfType<TextBlock>().Single(t=>AutomationProperties.GetAutomationId(t)=="MenuSizePercent");
@@ -914,6 +916,7 @@ internal static class ModeMenuTests
         var moveOutput = (ComboBox)page.FindName("MoveOutput");
         var navigation = (ComboBox)page.FindName("RingNavigation");
         var editor = (RingEditor)page.FindName("LeftRingEditor");
+        Check(((ModeMenuVisual)editor.FindName("Preview")).State is { IsLeftRing: true }, "left page previews the smoky lens");
         var timing = Logical(page).OfType<NumericEditor>().Single();
         var input = (TextBox)timing.FindName("Input");
         Check(choice.Items.Count == 6 && choice.SelectedItem is LeftPurpose.X && editor.Visibility == Visibility.Visible,
@@ -950,7 +953,7 @@ internal static class ModeMenuTests
         Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
         Check(movePanel.Visibility == Visibility.Collapsed, "custom picker hides the MOVE selector");
         string[] groups = ["键盘 · 字母", "键盘 · 数字与符号", "键盘 · 常用与锁定", "键盘 · 左右修饰键", "键盘 · 数字小键盘", "Xbox 360 手柄", "鼠标"];
-        Check(group.Items.Cast<string>().SequenceEqual(groups), "left custom picker shows only the requested groups in their original order");
+        Check(group.Items.Cast<string>().SequenceEqual(groups.Append("驾驶模式切换").Append("攀爬模式切换")), "physical key groups and both mode switches");
         var visibleKeys = new List<ModeKey>();
         foreach (string name in groups)
         {
@@ -968,6 +971,14 @@ internal static class ModeMenuTests
         Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
         Check(vm.LeftSelectedKey?.Mouse == ModeMouseButton.X2 && vm.CanSave && store.Current.LeftPurpose == LeftPurpose.X,
             "selecting a side button in the WPF page updates only the draft");
+        group.SelectedItem = "驾驶模式切换";
+        Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+        Check(vm.LeftSelectedKey == ModeKeys.Driving && !vm.LeftKeyChoiceVisible, "the driving group immediately binds the local action");
+        group.SelectedItem = "攀爬模式切换";
+        Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
+        Check(vm.LeftSelectedKey == ModeKeys.Climb && !vm.LeftKeyChoiceVisible, "climbing is a one-choice output type for Samsung custom");
+        group.SelectedItem = "鼠标";
+        key.SelectedItem = key.Items.Cast<ModeKey>().Single(k => k.Id == "x2");
         vm.SetRestarting(true);
         Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.DataBind);
         Check(!key.IsEnabled && !group.IsEnabled && !choice.IsEnabled, "the picker visibly locks while edits are blocked");
@@ -978,12 +989,35 @@ internal static class ModeMenuTests
         buttons.Single(b => AutomationProperties.GetAutomationId(b) == "MenuSizeDecrease").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(vm.LeftRing.Draft.MenuSizePercent == 95 && vm.Mode.Draft.MenuSizePercent == 100, "click edits only left preview");
         buttons.Single(b => AutomationProperties.GetAutomationId(b) == "MenuSlot_1").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var picker = Logical(editor).OfType<ModeActionPicker>().Single();
+        var picker = (ModeActionPicker)((ContentControl)editor.FindName("PickerHost")).Content;
         var combos = picker.Children.OfType<ComboBox>().ToArray();
         combos[0].SelectedItem = "键盘 · 字母";
         combos[1].SelectedItem = combos[1].Items.Cast<ModeKey>().Single(k => k.Id == "W");
         Check(vm.LeftRing.Draft.Slots[1].Key == "W" && vm.Mode.Draft.Slots[1].Kind == ModeBindingKind.Unbound,
             "inline key selection edits only the selected slot and hand");
+        var slotButton = buttons.Single(b => AutomationProperties.GetAutomationId(b) == "MenuSlot_1");
+        var slotLabel = (TextBlock)editor.FindName("SlotLabel");
+        vm.LeftRing.Slot(1, ModeBindingKind.Driving, "toggle");
+        Check(Equals(combos[0].SelectedItem, "驾驶") && Equals(slotButton.Content, "右上 · 驾驶"),
+            "existing driving binding displays the short name in the picker and slot");
+        combos[0].SelectedItem = "攀爬";
+        Check(vm.LeftRing.Draft.Slots[1].Selected == ModeKeys.Climb && slotLabel.Text == "右上槽位 · 攀爬",
+            "the short climb choice targets the original switch");
+        combos[0].SelectedItem = "键盘 · 数字小键盘";
+        var keypad = combos[1].Items.Cast<ModeKey>().ToDictionary(k => k.Id, k => k.LeftRingName);
+        var expectedKeypad = Enumerable.Range(0, 10).Select(i => ("Numpad" + i, i.ToString()))
+            .Concat([("NumpadMultiply", "*"), ("NumpadAdd", "+"), ("NumpadSubtract", "-"),
+                ("NumpadDecimal", "."), ("NumpadDivide", "/"), ("NumpadEnter", "Enter")]);
+        Check(combos[1].DisplayMemberPath == nameof(ModeKey.LeftRingName) &&
+            expectedKeypad.All(pair => keypad[pair.Item1] == pair.Item2), "the keypad group shows each bare key label");
+        combos[1].SelectedItem = combos[1].Items.Cast<ModeKey>().Single(k => k.Id == "NumpadEnter");
+        Check(vm.LeftRing.Draft.Slots[1].Selected is { Id: "NumpadEnter", ScanCode: 0xE01C } &&
+            slotLabel.Text == "右上槽位 · Enter" && AutomationProperties.GetName(slotButton) == "右上 · Enter",
+            "keypad Enter keeps its extended scan code under the short label");
+        combos[0].SelectedItem = "键盘 · 常用与锁定";
+        combos[1].SelectedItem = combos[1].Items.Cast<ModeKey>().Single(k => k.Id == "Enter");
+        Check(vm.LeftRing.Draft.Slots[1].Selected is { Id: "Enter", ScanCode: 0 } && Equals(slotButton.Content, "右上 · Enter"),
+            "main Enter remains a separately selectable key");
     }
     private static IEnumerable<object> Logical(DependencyObject obj) {
         yield return obj;
@@ -1117,16 +1151,101 @@ internal static class ModeMenuTests
         Check(preview.SequenceEqual(RenderPixels(s with {CursorX=20000,CursorY=-20000},480,480)),"static preview uses the same hollow Ring decoration");
         Check(RenderPixels(null,480,480).All(b=>b==0),"no menu snapshot means no marker or decoration");
     }
+    private static void SmokyLensRendering()
+    {
+        var slots = new ModeMenuSlots { Top = new(ModeBindingKind.Keyboard, "Esc"), UpperRight = new(ModeBindingKind.Keyboard, "Tab"),
+            LowerRight = new(ModeBindingKind.Gamepad, "RB"), LowerLeft = new(ModeBindingKind.Gamepad, "A"),
+            UpperLeft = new(ModeBindingKind.Keyboard, "Space") };
+        foreach (int percent in new[] { 50, 75, 100 })
+        {
+            var place = MenuPlacement.Create(new(-960, 100, 960, 960, 2), -480, 580, percent);
+            var state = new ModeMenuSnapshot(place, new() { Slots = slots, MenuSizePercent = percent }, -410, 620, -1, -1, 1)
+                { IsLeftRing = true };
+            var neutral = RenderPixels(state, 480, 480, true);
+            int Sample(int slot, double radius)
+            {
+                double angle = slot * Math.PI / 3, scale = place.Diameter / 2 / 226;
+                int x = (int)Math.Round(240 + radius * scale * Math.Sin(angle));
+                int y = (int)Math.Round(240 - radius * scale * Math.Cos(angle));
+                return (y * 480 + x) * 4;
+            }
+            Check(neutral[Sample(0, 0) + 3] == 0 && neutral[3] == 0, "center and outside are transparent");
+            for (int i = 0; i < 6; i++)
+            {
+                int face = Sample(i, 95);
+                Check(neutral[face + 3] is > 125 and < 245, "the unselected glass transmits the background");
+                var selected = state with { Hovered = i };
+                var active = RenderPixels(selected, 480, 480, true);
+                var lamp = active.AsSpan(Sample(i, 105.5), 4);
+                Check(lamp[3] > 230 && lamp[2] > lamp[1] + 30 && lamp[1] > lamp[0] + 20,
+                    "the solid orange glass follows the selected outer arc");
+                for (int j = 0; j < 6; j++)
+                {
+                    var diamond = active.AsSpan(Sample(j, 55), 4);
+                    Check(diamond.SequenceEqual(new byte[] { 0, 115, 255, 255 }) == (j == i),
+                        "only the selected direction carries the #FF7300 diamond");
+                    if (percent < 100) // At full size this sample can fall outside the viewport.
+                    {
+                        int spill = Sample(j, 114);
+                        Check(neutral[spill + 3] == 0 && active[spill + 3] == 0,
+                            "the narrow neon edge leaves the background beyond the rim transparent");
+                    }
+                }
+                if (i == 0)
+                {
+                    int glass = Sample(0, 95);
+                    Check(active.AsSpan(glass, 4).SequenceEqual(neutral.AsSpan(glass, 4)),
+                        "light at the rim does not wash the pane above the caption");
+                }
+                if (i == 2)
+                {
+                    Check(active.SequenceEqual(RenderPixels(selected with { CursorX = 2000 }, 480, 480)),
+                        "live decoration matches the settings preview when the arrow is outside");
+                    RenderPixels(selected, 480, 480, name: $"LeftRing-smoky-lens-{percent}");
+                    RenderPixels(selected, 160, 160, true, $"LeftRing-settings-{percent}");
+                }
+            }
+        }
+    }
+    private static IEnumerable<GlyphRun> Glyphs(Drawing? drawing)
+    {
+        if (drawing is GlyphRunDrawing g) yield return g.GlyphRun;
+        if (drawing is DrawingGroup group) foreach (var child in group.Children)
+            foreach (var glyph in Glyphs(child)) yield return glyph;
+    }
+    private static void SmokyLensLabels()
+    {
+        var slots = new ModeMenuSlots { Top = new(ModeBindingKind.Climb, "toggle"), UpperRight = new(ModeBindingKind.Driving, "toggle"),
+            LowerRight = new(ModeBindingKind.Keyboard, "NumpadEnter"), Bottom = new(ModeBindingKind.Keyboard, "NumpadAdd"),
+            LowerLeft = new(ModeBindingKind.Keyboard, "Numpad0") };
+        var state = new ModeMenuSnapshot(MenuPlacement.Create(new(0, 0, 480, 480), 240, 240, 50),
+            new() { Slots = slots, MenuSizePercent = 50 }, 275, 260, 0, -1, 1) { IsLeftRing = true };
+        var visual = new ModeMenuVisual { Width = 480, Height = 480, State = state };
+        visual.Measure(new(480, 480)); visual.Arrange(new(0, 0, 480, 480)); visual.UpdateLayout();
+        GlyphRun[] Runs() => Glyphs(VisualTreeHelper.GetDrawing(visual)).ToArray();
+        var initial = Runs();
+        static string Captions(GlyphRun[] runs) => string.Concat(runs.SelectMany(g => g.Characters)).Replace(" ", "");
+        Check(Captions(initial) == "攀爬驾驶Enter+0—", "short switch, keypad and empty labels are drawn in slot order");
+        static double SizeOf(GlyphRun[] runs, char letter) => runs.First(g => g.Characters.Contains(letter)).FontRenderingEmSize;
+        Check(Math.Abs(SizeOf(initial, '攀') - 18.72) < .05 && Math.Abs(SizeOf(initial, '驾') - 15.6) < .05,
+            "selected and ordinary short labels use the smaller left Ring type sizes");
+        visual.State = state with { CursorX = 285 }; visual.UpdateLayout();
+        Check(initial.SequenceEqual(Runs()), "cursor-only movement keeps the same shaped left labels");
+        visual.State = state with { IsLeftRing = false }; visual.UpdateLayout();
+        Check(!initial.SequenceEqual(Runs()), "identical binding, anchor and selection repaint when the owner changes");
+        var longNames = slots with { Bottom = new(ModeBindingKind.Keyboard, "Application"), LowerLeft = new(ModeBindingKind.Gamepad, "RT") };
+        visual.State = state with { Configuration = state.Configuration with { Slots = longNames } }; visual.UpdateLayout();
+        Check(Captions(Runs()) == "攀爬驾驶EnterApplicationRT（全按/零）—", "other long names remain complete after rebinding");
+        RenderPixels(state, 480, 480, true, "LeftRing-short-names-50");
+        var fullSize = state with { Placement = MenuPlacement.Create(state.Placement.Area, 240, 240),
+            Configuration = state.Configuration with { MenuSizePercent = 100 } };
+        RenderPixels(fullSize, 480, 480, true, "LeftRing-short-names-100");
+    }
     private static void CursorRetainedUpdates() {
         var p=MenuPlacement.Create(new(-1920,-1080,1280,960,2),-1280,-600);
         var s=new ModeMenuSnapshot(p,Config(),-1840,-980,0,-1,1);
         var v=new ModeMenuVisual {Width=640,Height=480,State=s};
         v.Measure(new(640,480));v.Arrange(new(0,0,640,480));v.UpdateLayout();
-        static IEnumerable<GlyphRun> Glyphs(Drawing? drawing) {
-            if(drawing is GlyphRunDrawing g) yield return g.GlyphRun;
-            if(drawing is DrawingGroup group) foreach(var child in group.Children)
-                foreach(var glyph in Glyphs(child))yield return glyph;
-        }
         var before=Glyphs(VisualTreeHelper.GetDrawing(v)).ToArray();
         Check(before.Length>0,"initial Ring labels were shaped");
         var arrow=(DrawingVisual)VisualTreeHelper.GetChild(v,0);

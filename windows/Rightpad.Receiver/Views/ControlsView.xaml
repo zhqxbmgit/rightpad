@@ -32,7 +32,7 @@
       <StackPanel x:Name="SingleSettings" HorizontalAlignment="Stretch">
         <TextBlock Text="输出按键" Style="{DynamicResource Muted}" Margin="0,0,0,4"/>
         <ContentControl x:Name="SinglePickerHost" HorizontalContentAlignment="Stretch"/>
-        <WrapPanel Margin="0,8,0,0">
+        <WrapPanel x:Name="SingleBehaviors" Margin="0,8,0,0">
           <Button x:Name="MomentaryButton" Content="按住生效" Tag="{x:Static local:ModePressBehavior.Momentary}" Click="SelectBehavior" MinHeight="36" Margin="0,0,6,0" AutomationProperties.AutomationId="ModeMomentary"/>
           <Button x:Name="ToggleButton" Content="按下切换" Tag="{x:Static local:ModePressBehavior.Toggle}" Click="SelectBehavior" MinHeight="36" AutomationProperties.AutomationId="ModeToggle"/>
         </WrapPanel>
@@ -45,6 +45,27 @@
       <TextBlock Text="{Binding ModeStatus}" Style="{DynamicResource Muted}" Margin="0,4,0,0" AutomationProperties.AutomationId="ModeRuntimeStatus"/>
     </StackPanel></Border>
     </Grid>
+    <Border Style="{DynamicResource Card}" Margin="0,10,0,0" IsEnabled="{Binding Settings.CanEditSettings}">
+      <StackPanel>
+        <ContentControl Content="驾驶模式" Style="{DynamicResource SectionHeading}"/>
+        <Label Content="转向输出" Target="{Binding ElementName=DrivingOutputPicker}"/>
+        <ComboBox x:Name="DrivingOutputPicker" SelectedValuePath="Tag"
+                  SelectedValue="{Binding Settings.DrivingOutput, Mode=TwoWay}" MinHeight="38">
+          <ComboBoxItem Content="Xbox 360 左摇杆横轴" Tag="{x:Static local:DrivingOutput.XboxLeftStickX}"/>
+          <ComboBoxItem Content="键盘 A / D" Tag="{x:Static local:DrivingOutput.KeyboardAD}"/>
+        </ComboBox>
+        <local:NumericEditor DataContext="{Binding Settings.DrivingDeadZone}"/>
+        <StackPanel>
+          <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+            <DataTrigger Binding="{Binding Settings.DrivingOutput}" Value="{x:Static local:DrivingOutput.KeyboardAD}">
+              <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+          </Style.Triggers></Style></StackPanel.Style>
+          <local:NumericEditor DataContext="{Binding Settings.DrivingFullTravel}"/>
+        </StackPanel>
+        <TextBlock Text="{Binding Settings.DrivingRangeError}" Style="{DynamicResource Muted}" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
     <Border Style="{DynamicResource Card}" Margin="0,10,0,0"><StackPanel>
       <ContentControl Content="B 滑动键" Style="{DynamicResource SectionHeading}"/>
       <ItemsControl ItemsSource="{Binding Settings.BControl.Fields}"><ItemsControl.ItemTemplate><DataTemplate><local:NumericEditor/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>

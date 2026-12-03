@@ -126,22 +126,32 @@ internal sealed class SettingsViewModel : ObservableModel
     public NumericField ClickHold { get; }
     public NumericField DoubleTapInterval { get; }
     public NumericField LeftDoubleTapInterval { get; }
+    public NumericField DrivingDeadZone { get; }
+    public NumericField DrivingFullTravel { get; }
+    public DrivingOutput DrivingOutput
+    {
+        get => draftSettings.Driving.Output;
+        set
+        {
+            if (!CanEditSettings || value == DrivingOutput || !Enum.IsDefined(value)) return;
+            if (value == DrivingOutput.KeyboardAD && !DrivingFullTravel.IsCompleteValid)
+                DrivingFullTravel.Text = draftSettings.Driving.FullTravelDp.ToString("0.#", CultureInfo.InvariantCulture);
+            UpdateDraft(draftSettings with { Driving = draftSettings.Driving with { Output = value } });
+            Changed(nameof(DrivingOutput));
+        }
+    }
+    public string DrivingRangeError => DrivingOutput == DrivingOutput.XboxLeftStickX && draftSettings.Driving.DeadZoneDp >= draftSettings.Driving.FullTravelDp ? "满舵距离须大于直行区半宽。" : "";
     public ControlSettingsViewModel BControl { get; }
     public Cz1SettingsViewModel Cz1 { get; }
     public ModeSettingsViewModel Mode { get; }
     public ModeSettingsViewModel LeftRing { get; }
     public bool CanEditSettings => !IsSaving && !isRestarting;
     public LeftPurpose[] LeftPurposes { get; } = Enum.GetValues<LeftPurpose>();
-    private static string KeyGroup(ModeKey key) => key.Kind switch {
-        ModeBindingKind.Keyboard => "键盘 · " + key.Group,
-        ModeBindingKind.Gamepad => "Xbox 360 手柄",
-        _ => "鼠标"
-    };
     // Older saved bindings still resolve against the full catalog.
     private static readonly ILookup<string, ModeKey> leftKeys = ModeKeys.LeftButtons
         .Where(key => key.Kind != ModeBindingKind.Keyboard || key.Group is not ("系统键" or "方向与导航" or "功能键"))
         .OrderBy(key => key.Kind)
-        .ToLookup(KeyGroup);
+        .ToLookup(key => key.PickerGroup);
     public string[] LeftKeyGroups { get; } = leftKeys.Select(group => group.Key).ToArray();
     private string leftKeyGroup;
     public string LeftKeyGroup
@@ -151,15 +161,18 @@ internal sealed class SettingsViewModel : ObservableModel
         {
             if (!CanEditSettings || value == leftKeyGroup || !leftKeys.Contains(value)) return;
             leftKeyGroup = value;
+            if (LeftPurpose == LeftPurpose.Custom && leftKeys[value].First() is { IsModeSwitch: true } action) LeftSelectedKey = action;
             Changed(nameof(LeftKeyGroup));
+            Changed(nameof(LeftKeyChoiceVisible));
             Changed(nameof(LeftKeyChoices));
             Changed(nameof(LeftSelectedKey));
         }
     }
     public IEnumerable<ModeKey> LeftKeyChoices => leftKeys[leftKeyGroup];
+    public bool LeftKeyChoiceVisible => leftKeys[leftKeyGroup].FirstOrDefault()?.IsModeSwitch != true;
     public ModeKey? LeftSelectedKey
     {
-        get => draftSettings.LeftCustomBinding.Selected is { } key && KeyGroup(key) == leftKeyGroup ? key : null;
+        get => draftSettings.LeftCustomBinding.Selected is { } key && key.PickerGroup == leftKeyGroup ? key : null;
         set
         {
             if (!CanEditSettings || LeftPurpose != LeftPurpose.Custom || value is null || !LeftKeyChoices.Contains(value)) return;
@@ -181,7 +194,7 @@ internal sealed class SettingsViewModel : ObservableModel
                 _ => draftSettings with { LeftMoveEnabled = false, LeftCustomEnabled = false, LeftFaceButton = (XboxGamepadButtons)value }
             });
             if (value == LeftPurpose.Custom && draftSettings.LeftCustomBinding.Selected is { } selected)
-                LeftKeyGroup = KeyGroup(selected);
+                LeftKeyGroup = selected.PickerGroup;
             Changed(nameof(LeftPurpose));
         }
     }
@@ -223,7 +236,7 @@ internal sealed class SettingsViewModel : ObservableModel
     {
         this.store = store; this.file = file; loadWarning = warning;
         committedSettings = draftSettings = store.Current;
-        string? savedGroup = draftSettings.LeftCustomBinding.Selected is { } selected ? KeyGroup(selected) : null;
+        string? savedGroup = draftSettings.LeftCustomBinding.Selected?.PickerGroup;
         leftKeyGroup = savedGroup != null && leftKeys.Contains(savedGroup) ? savedGroup : LeftKeyGroups[0];
         Mode = new(()=>draftSettings.ModeControl, value=>UpdateDraft(draftSettings with {ModeControl=value}));
         LeftRing = new(() => draftSettings.LeftRing.MenuBinding, value => UpdateDraft(draftSettings with {
@@ -249,7 +262,11 @@ internal sealed class SettingsViewModel : ObservableModel
             x => UpdateDraft(draftSettings with { LeftDoubleTapIntervalMs = (int)x }), Recalculate);
         BControl = new(() => draftSettings.Controls.B,
             value => UpdateDraft(draftSettings with { Controls = draftSettings.Controls with { B = value } }), Recalculate);
-        fields = [SensitivityX, SensitivityY, SmoothingTau, SmoothingSupport,
+        DrivingDeadZone = new("直行区半宽", "dp", draftSettings.Driving.DeadZoneDp, 0, 50, .5, "0.#", false,
+            x => UpdateDraft(draftSettings with { Driving = draftSettings.Driving with { DeadZoneDp = x } }), Recalculate, 1);
+        DrivingFullTravel = new("单侧满舵距离", "dp", draftSettings.Driving.FullTravelDp, 1, 100, .5, "0.#", false,
+            x => UpdateDraft(draftSettings with { Driving = draftSettings.Driving with { FullTravelDp = x } }), Recalculate, 1);
+        fields = [DrivingDeadZone, DrivingFullTravel, SensitivityX, SensitivityY, SmoothingTau, SmoothingSupport,
             TapMaxDuration, MovementThreshold, ClickHold, DoubleTapInterval, LeftDoubleTapInterval,
             .. BControl.Fields];
         Cz1 = new(store, file, () => IsSaving || isRestarting, SetSaving, parameters =>
@@ -271,7 +288,8 @@ internal sealed class SettingsViewModel : ObservableModel
         if (fields is null) return;
         HasUnsavedChanges = draftSettings != committedSettings ||
             fields.Any(field => !field.IsCompleteValid && field.IsDirty);
-        CanSave = HasUnsavedChanges && fields.All(field => field.IsCompleteValid) && !IsSaving && !isRestarting &&
+        Changed(nameof(DrivingRangeError));
+        CanSave = HasUnsavedChanges && draftSettings.Driving.IsValid && fields.All(field => field.IsCompleteValid) && !IsSaving && !isRestarting &&
             (LeftPurpose != LeftPurpose.Custom || draftSettings.LeftCustomBinding.Selected != null);
     }
     private void SetSaving(bool saving)
@@ -296,13 +314,14 @@ internal sealed class SettingsViewModel : ObservableModel
         RuntimeSettings snapshot = draftSettings with { Cz1 = store.Current.Cz1 };
         if (!snapshot.IsProductValid) return false;
         var committedMode=committedSettings.ModeControl;
-        var rightSettings = snapshot with { LeftFaceButton = committedSettings.LeftFaceButton,
+        var rightSettings = snapshot with { Driving = committedSettings.Driving, LeftFaceButton = committedSettings.LeftFaceButton,
             LeftCustomEnabled = committedSettings.LeftCustomEnabled, LeftCustomBinding = committedSettings.LeftCustomBinding,
             LeftMoveEnabled = committedSettings.LeftMoveEnabled, LeftMoveOutput = committedSettings.LeftMoveOutput,
             LeftRing = committedSettings.LeftRing, LeftDoubleTapAction = committedSettings.LeftDoubleTapAction,
             LeftDoubleTapIntervalMs = committedSettings.LeftDoubleTapIntervalMs };
         bool checkGeometry = (rightSettings with {
-            ModeControl = rightSettings.ModeControl with { MenuSizePercent = committedMode.MenuSizePercent } }) != committedSettings;
+            ModeControl = rightSettings.ModeControl with { MenuSizePercent = committedMode.MenuSizePercent,
+                ClimbButton = committedMode.ClimbButton } }) != committedSettings;
         if(checkGeometry && ValidateModeGeometry(snapshot.ModeControl) is { } geometryError) {Notice=geometryError;return false;}
         SetSaving(true);
         try
@@ -330,6 +349,8 @@ internal sealed class SettingsViewModel : ObservableModel
             ClickHold.SetCommitted(snapshot.ClickHoldMs);
             DoubleTapInterval.SetCommitted(snapshot.DoubleTapIntervalMs);
             LeftDoubleTapInterval.SetCommitted(snapshot.LeftDoubleTapIntervalMs);
+            DrivingDeadZone.SetCommitted(snapshot.Driving.DeadZoneDp);
+            DrivingFullTravel.SetCommitted(snapshot.Driving.FullTravelDp);
             BControl.SetCommitted(snapshot.Controls.B);
             Mode.Committed(snapshot.ModeControl);
             LeftRing.Committed(snapshot.LeftRing.MenuBinding);

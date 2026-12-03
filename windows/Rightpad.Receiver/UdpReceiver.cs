@@ -93,7 +93,9 @@ internal sealed class UdpReceiver : IDisposable
                 gamepad?.SetInputModal(open);
             };
             Mode.LeftMenuBoundary = open => ClearInput(open ? "left_ring_enter" : "left_ring_exit");
+            Mode.DrivingBoundary = () => ClearInput("driving_switch");
             Mode.BeginAim = () => ResetGestures("mode_aim_down");
+            if (leftHand != null) Mode.ClimbBoundary = leftHand.ReleaseForClimb;
             Mode.AimMovement = (packet, now) => {
                 hitchTrace?.Packet(packet, now, runtimeRun, HitchStatus.Accepted);
                 RecordAcceptedTouch(now);
@@ -261,6 +263,12 @@ internal sealed class UdpReceiver : IDisposable
             return;
         }
         CheckTimeouts(now); // Invalid/old traffic must not postpone expiry, even at the recovery boundary.
+        if (bytes.Length >= 2 && bytes[0] == 2 && bytes[1] == DrivingContactProtocol.Type)
+        {
+            if (DrivingContactProtocol.Decode(bytes, out var report)) Mode?.ObserveDriving(report, remote.Address, now);
+            else Statistics.RecordInvalid();
+            return;
+        }
         Statistics.RecordReceived();
         if (bytes.Length >= 2 && bytes[0] == 2 && bytes[1] == ModeAimPacket.Type)
         {

@@ -5,9 +5,9 @@ namespace Rightpad.Receiver;
 
 // Append-only: existing numeric values are persisted, so a new kind must never
 // be inserted before Unbound/Keyboard/Gamepad.
-internal enum ModeBindingKind { Unbound, Keyboard, Gamepad, Mouse }
+internal enum ModeBindingKind { Unbound, Keyboard, Gamepad, Mouse, Driving, Climb }
 internal enum ModePressBehavior { Momentary, Toggle }
-internal enum ModePurpose { SingleBinding, ShortcutMenu, GestureBinding, FireAndAim }
+internal enum ModePurpose { SingleBinding, ShortcutMenu, GestureBinding, FireAndAim, Climb }
 // Values also identify buttons in the native bridge. Append new codes at the end.
 internal enum ModeMouseButton { Left, Right, Middle, X1, X2 }
 [JsonConverter(typeof(ModeMenuAppearanceConverter))]
@@ -33,8 +33,6 @@ internal sealed class ModeMenuAppearanceConverter : JsonConverter<ModeMenuAppear
 internal sealed record ModeMenuAction(ModeBindingKind Kind = ModeBindingKind.Unbound, string Key = "")
 {
     public ModeKey? Selected => ModeKeys.All.FirstOrDefault(k => k.Kind == Kind && k.Id == Key);
-    // Ring slots keep the original keyboard/gamepad/unbound contract. Mouse
-    // buttons are a single-binding use only, so a hand-edited slot is invalid.
     public bool IsValid => ModeKeys.IsMenuKind(Kind) && (Kind == ModeBindingKind.Unbound ? Key == "" : Selected is not null);
     public string Name => Selected?.Name ?? "未绑定";
 }
@@ -60,6 +58,7 @@ internal sealed record ModeBinding(ModeBindingKind Kind = ModeBindingKind.Unboun
     public const int MaxMenuSizePercent = 100;
     public const int MenuSizeStep = 5;
     public ModePurpose Purpose { get; init; }
+    public ModeMenuAction ClimbButton { get; init; } = new(ModeBindingKind.Gamepad, "A");
     public ModeMenuAppearance Appearance { get; init; }
     public ModeMenuSlots Slots { get; init; } = new();
     public ModeGestureSettings Gesture { get; init; } = new();
@@ -67,13 +66,16 @@ internal sealed record ModeBinding(ModeBindingKind Kind = ModeBindingKind.Unboun
     public int MenuSizePercent { get; init; } = MaxMenuSizePercent;
     internal static bool ValidMenuSize(int percent) =>
         percent is >= MinMenuSizePercent and <= MaxMenuSizePercent && percent % MenuSizeStep == 0;
-    public bool IsValid => ValidMenuSize(MenuSizePercent) && Gesture?.IsValid == true && Enum.IsDefined(Purpose) && Enum.IsDefined(Appearance) && Slots?.IsValid == true && Enum.IsDefined(Kind) && Enum.IsDefined(Behavior) &&
+    public bool IsValid => ClimbButton?.IsValid == true && ModeKeys.IsClimbKind(ClimbButton.Kind) &&
+        ValidMenuSize(MenuSizePercent) && Gesture?.IsValid == true && Enum.IsDefined(Purpose) && Enum.IsDefined(Appearance) && Slots?.IsValid == true && Enum.IsDefined(Kind) && Enum.IsDefined(Behavior) &&
         (Kind == ModeBindingKind.Unbound ? Key == "" : ModeKeys.All.Any(k => k.Kind == Kind && k.Id == Key));
     public ModeKey? Selected => ModeKeys.All.FirstOrDefault(k => k.Kind == Kind && k.Id == Key);
     public string Summary => Purpose switch {
         ModePurpose.FireAndAim => "按住开火，滑动瞄准",
+        ModePurpose.Climb => "左右攀爬",
         ModePurpose.GestureBinding => "手势绑定 · " + Gesture.Summary,
         ModePurpose.ShortcutMenu => "电脑快捷菜单 · 六个按钮",
+        _ when Selected is { IsModeSwitch: true } action => action.Name,
         _ => (Selected?.Name ?? "未绑定") + " · " + (Behavior == ModePressBehavior.Toggle ? "切换按住" : "普通按钮")
     };
 }
@@ -93,10 +95,29 @@ internal sealed class ModeMenuSizeConverter : JsonConverter<int>
     public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
 }
 internal sealed record ModeKey(ModeBindingKind Kind, string Id, string Name, string Group, ushort VirtualKey = 0, ushort ScanCode = 0,
-    XboxGamepadState Gamepad = default, ModeMouseButton Mouse = default);
+    XboxGamepadState Gamepad = default, ModeMouseButton Mouse = default)
+{
+    private const string NumpadPrefix = "数字小键盘 ";
+    [JsonIgnore]
+    public string LeftRingName => Kind switch {
+        ModeBindingKind.Climb => "攀爬",
+        ModeBindingKind.Driving => "驾驶",
+        ModeBindingKind.Keyboard when Name.StartsWith(NumpadPrefix, StringComparison.Ordinal) => Name[NumpadPrefix.Length..],
+        _ => Name
+    };
+    internal bool IsModeSwitch => Kind is ModeBindingKind.Driving or ModeBindingKind.Climb;
+    internal string PickerGroup => Kind switch {
+        ModeBindingKind.Keyboard => "键盘 · " + Group,
+        ModeBindingKind.Gamepad => "Xbox 360 手柄",
+        ModeBindingKind.Mouse => "鼠标",
+        _ => Name
+    };
+}
 
 internal static class ModeKeys
 {
+    internal static readonly ModeKey Driving = new(ModeBindingKind.Driving, "toggle", "驾驶模式切换", "驾驶模式切换");
+    internal static readonly ModeKey Climb = new(ModeBindingKind.Climb, "toggle", "攀爬模式切换", "攀爬模式切换");
     public static readonly IReadOnlyList<ModeKey> All = Create().AsReadOnly();
     public static readonly IReadOnlyList<ModeKey> LeftButtons = Array.AsReadOnly<ModeKey>([
         .. All,
@@ -138,11 +159,15 @@ internal static class ModeKeys
         foreach (var (id,name,button) in new[] {
             ("left","鼠标左键",ModeMouseButton.Left),("right","鼠标右键",ModeMouseButton.Right),("middle","鼠标中键（滚轮按下）",ModeMouseButton.Middle) })
             keys.Add(new(ModeBindingKind.Mouse,id,name,"鼠标",Mouse:button));
+        keys.Add(Driving);
+        keys.Add(Climb);
         return keys;
     }
     // Ring slots intentionally never accept the single-binding mouse kind.
     internal static bool IsMenuKind(ModeBindingKind kind) =>
-        kind is ModeBindingKind.Unbound or ModeBindingKind.Keyboard or ModeBindingKind.Gamepad;
+        kind is ModeBindingKind.Unbound or ModeBindingKind.Keyboard or ModeBindingKind.Gamepad or ModeBindingKind.Driving or ModeBindingKind.Climb;
+    internal static bool IsClimbKind(ModeBindingKind kind) =>
+        kind is ModeBindingKind.Unbound or ModeBindingKind.Keyboard or ModeBindingKind.Gamepad or ModeBindingKind.Climb;
     public static XboxGamepadState Merge(XboxGamepadState a, XboxGamepadState b) => a with {
         Buttons = a.Buttons | b.Buttons, LeftTrigger = Math.Max(a.LeftTrigger,b.LeftTrigger), RightTrigger = Math.Max(a.RightTrigger,b.RightTrigger) };
 }

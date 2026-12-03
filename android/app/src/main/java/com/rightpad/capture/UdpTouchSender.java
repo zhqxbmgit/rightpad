@@ -45,6 +45,17 @@ final class UdpTouchSender implements Closeable {
     private volatile boolean resyncRequired;
     private Pending retiredTouchCancel;
     private long activeDown = -1;
+    // The UI never waits for socket I/O to publish an ordinary DOWN or UP.
+    private final Object touchEdgeGate = new Object();
+    private volatile DrivingContactProtocol.Edge drivingEdge = DrivingContactProtocol.EMPTY;
+    private DrivingContactProtocol.Query drivingQuery;
+    void drivingQuery(DrivingContactProtocol.Query query) {
+        synchronized (sendGate) {
+            if (!canCapture() || query.run() != route.runId) return;
+            drivingQuery = query;
+        }
+        thread.interrupt();
+    }
     private volatile long cancelledThrough = -1;
     private final android.os.Handler resyncUi = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable resyncObserver = () -> { };
@@ -60,10 +71,13 @@ final class UdpTouchSender implements Closeable {
         thread.interrupt();
     }
     private void cancelTouchLocked() {
-        if(closed || closing || activeSession<0 || route.endpoint==null) return;
-        cancellation=new TouchCancellation(route.runId,activeSession,activeDown,nextSequence++,System.nanoTime());
-        cancelledThrough=cancellation.sequence;
-        activeSession=-1; pending.clear();
+        synchronized (touchEdgeGate) {
+            if(closed || closing || activeSession<0 || route.endpoint==null) return;
+            cancellation=new TouchCancellation(route.runId,activeSession,activeDown,nextSequence++,System.nanoTime());
+            cancelledThrough=cancellation.sequence;
+            drivingEdge = new DrivingContactProtocol.Edge(2, cancellation.sequence, activeSession);
+            activeSession=-1; pending.clear();
+        }
     }
     private void retireTouchLocked() {
         cancelTouchLocked();
@@ -216,6 +230,8 @@ final class UdpTouchSender implements Closeable {
             pending.clear();
             activeSession = -1;
             layoutResponse = null;
+            drivingEdge = DrivingContactProtocol.EMPTY;
+            drivingQuery = null;
             nextSequence = 0;
             cancelledThrough=-1;
             route = new Route(target);
@@ -231,8 +247,13 @@ final class UdpTouchSender implements Closeable {
 
     // Called only on UI. Only encoded bytes and their immutable route cross the boundary.
     void submit(TouchSample[] samples) {
+        if (samples.length == 0) return;
+        if (samples[0].action == TouchSample.Action.MOVE) submitRaw(samples);
+        else synchronized (touchEdgeGate) { submitRaw(samples); }
+    }
+    private void submitRaw(TouchSample[] samples) {
         Route current = route;
-        if (!canCapture() || samples.length == 0) return;
+        if (!canCapture()) return;
         TouchSample first = samples[0];
         if (first.action != TouchSample.Action.DOWN && first.sessionId != activeSession) return;
         long sequence = nextSequence;
@@ -247,6 +268,8 @@ final class UdpTouchSender implements Closeable {
             upObserver.submitted(current.runId, first.sessionId, sequence);
         if (first.action == TouchSample.Action.DOWN) { activeSession = first.sessionId; activeDown=sequence; }
         if (first.action == TouchSample.Action.UP) activeSession = -1;
+        if (first.action != TouchSample.Action.MOVE)
+            drivingEdge = new DrivingContactProtocol.Edge(first.action == TouchSample.Action.DOWN ? 1 : 2, sequence, first.sessionId);
         enqueue(new Pending(current, bytes));
     }
     private void enqueue(Pending packet) {
@@ -267,7 +290,7 @@ final class UdpTouchSender implements Closeable {
             foreground = enabled;
             if (enabled) { requestAt = 0; profilePending = true; }
             heartbeat.setEnabled(enabled && route.endpoint != null, System.nanoTime());
-            if (!enabled) { pending.clear(); activeSession = -1; layoutResponse = null; }
+            if (!enabled) { pending.clear(); activeSession = -1; layoutResponse = null; drivingQuery = null; }
         }
         thread.interrupt();
         Log.i(TAG, "foreground=" + enabled + " senderRunId=" + Long.toUnsignedString(route.runId, 16));
@@ -373,6 +396,15 @@ final class UdpTouchSender implements Closeable {
                         if (response.route == route) {
                             try { senderSocket.send(new DatagramPacket(response.bytes, response.bytes.length, route.endpoint)); }
                             catch (IOException exception) { Log.e(TAG, "layout_response_failed", exception); }
+                        }
+                    }
+                    if (admitted && foreground && drivingQuery != null) {
+                        var query = drivingQuery;
+                        drivingQuery = null;
+                        if (modeGeometry != null && modeGeometry.valid()) {
+                            byte[] report = DrivingContactProtocol.report(query, drivingEdge, modeGeometry.density());
+                            try { sendOperation.send(senderSocket, new DatagramPacket(report, report.length, route.endpoint)); }
+                            catch (IOException exception) { Log.w(TAG, "driving_contact_report_failed"); }
                         }
                     }
                     if (admitted && controlRequests && now >= requestAt) {

@@ -9,6 +9,8 @@ $sourceDirectory = Join-Path $androidRoot 'app/src/main/java/com/rightpad/captur
 New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
 $javacPath = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/javac.exe' } else { 'javac' }
 $javaPath = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/java.exe' } else { 'java' }
+& $javacPath --release 17 -encoding UTF-8 -d $outputDirectory (Join-Path $sourceDirectory 'DrivingContactProtocol.java')
+if ($LASTEXITCODE -ne 0) { throw 'Driving contact protocol compilation failed.' }
 & $javacPath --release 17 -encoding UTF-8 -d $outputDirectory (Join-Path $sourceDirectory 'HandRole.java') (Join-Path $PSScriptRoot 'HandRoleTest.java')
 if ($LASTEXITCODE -ne 0) { throw 'Hand role test compilation failed.' }
 & $javaPath -cp $outputDirectory com.rightpad.capture.HandRoleTest
@@ -37,6 +39,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Encoder tests failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Sender test compilation failed.' }
 & $javaPath -cp $outputDirectory com.rightpad.capture.UdpTouchSenderTest
 if ($LASTEXITCODE -ne 0) { throw 'Sender tests failed.' }
+& $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $PSScriptRoot 'DrivingContactTests.java')
+if ($LASTEXITCODE -ne 0) { throw 'Driving contact tests compilation failed.' }
+& $javaPath -cp $outputDirectory com.rightpad.capture.DrivingContactTests
+if ($LASTEXITCODE -ne 0) { throw 'Driving contact tests failed.' }
 & $javacPath --release 17 -encoding UTF-8 -cp $outputDirectory -d $outputDirectory (Join-Path $PSScriptRoot 'TouchDiagnosticsTests.java')
 if ($LASTEXITCODE -ne 0) { throw 'Touch diagnostics compilation failed.' }
 $diagnosticFixtures = Join-Path $outputDirectory ('diagnostic-fixtures-' + [guid]::NewGuid().ToString('N'))

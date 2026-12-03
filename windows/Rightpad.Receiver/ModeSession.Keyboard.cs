@@ -3,7 +3,7 @@ namespace Rightpad.Receiver;
 internal sealed partial class ModeSession
 {
     [Flags]
-    private enum KeyboardOwner { None = 0, Right = 1, LeftButton = 2, Move = 4 }
+    private enum KeyboardOwner { None = 0, Right = 1, LeftButton = 2, Move = 4, Driving = 8 }
 
     private readonly Dictionary<ModeKey, KeyboardOwner> keyboardOwners = [];
     private int keyboardGeneration;
@@ -39,7 +39,7 @@ internal sealed partial class ModeSession
         }
     }
 
-    // All three sources use the same physical HID keys and the same device handle.
+    // All keyboard owners share the same physical HID keys and device handle.
     private void SetKeyboard(ModeKey key, bool down, KeyboardOwner owner)
     {
         var previous = keyboardOwners.GetValueOrDefault(key);

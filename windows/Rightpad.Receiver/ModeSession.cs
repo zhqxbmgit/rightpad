@@ -80,25 +80,28 @@ internal sealed partial class ModeSession : IDisposable
         Func<IModeKeyboard>? keyboardFactory=null,Action<string>? log=null,Func<long>? clock=null,Func<bool>? gamepadReady=null,
         IModeMenuCursor? menuCursor=null,Action<IPAddress,ClickFeedback>? haptic=null,Action<ModeMouseButton,bool>? mouse=null,
         Func<XboxGamepadState,bool>? leftGamepad=null,Action<TouchPacket>? submitMouseClick=null,
-        Func<(long X, long Y)>? submittedDisplacement=null,Action<ModeMouseButton,bool>? leftMouse=null,FnLayerSound? fnSound=null)
+        Func<(long X, long Y)>? submittedDisplacement=null,Action<ModeMouseButton,bool>? leftMouse=null,FnLayerSound? fnSound=null,
+        Func<short?, bool>? steeringAxis=null)
     {
         var initial=settings.Current;
         this.settings=settings;this.gamepad=gamepad;this.send=send;this.keyboardFactory=keyboardFactory??(()=>new NativeModeKeyboard());
         this.log=log;this.clock=clock??Stopwatch.GetTimestamp;binding=initial.ModeControl;
         this.gamepadReady=gamepadReady??(()=>true);this.haptic=haptic;this.mouse=mouse;
+        this.steeringAxis=steeringAxis;
         var cursor=menuCursor??new WindowsModeMenuCursor();
         menu=new(cursor,Pulse,UnboundTap,log);
         leftRingCursor=new(cursor,submittedDisplacement??(()=>default));
-        leftMenu=new(leftRingCursor,log);this.leftGamepad=leftGamepad;this.leftMouse=leftMouse;this.fnSound=fnSound;
+        leftMenu=new(leftRingCursor,log,isLeftRing: true);this.leftGamepad=leftGamepad;this.leftMouse=leftMouse;this.fnSound=fnSound;
         leftMenuTap=new((_,packet)=> {
             CloseLeftMenu();
             log?.Invoke("left_ring_mouse_dismiss");
-            submitMouseClick?.Invoke(packet);
+            if (!driving && !pendingDriving.HasValue) submitMouseClick?.Invoke(packet);
         },RuntimeSettings.Default,()=>{},()=>{});
         ConfigureLeft(initial);
+        ConfigureDriving(initial);
         settings.Published+=Configure;
     }
-    public string Status { get { lock(gate) return (held && fnModePress ? fnShoulder.Name : binding.Summary)+" · "+(error is not null?"输出失败："+error:stopped?"已停止":!presence.Connected?"未连接":!armed?"等待同步 / 新接触":menu.Open?"菜单已打开 · 再点 Mode 关闭":held?"保持中（已提交）":"已释放"); } }
+    public string Status { get { lock(gate) return (held && fnModePress ? fnShoulder.Name : climbMode ? "左右攀爬" : binding.Summary)+" · "+(error is not null?"输出失败："+error:stopped?"已停止":!presence.Connected?"未连接":!armed?"等待同步 / 新接触":menu.Open?"菜单已打开 · 再点 Mode 关闭":held?"保持中（已提交）":"已释放"); } }
     internal bool Held { get { lock(gate) return held; } }
     internal ulong Generation { get { lock(gate) return generation; } }
     internal uint Acknowledged { get { lock(gate) return ack; } }
@@ -106,16 +109,18 @@ internal sealed partial class ModeSession : IDisposable
     {
         lock(gate) {
             var current=settings.Current;
+            ConfigureDriving(current);
             ConfigureLeft(current);
             var next=current.ModeControl;
             if(next==binding || stopped) return;
-            if((binding with {MenuSizePercent=next.MenuSizePercent})==next) {
+            // Both options are receiver-local. A held Samsung key retains its DOWN binding.
+            if((binding with {MenuSizePercent=next.MenuSizePercent, ClimbButton=next.ClimbButton})==next) {
                 binding=next;
                 return;
             }
             // A gesture-only Save preserves the one admitted contact's old binding.
             // A purpose switch or an already-open Ring remains a safety boundary.
-            bool retain=touching && !menu.Open && binding.Purpose==ModePurpose.GestureBinding && next.Purpose==binding.Purpose;
+            bool retain=touching && !menu.Open && !climbMode && binding.Purpose==ModePurpose.GestureBinding && next.Purpose==binding.Purpose;
             revision++;
             if(!retain) Reset("binding_changed");
             binding=next;error=null;menuEnvironmentFault=false;
@@ -125,6 +130,7 @@ internal sealed partial class ModeSession : IDisposable
     {
         lock(gate) {
             if(next.RunId!=presence.RunId || next.RemoteIp!=presence.RemoteIp || next.Connected!=presence.Connected) {
+                ResetDrivingPeer();
                 ResetFnLayer();
                 if(presence.Connected || doubleTapAction == LeftDoubleTapAction.FnLayer) ClearLeftTaps();
                 if(presence.Connected) CloseLeftMenu();
@@ -148,19 +154,19 @@ internal sealed partial class ModeSession : IDisposable
                     geometry=g;geometryAt=now;Reset("layout_changed");Reply(now,true);return;
                 }
                 geometry=g;geometryAt=now;
-            } else if(extended || binding.Purpose is ModePurpose.GestureBinding or ModePurpose.FireAndAim) return;
+            } else if(extended || UsesRawMode || binding.Purpose == ModePurpose.GestureBinding) return;
             if(packet.Phase==ModeContactPhase.Idle && ack==0) {
-                bool nextArmed=binding.Purpose switch {
+                bool nextArmed=ActivePurpose switch {
                     ModePurpose.GestureBinding => packet.Revision==revision && geometry?.Error(binding.Gesture) is null,
-                    ModePurpose.FireAndAim => packet.Revision==revision && geometry is not null,
+                    ModePurpose.FireAndAim or ModePurpose.Climb => packet.Revision==revision && geometry is not null,
                     _ => true
                 };
-                if(!armed && nextArmed) log?.Invoke($"mode_sync: version={(extended?2:1)} revision={revision} geometry={geometry?.Identity??0} purpose={binding.Purpose}");
+                if(!armed && nextArmed) log?.Invoke($"mode_sync: version={(extended?2:1)} revision={revision} geometry={geometry?.Identity??0} purpose={ActivePurpose}");
                 armed=nextArmed;
                 seen=now;Reply(now,true);return;
             }
             if(packet.Phase==ModeContactPhase.Cancel) { Reset("cancel");Reply(now,true);return; }
-            if(binding.Purpose==ModePurpose.FireAndAim) return; // Only type 12 carries the origin and raw contact identity.
+            if(UsesRawMode) return; // Only type 12 carries the origin and raw contact identity.
             if(!armed || (error is not null && !menuEnvironmentFault)) return;
             if(packet==last && packet.Sequence==ack) { seen=now;Reply(now,false);return; }
             if(packet.Sequence!=ack+1 || packet.Sequence==0) { Reply(now,true);return; }
@@ -178,8 +184,10 @@ internal sealed partial class ModeSession : IDisposable
                 else if(fnModePress) SetHeld(true,fnShoulder);
                 else if(binding.Purpose==ModePurpose.GestureBinding) { /* Selection only; UP is the sole commit. */ }
                 else if(binding.Purpose==ModePurpose.ShortcutMenu) ToggleMenu();
-                else if(binding.Behavior==ModePressBehavior.Toggle) SetHeld(!held);
-                else SetHeld(true);
+                else if(binding.Kind==ModeBindingKind.Driving) ToggleDriving();
+                // A climb switch changes the wire generation and commits on this contact's UP.
+                else if(binding.Kind!=ModeBindingKind.Climb)
+                    SetHeld(binding.Behavior==ModePressBehavior.Momentary || !held);
             } else if(packet.Phase==ModeContactPhase.Up) {
                 if(!touching || packet.Contact!=contact) return;
                 touching=false;
@@ -188,9 +196,13 @@ internal sealed partial class ModeSession : IDisposable
                     if(packet.Selection is >=1 and <=3) {
                         var action=contactBinding.Gesture[packet.Selection-1];
                         if(action.Menu) ToggleMenu(contactBinding);
+                        else if(action.Selected is { IsModeSwitch: true } toggle) ToggleLocalMode(toggle, ClimbTap.Exit);
                         else if(action.Selected is { } key) {gesturePulse=true;SetHeld(true,key);}
                     }
                 }
+                else if (!fnModePress && !closeContact && contactBinding is { Purpose: ModePurpose.SingleBinding, Kind: ModeBindingKind.Climb })
+                    ToggleClimb(ClimbTap.Exit);
+                if (generation != packet.Generation) return; // The old UP cannot acknowledge the new wire generation.
                 contactBinding=null;closeContact=false;
                 if((fnModePress || binding.Purpose==ModePurpose.SingleBinding && binding.Behavior==ModePressBehavior.Momentary) && now>=releaseAt) SetHeld(false);
             } else return;
@@ -232,6 +244,9 @@ internal sealed partial class ModeSession : IDisposable
     private void TickLocked(long now)
     {
         if(stopped) return;
+        FinishDelayedLeftSwitch(now);
+        MaintainDriving(now);
+        if ((climbMode || climbing) && (!gamepadReady() || error != null)) Reset("climb_unavailable");
         MaintainLeftRing(now);
         if(menu.Open) {
             try {menu.Refresh();}
@@ -260,11 +275,20 @@ internal sealed partial class ModeSession : IDisposable
         replyAt=now+Stopwatch.Frequency/10;
         // v1 remains available for old clients and old uses. A gesture purpose
         // never advertises a usable legacy stream or interprets type8 as actions.
-        if(!extended) send(IPAddress.Parse(presence.RemoteIp),ModeProtocol.Reply(run,generation,ack,armed && binding.Purpose is ModePurpose.SingleBinding or ModePurpose.ShortcutMenu));
-        send(IPAddress.Parse(presence.RemoteIp),ModeGestureProtocol.Reply(run,generation,ack,armed,binding,revision,geometry?.Identity??0));
+        if(!extended) send(IPAddress.Parse(presence.RemoteIp),ModeProtocol.Reply(run,generation,ack,armed && ActivePurpose is ModePurpose.SingleBinding or ModePurpose.ShortcutMenu));
+        send(IPAddress.Parse(presence.RemoteIp),ModeGestureProtocol.Reply(run,generation,ack,armed,binding,revision,geometry?.Identity??0,ActivePurpose));
     }
-    private void Reset(string reason)
+    private void Reset(string reason, bool keepClimbMode = false)
     {
+        EndClimb();
+        if (climbMode && !keepClimbMode)
+        {
+            climbMode = false;
+            revision++;
+            freshTouch = true;
+            log?.Invoke("climb_mode: inactive reason=" + reason);
+        }
+        if (reason is not ("touch_supersedes_aim" or "left_ring_enter")) EndDriving(reason);
         CloseMenu();
         SetHeld(false);
         if(aimOwnsMotion) AbortAimMotion?.Invoke();
@@ -284,6 +308,7 @@ internal sealed partial class ModeSession : IDisposable
             // Gesture actions and slots retain their DOWN snapshot. The visual
             // size belongs to the Ring being opened now.
             var configuration=snapshot is null ? binding : snapshot with {MenuSizePercent=binding.MenuSizePercent};
+            if (driving) { CenterSteering(); FenceDrivingContact(); }
             freshTouch=true;ClearMenuAction();MenuBoundary?.Invoke(true);menu.Show(configuration);presentationUntil=clock()+2*Stopwatch.Frequency;
             ClearLeftTaps();
             error=null;menuEnvironmentFault=false;
@@ -304,10 +329,10 @@ internal sealed partial class ModeSession : IDisposable
     // later presence or configuration change cannot retarget the feedback.
     private void Pulse(ModeKey key,ClickFeedback tap)
     {
-        // Ring slots are validated to keyboard/gamepad/unbound only; this second
-        // check keeps a future catalog mistake from pulsing a mouse button.
+        // A menu tap must never turn into an ordinary mouse click.
         if(stopped || error is not null || !menu.Open || menuActionAccepted || key.Kind==ModeBindingKind.Mouse) return;
         menuActionAccepted=true;
+        if (key.IsModeSwitch) { CloseMenu(); ToggleLocalMode(key, ClimbTap.OpenRing); return; }
         menuFeedback=presence.RemoteIp is null ? null : new(IPAddress.Parse(presence.RemoteIp),tap);
         SetHeld(true,key);
         if(error is not null) Reset("menu_output_error");
@@ -343,7 +368,8 @@ internal sealed partial class ModeSession : IDisposable
     internal void CancelTouch()
     {
         lock(gate) {
-            if(aimOwnsMotion || FnAimContact) Reset("touch_cancel");
+            if(aimOwnsMotion || climbing || FnAimContact) Reset("touch_cancel");
+            EndDriving("touch_cancel");
             menu.CancelTouch(); leftMenuTap.Reset(); freshTouch=true;
         }
     }
@@ -351,10 +377,17 @@ internal sealed partial class ModeSession : IDisposable
     {
         lock(gate) {
             if(stopped) return;
+            rawWatermark = packet.Header.Sequence;
+            if (freshTouch && drivingFence is uint floor && packet.Header.Sequence <= floor) return;
             // Raw sequence ordering is shared across both owners. New ordinary input
             // can arrive before a lost aim UP is retried.
-            if((touching && aimOwnsMotion) || FnAimContact) Reset("touch_supersedes_aim");
+            if((touching && aimOwnsMotion) || climbing || FnAimContact) Reset("touch_supersedes_aim", keepClimbMode: true);
             aimOwnsMotion=false;
+            if (freshTouch && (driving || pendingDriving.HasValue) && (leftMenu.Open || menu.Open))
+            {
+                if (packet.Header.EventType != TouchEventType.Down) return;
+                freshTouch = false;
+            }
             if(leftMenu.Open) {
                 movement();
                 // A fresh right-hand tap closes the left menu and uses the normal
@@ -376,6 +409,8 @@ internal sealed partial class ModeSession : IDisposable
                 if(packet.Header.EventType!=TouchEventType.Down) return;
                 freshTouch=false;
             }
+            if (pendingDriving.HasValue) return;
+            if (driving) { DriveTouch(packet); return; }
             movement();gestures();
         }
     }

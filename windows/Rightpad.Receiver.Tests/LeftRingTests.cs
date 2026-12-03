@@ -304,7 +304,8 @@ internal static class LeftRingTests
         Equal(keys.Count, keys.Select(k => (k.Kind, k.Id)).Distinct().Count(), "unique device and key pairs");
         Check(keys.Count(k => k.Kind == ModeBindingKind.Keyboard) == 123 && keys.Count(k => k.Kind == ModeBindingKind.Mouse) == 5 &&
             keys.Count(k => k.Kind == ModeBindingKind.Gamepad) == 17, "keyboard catalog, five-button mouse and the shared Xbox");
-        foreach (var key in keys)
+        // Local mode actions have their own single/double-tap tests and do not pulse a device.
+        foreach (var key in keys.Where(k => !k.IsModeSwitch))
         {
             h.Bind(key.Kind, key.Id);
             h.Down(); h.Frame(1); h.Frame(2); h.Advance(40); h.Up(); h.Up();
@@ -570,11 +571,13 @@ internal static class LeftRingTests
         using var h = new Harness();
         h.Right(ModeContactPhase.Down); h.Right(ModeContactPhase.Up);
         var right = h.Mode.MenuSnapshot!.Placement;
+        Check(h.Mode.MenuObservation!.Value.Snapshot.IsLeftRing == false, "right opening presents the Mode ring");
         h.Down(); h.Up();
         Check(ReferenceEquals(right, h.Mode.MenuSnapshot?.Placement), "left cannot confirm right menu");
         h.Right(ModeContactPhase.Down); h.Right(ModeContactPhase.Up);
         h.Open();
         var left = h.Mode.MenuSnapshot!.Placement;
+        Check(h.Mode.MenuObservation!.Value.Snapshot.IsLeftRing, "left opening presents the smoky lens ring");
         h.Right(ModeContactPhase.Down); h.Right(ModeContactPhase.Up);
         h.Mode.MenuFault("old right frame", right);
         Check(ReferenceEquals(left, h.Mode.MenuSnapshot?.Placement), "right cannot close or replace left ring");

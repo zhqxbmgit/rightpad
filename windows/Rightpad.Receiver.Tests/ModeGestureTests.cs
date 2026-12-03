@@ -25,12 +25,20 @@ internal static partial class ModeGestureTests
         ,("Mode gesture production UDP dispatch keeps Touch and config versions independent",UdpRoute),
         ("Mode fire and aim routes real samples and immediate edges exactly once", FireAndAimRoute),
         ("Mode fire and aim fences malformed and obsolete contacts", FireAndAimFences),
+        ("M climbing ignores Y and Samsung holds the selected binding across remaps", ClimbContact),
+        ("Climbing releases a Samsung keyboard binding at each contact boundary", ClimbKeyboardRelease),
+        ("Left Ring climbing restores the original M purpose and rejects old raw frames", ClimbLeftRing),
+        ("Climb action catalog, compatibility and neutral M when only the left Ring is bound", ClimbBindings),
+        ("Direct M and all three fixed regions enter climbing and exit on a fresh tap", ClimbDirectM),
+        ("Right Ring reopens from climbing M and the same slot safely restores the saved purpose", ClimbRightRing),
+        ("Samsung custom climbing switch coexists with FN and the climbing override can exit", ClimbSamsungSwitch),
         ("FN M uses momentary LB across normal bindings, Ring and fixed regions", FnModeBindings),
         ("FN M retains an active shot and cancels orphan aim frames without replay", FnAimOwnership)
     }.Select(c=>(c.Item1,(Func<Task>)(()=>{c.Item2();return Task.CompletedTask;})))
         .Append(("Mode gesture WPF directory and proportional fixed preview",()=>Sta(Ui)));
     static void Check(bool x,string message) {if(!x)throw new Exception(message);}
     static ModeGeometry G(ulong id=1)=>new(id,1200,2670,3,new(600,772,264,1881),0,90,1200,2670);
+    private static TouchPacket Touch(TouchEventType type,uint seq)=>new(new(2,type,1,99,seq,7),[new(1_000_000UL*seq,1,1)]);
     static ModeBinding Config()=>new(ModeBindingKind.Mouse,"left",ModePressBehavior.Toggle) {Purpose=ModePurpose.GestureBinding,
         Gesture=new() {Origin=new(ModeBindingKind.Keyboard,"A"),First=new(ModeBindingKind.Gamepad,"LB"),Second=new(ModeBindingKind.Mouse,"right")}};
     sealed class Keyboard : IModeKeyboard {
@@ -52,12 +60,14 @@ internal static partial class ModeGestureTests
     sealed class Harness : IDisposable {
         public readonly RuntimeSettingsStore Store;public readonly ModeSession Session;public readonly Keyboard Keyboard=new();
         public readonly List<XboxGamepadState> Pad=[];public readonly Mouse Mouse=new();public readonly MouseButtonMerge MouseMerge;
+        public readonly List<XboxGamepadState> LeftPad=[];
         public readonly List<byte[]> Replies=[];public readonly Cursor Cursor=new();public int Confirmations;
         public long Now=Stopwatch.GetTimestamp();public ulong Gen;public uint Seq,Contact;public ulong Revision=1;public ModeGeometry Geometry=G();
         public Harness(ModeBinding? config=null) {
             Store=new(RuntimeSettings.Default with {ModeControl=config??Config()});MouseMerge=new(Mouse);
             Session=new(Store,p=>{Pad.Add(p);return true;},(_,b)=>Replies.Add(b),()=>Keyboard,clock:()=>Now,
-                menuCursor:Cursor,haptic:(_,_)=>Confirmations++,mouse:(b,d)=>MouseMerge.Set(MouseButtonSource.Mode,b,d));
+                menuCursor:Cursor,haptic:(_,_)=>Confirmations++,mouse:(b,d)=>MouseMerge.Set(MouseButtonSource.Mode,b,d),
+                leftGamepad:p=>{LeftPad.Add(p);return true;});
             Session.UpdatePresence(new(7,Now,true,"127.0.0.1"));Arm();
         }
         public void Arm() {Gen=Session.Generation;Seq=Contact=0;Packet(new(7,Gen,0,0,ModeContactPhase.Idle,Revision,0,Geometry));}
@@ -195,7 +205,6 @@ internal static partial class ModeGestureTests
         h.Packet(up);h.Packet(d);Check(h.Session.MenuOpen && h.Keyboard.Calls.Count==0,"Mode late packets not menu taps");
         h.Down();Check(!h.Session.MenuOpen,"new Mode DOWN manually closes");h.Up(1);h.Advance(30);Check(!h.Session.Held && h.Keyboard.Calls.Count==0,"close contact fully consumed, no origin fallback");
         h.Down();h.Up(3);h.Cursor.Position=new(500,300);
-        TouchPacket Touch(TouchEventType type,uint seq)=>new(new(2,type,1,99,seq,7),[new(1000000UL*seq,1,1)]);
         // Route the original production Gesture recognizer inside the Ring.
         h.Session.RouteTouch(Touch(TouchEventType.Down,1),h.Store.Current,()=>{},()=>throw new Exception("ordinary gesture leak"));
         h.Session.RouteTouch(Touch(TouchEventType.Up,2),h.Store.Current,()=>{},()=>throw new Exception("ordinary gesture leak"));

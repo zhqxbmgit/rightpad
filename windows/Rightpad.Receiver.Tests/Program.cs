@@ -74,6 +74,7 @@ internal static class Program
             .. ModeMenuTests.Cases,
             .. LeftRingTests.Cases,
             .. ModeBindingTests.Cases,
+            .. DrivingTests.Cases,
             .. ModeGestureTests.Cases,
             .. ModeMouseButtonTests.Cases,
             .. RemoteLayoutWindowTests.Cases,

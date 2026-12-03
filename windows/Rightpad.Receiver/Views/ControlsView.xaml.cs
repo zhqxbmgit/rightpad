@@ -50,6 +50,7 @@ public partial class ControlsView : UserControl
         GestureHost.Visibility = draft.Purpose == ModePurpose.GestureBinding ? Visibility.Visible : Visibility.Collapsed;
         MenuEditor.Visibility = draft.Purpose == ModePurpose.ShortcutMenu || draft.Purpose == ModePurpose.GestureBinding && draft.Gesture.Second.Menu ? Visibility.Visible : Visibility.Collapsed;
         singlePicker.ShowAction(new(draft.Kind, draft.Key));
+        SingleBehaviors.Visibility = draft.Selected?.IsModeSwitch == true ? Visibility.Collapsed : Visibility.Visible;
         if (GestureHost.Visibility == Visibility.Visible) (GestureHost.Content as ModeGestureEditor)?.Refresh();
     }
 

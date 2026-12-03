@@ -39,6 +39,8 @@ public final class HapticListenerTest {
             try (HapticFeedbackListener listener = new HapticFeedbackListener(() -> {
             check(Thread.currentThread() == uiThread, "callback must run on UI thread"); clickFeedback.acceptedClick();
         }, ignored -> {}, (ignored,at) -> {}, port, () -> new DatagramSocket(null))) {
+            var drivingQueries = new java.util.concurrent.ConcurrentLinkedQueue<DrivingContactProtocol.Query>();
+            listener.driving = drivingQueries::add;
             listener.setActive(address, 7);
             listener.expectUp(7, 1, 1);
             // Allow initial worker bind, then send repeatedly until receive posts; dedupe remains required.
@@ -57,6 +59,14 @@ public final class HapticListenerTest {
                 until(Handler::hasPending); Handler.drain();
                 check(count[0] == 1, "duplicate/stale/session/unissued/invalid feedback cannot vibrate");
             }
+            for (long run : new long[] {8, 7}) {
+                byte[] query = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
+                        .put(new byte[]{'R','P','D','Q',1,0,0,0}).putLong(run).putLong(17).putLong(21).array();
+                sender.send(new DatagramPacket(query, query.length, address, port));
+            }
+            until(() -> !drivingQueries.isEmpty());
+            check(drivingQueries.size() == 1 && drivingQueries.peek().run() == 7 &&
+                    drivingQueries.peek().stamp() == 21 && count[0] == 1, "only the current driving query is dispatched, without haptic output");
             fail[0] = true;
             listener.expectUp(7, 2, 2);
             sender.send(new DatagramPacket(packet(7,2,2),24,address,port));

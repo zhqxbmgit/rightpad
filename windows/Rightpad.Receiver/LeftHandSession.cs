@@ -10,7 +10,7 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
     ModeSession? menus = null)
 {
     private enum Phase : byte { Idle, Down, Held, End, Up }
-    private enum ContactOwner { None, Face, Move, Ring, Custom, DoubleTap }
+    private enum ContactOwner { None, Face, Move, Ring, Custom, DoubleTap, ClimbJump }
     private readonly LeftMove move = new(cursor ?? new WindowsModeMenuCursor(), submittedDisplacement, submit, menus, log);
     public LeftMoveView? MoveView => move.View;
     private readonly HashSet<ulong> retired = [];
@@ -102,6 +102,7 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         var purpose = current.LeftPurpose;
         // While the left Ring is open, its confirmation owns this entire contact.
         if (menus?.ConfirmLeftRing(purpose) == true) return ContactOwner.Ring;
+        if (menus?.BeginClimbJump() == true) return ContactOwner.ClimbJump;
         if (purpose == LeftPurpose.MOVE)
         {
             if (move.Begin(now, current.LeftMoveOutput))
@@ -130,6 +131,9 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         owner = ContactOwner.None;
         switch (finished)
         {
+            case ContactOwner.ClimbJump:
+                menus?.EndClimbJump();
+                break;
             case ContactOwner.Face:
                 bool released = submit(default);
                 menus?.FinishLeftTap(now, released);
@@ -147,10 +151,13 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         }
     }
 
+    internal void ReleaseForClimb() => Release();
+
     private void Release()
     {
         menus?.CancelLeftRing();
-        if (move.Active) move.Clear();
+        if (owner == ContactOwner.ClimbJump) menus?.EndClimbJump();
+        else if (move.Active) move.Clear();
         else if (owner == ContactOwner.Face) submit(default);
         else if (owner == ContactOwner.Custom) menus?.LeftButtonUp();
         owner = ContactOwner.None;
@@ -159,8 +166,11 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
     public void Retire()
     {
         Release();
-        menus?.LeftDisconnected();
-        if (run.HasValue) retired.Add(run.Value);
+        if (run.HasValue)
+        {
+            menus?.LeftDisconnected();
+            retired.Add(run.Value);
+        }
         run = null;
         contact = 0;
         contactKnown = false;

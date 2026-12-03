@@ -662,6 +662,35 @@ internal static class GamepadSessionTests
                 await RuntimeTests.Until(() => fnCues.Count >= 4);
                 Check(fnCues.SequenceEqual(new[] { true, false, true, false }), "exactly one audio cue per accepted FN switch across both Android senders");
                 Console.WriteLine($"PASS {profile}: FN and base via two Android senders, four ordered sound cues, RB tap, both D-pad slides, LB over fire/aim, continuous ordinary click-drag across toggle");
+                settings.Publish(settings.Current with { ModeControl = new(ModeBindingKind.Driving, "toggle"),
+                    LeftCustomEnabled = true, LeftMoveEnabled = false, LeftCustomBinding = new(ModeBindingKind.Gamepad, "RT") });
+                async Task ExpectSteering(short x) => await RuntimeTests.Until(() =>
+                {
+                    lock (native.States) return native.States.Last() == new XboxGamepadState(RightTrigger:255, LeftThumbX:x);
+                });
+                await Send("left-down"); await ExpectSteering(0);
+                int beforeDriving = mouse.Events.Count;
+                await Send("drive-switch"); await RuntimeTests.Until(() => runtime.ModeSession!.DrivingActive);
+                await Send("steer-down"); await Send("steer-right"); await ExpectSteering(16384);
+                await Task.Delay(2250); await ExpectSteering(16384);
+                await Send("steer-left"); await ExpectSteering(short.MinValue);
+                await Send("steer-lift"); await ExpectSteering(0);
+                await Send("drive-switch"); await RuntimeTests.Until(() => !runtime.ModeSession!.DrivingActive);
+                settings.Publish(settings.Current with { Driving = new(DrivingOutput.KeyboardAD) });
+                await Send("drive-switch"); await RuntimeTests.Until(() => runtime.ModeSession!.DrivingActive);
+                int edgeCount = keyboard.Edges.Count;
+                await Send("steer-down"); await Send("steer-right");
+                await RuntimeTests.Until(() => keyboard.Edges.LastOrDefault() == ("D",true));
+                await Send("steer-left"); await RuntimeTests.Until(() => keyboard.Edges.LastOrDefault() == ("A",true));
+                await Send("steer-lift"); await RuntimeTests.Until(() => keyboard.Edges.LastOrDefault() == ("A",false));
+                Check(keyboard.Edges.Skip(edgeCount).SequenceEqual(new[] { ("D",true), ("D",false), ("A",true), ("A",false) }),
+                    "digital reversal releases the old key before pressing the new one");
+                await ExpectSteering(0);
+                await Send("drive-switch"); await RuntimeTests.Until(() => !runtime.ModeSession!.DrivingActive);
+                Check(beforeDriving == mouse.Events.Count && fnCues.Count == 4, "ordinary pad produces no mouse edges, displacement or FN audio while steering");
+                await Send("left-up"); await RuntimeTests.Until(() => { lock (native.States) return native.States.Last() == default; });
+                await Swipe("swipe-right"); await RuntimeTests.Until(() => mouse.Events.Skip(beforeDriving).Any(e => e.Kind == "move"));
+                Console.WriteLine($"PASS {profile}: driving over two Android senders, held RT + diagonal half-right, stationary 2.25s, full-left, lift centered, A/D reversal, silent switch and fresh mouse recovery");
                 await Send("right-b"); await Expect(XboxGamepadButtons.B);
                 settings.Publish(settings.Current with { LeftCustomEnabled = false, LeftFaceButton = XboxGamepadButtons.X });
                 await Send("left-down"); await Expect(XboxGamepadButtons.X | XboxGamepadButtons.B);

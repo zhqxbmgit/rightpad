@@ -105,6 +105,16 @@ internal sealed class SettingsFileStore(string path)
                     CField("velocityThreshold", 2, Cz1Parameters.StopVelocityRange));
             }
             var modeControl = new ModeBinding();
+            if (root.TryGetProperty("driving", out var driving))
+            {
+                try
+                {
+                    var loaded = driving.Deserialize<DrivingSettings>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (loaded?.IsValid == true) settings = settings with { Driving = loaded };
+                    else fallback = true;
+                }
+                catch (JsonException) { fallback = true; }
+            }
             if (root.TryGetProperty("leftMoveEnabled", out var move))
             {
                 if (move.ValueKind is JsonValueKind.True or JsonValueKind.False)
@@ -162,7 +172,10 @@ internal sealed class SettingsFileStore(string path)
             if(root.TryGetProperty("modeControl",out var mc)) {
                 try {
                     var loaded=mc.Deserialize<ModeBinding>(new JsonSerializerOptions { PropertyNameCaseInsensitive=true });
-                    if(loaded?.IsValid==true) modeControl=loaded; else fallback=true;
+                    // The old dedicated climb purpose kept the original single binding and Ring slots.
+                    if(loaded?.IsValid==true) modeControl=loaded.Purpose == ModePurpose.Climb
+                        ? loaded with { Purpose = ModePurpose.SingleBinding } : loaded;
+                    else fallback=true;
                 } catch(JsonException) { fallback=true; }
             }
             settings = settings with {

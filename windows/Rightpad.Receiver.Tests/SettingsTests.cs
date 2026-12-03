@@ -30,8 +30,19 @@ internal static class SettingsTests
         Equal(RuntimeSettings.Default, loaded.Settings, "defaults");
         Check(loaded.Warning is null, "first launch is normal");
     }
-    public static void Valid() => Equal(new RuntimeSettings(6.95, 7.1, 310, 8.5, 26),
+    public static void Valid()
+    {
+        Equal(new RuntimeSettings(6.95, 7.1, 310, 8.5, 26),
         Load("""{"sensitivityX":6.95,"sensitivityY":7.1,"tapMaxDurationMs":310,"tapMovementThresholdPx":8.5,"clickHoldMs":26}"""), "valid fields");
+        var legacyClimb = Load("""{"modeControl":{"purpose":4},"leftFaceButton":2}""");
+        Equal(new ModeBinding(), legacyClimb.ModeControl, "old dedicated climbing returns to the saved single binding without choosing a slot");
+        var mapped = Load("""{"modeControl":{"purpose":4,"kind":2,"key":"X","behavior":1,"climbButton":{"kind":1,"key":"Space"},"slots":{"top":{"kind":4,"key":"toggle"}}}}""");
+        Equal(new ModeBinding(ModeBindingKind.Gamepad, "X", ModePressBehavior.Toggle) {
+            ClimbButton = new(ModeBindingKind.Keyboard, "Space"), Slots = new() { Top = new(ModeBindingKind.Driving, "toggle") } },
+            mapped.ModeControl, "migration preserves the original key, behavior, Samsung key and every slot");
+        Equal(new ModeMenuAction(ModeBindingKind.Gamepad, "A"), legacyClimb.ModeControl.ClimbButton, "old climbing settings default to Samsung A");
+        Equal(XboxGamepadButtons.B, legacyClimb.LeftFaceButton, "ordinary Samsung binding is independent");
+    }
     public static void Malformed()
     {
         foreach (var json in new[] { "{oops", "null", "[]", "7" }) Equal(RuntimeSettings.Default, Load(json), "malformed/root defaults");
@@ -52,7 +63,8 @@ internal static class SettingsTests
         await store.FlushAsync();
         Equal(value, SettingsFileStore.Load(files.PathName).Settings, "round trip");
         using var doc = JsonDocument.Parse(File.ReadAllText(files.PathName));
-        Equal(20, doc.RootElement.EnumerateObject().Count(), "known settings including the left double-tap action");
+        Equal(21, doc.RootElement.EnumerateObject().Count(), "known settings including driving preferences");
+        Equal(25d, doc.RootElement.GetProperty("driving").GetProperty("fullTravelDp").GetDouble(), "default analog travel");
         Equal((int)LeftDoubleTapAction.Ring, doc.RootElement.GetProperty("leftDoubleTapAction").GetInt32(), "default double-tap action");
         Equal((int)LeftMoveOutputMode.XboxLeftStick, doc.RootElement.GetProperty("leftMoveOutput").GetInt32(), "default MOVE output");
         Check(!doc.RootElement.GetProperty("leftCustomEnabled").GetBoolean() &&
@@ -390,7 +402,7 @@ internal static class SettingsTests
             using var saved = JsonDocument.Parse(File.ReadAllText(files.PathName));
             Check(!saved.RootElement.TryGetProperty("motionCadenceHz", out _),
                 $"legacy cadence {legacyCadence} removed on normal save");
-            Equal(20, saved.RootElement.EnumerateObject().Count(), "saved schema includes the left double-tap action");
+            Equal(21, saved.RootElement.EnumerateObject().Count(), "saved schema includes driving preferences");
             Check(!saved.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "legacy save uses the shared Ring settings");
             Equal("M_R1", saved.RootElement.GetProperty("touchMode").GetString(), "legacy cadence cannot restore M-F1");
         }

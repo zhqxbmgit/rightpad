@@ -28,12 +28,15 @@ internal static class ModeGestureProtocol
         return contact.Generation!=0 && contact.Revision!=0 && g.IsValid &&
             (contact.Phase==ModeContactPhase.Idle ? contact.Sequence==0 && contact.Contact==0 : contact.Sequence!=0);
     }
-    public static byte[] Reply(ulong run, ulong generation, uint ack, bool ready, ModeBinding binding, ulong revision, ulong geometry)
+    public static byte[] Reply(ulong run, ulong generation, uint ack, bool ready, ModeBinding binding, ulong revision, ulong geometry, ModePurpose? activePurpose = null)
     {
         byte[] b=new byte[ReplySize];"RPMD"u8.CopyTo(b);b[4]=2;b[5]=1;
         BinaryPrimitives.WriteUInt64LittleEndian(b.AsSpan(8),run);
         BinaryPrimitives.WriteUInt64LittleEndian(b.AsSpan(16),generation);
-        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(24),ack);b[28]=ready?(byte)1:(byte)0;b[29]=(byte)binding.Purpose;
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(24),ack);b[28]=ready?(byte)1:(byte)0;
+        // Both uses request the same raw M contact stream from existing phones.
+        var purpose = activePurpose ?? binding.Purpose;
+        b[29]=(byte)(purpose == ModePurpose.Climb ? ModePurpose.FireAndAim : purpose);
         BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(32),(ushort)(binding.Gesture.FirstWidthDp*2));
         BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(34),(ushort)(binding.Gesture.SecondWidthDp*2));
         BinaryPrimitives.WriteUInt64LittleEndian(b.AsSpan(40),revision);
