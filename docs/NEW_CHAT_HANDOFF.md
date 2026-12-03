@@ -1,10 +1,60 @@
 # rightpad 新对话完整交接：用户操作条件、开发习惯与当前项目状态
 
-交接核对时间 **2026-11-30 00:11（北京时间）**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
+最近交接核对时间 **2026-12-03 23:28（北京时间）**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
 
 ## 当前接手状态
 
 **小米 14 上的 rightpad 是用户控制这台电脑的唯一方式。** 用户开始前看一眼手机是否连上，使用中看电脑，几乎不会主动退出接收器。凡可能中断输入的操作，先建立本轮独立恢复保护，结束前用小米实测 Windows 光标移动和一次完整的普通单击。[控制恢复要求](#4-可能中断输入时的恢复要求)
+
+### 左手环形菜单已采用「烟晶透镜」
+
+日常版使用用户确认的三成冷灰玻璃、小字和亮橙色窄光晕灯带。左手环内将两个模式开关显示为「攀爬」「驾驶」，数字小键盘的键名简写为 Enter、+、0 等。三星双击当前切 FN。要用三星开环，可在接收器「左手 → 双击用途」选「环形菜单」并保存，六个槽位由用户自行绑定。[日常设置与实测](C:/rightpad-artifacts/test-results/20261203-left-ring-night-neon-daily-r1/final.json)
+
+### 「攀爬模式切换」可在各处的输出按键里绑定
+
+**通用攀爬开关已进入日常版，当前尚未绑定，位置由用户自选。** 它和「驾驶模式切换」并列在「输出按键」类型里。小米普通层 M 当前是「单键绑定／未绑定」，小米 B 和三星单按都发 Xbox B，三星双击切 FN。触发攀爬开关后，普通层 M 临时负责左右横移，退出即恢复之前保存的用途。小米普通触控板始终可以转镜头和点击。[统一接收器与左手操作](#24-统一接收器与新版左手方案) · [倒计时方法](#33-桌面倒计时游戏对照)
+
+| 想做什么 | 操作 |
+|---|---|
+| 绑定攀爬开关 | 在目标位置的「输出按键」选择「攀爬模式切换」并保存。可用位置包括三星整屏自定义键、左右环形菜单槽位、小米 M 单键和 M 的三个固定区域。 |
+| 开始攀爬 | 触发已绑定的按键，或在菜单中确认已绑定的槽位。若绑定在三星整屏自定义键，短单击在已保存的双击间隔结束后切换，双击仍可用于 FN。小米普通层 M 从下一次落指开始负责横移。 |
+| 横移或侧跳 | 从 M 向左或向右拨动，横向超过 3 dp 后持续向该侧推满左摇杆，上下偏移忽略。回到横向死区或抬手即回中。按住 M 再按三星可同时触发攀爬键。原已按住的三星需松开再按。 |
+| 退出攀爬 | 绑在三星自定义键时，抬起 M 后再点一次三星。用左手菜单进入时，双击三星重新开环，再确认同一槽位。用 M 单键或固定区域进入时，抬手后重新原地轻点 M 即退出。用右手菜单进入时，原地轻点 M 重新开环，再确认同一槽位。横移一趟滑回起点再抬手，仍留在攀爬模式。 |
+| 更换跳跃键 | 在「左手 → 攀爬模式 → 三星攀爬时输出」选择键并保存。默认 Xbox A，也可在这里绑定「攀爬模式切换」，供按住 M 时用三星退出。 |
+
+12 月 3 日用独立配置在双机空白窗口实测，三星自定义键、小米 M 固定区域和右手环形菜单均可进入和退出攀爬模式。向左右斜滑只产生横移，抬手回中，横移中三星 Xbox A 可以独立按下和松开。退出后，测试配置中绑定在 M 第一区的 Xbox X 恢复输出。Windows 回归 910/910 通过，覆盖了 M 单键及三个固定区域的进出。[双机实测](C:/rightpad-artifacts/test-results/20261203-general-climb-daily-r1/input-space/input-smoke.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261203-general-climb-output-r1/evidence/windows-tests.log)
+
+正式接收器随后加载用户原来的日常键位，小米普通触控板移动 406 像素并完成一次普通单击，三星 B 正常按下和松开。12:25 再次读取日常设置，文件哈希仍与升级前一致。[正式验收](C:/rightpad-artifacts/test-results/20261203-general-climb-daily-r1/final.json) · [设置与操作](RECEIVER_UI.md)
+
+### 12 月 3 日上午的左手环形菜单攀爬版本
+
+12 月 3 日的双机空白窗口使用独立配置，临时将开关放在左手菜单下方。两次均由三星双击开环、小米滑动选槽、三星确认。实测左右横移、纯上下滑保持中立、抬手回中、横移中三星 A 独立按下和松开，以及退出后 M 恢复普通单键。日常配置只恢复了 M 用途这一个值，左手双击和两边菜单槽位沿用用户设置。正式实例中，小米触控板移动 406 像素并完成普通单击，三星 B 正常按下和释放。Windows 回归 907/907 通过。游戏内手感待用户体验。[日常版验收](C:/rightpad-artifacts/test-results/20261203-left-ring-climb-daily-r3/final.json) · [左手菜单双机实测](C:/rightpad-artifacts/test-results/20261203-left-ring-climb-daily-r3/input-space/input-smoke.json) · [设置与操作](RECEIVER_UI.md)
+
+### 12 月 3 日凌晨的固定 M 攀爬版本
+
+12 月 3 日 00:08，正式接收器 PID 30936 和日常守护已核对。双机空白窗口实测了带明显纵向偏移的左右滑、纯上滑和下滑、抬手回中、三星已按住时切入，以及横移时独立按下和释放攀爬键。独立配置实测空格的按下和松开，正式配置实测 Xbox A。首次正式验收因光标位置未确认而重开测试窗，同一接收器完成复测。小米普通触控板随后移动 406 像素，普通单击完整。连续检查 64.1 秒，鼠标与手柄输出失败均为零。正式设置逐字节与升级前一致，临时任务已注销。Windows 回归 905/905 通过。[日常版验收](C:/rightpad-artifacts/test-results/20261203-climb-horizontal-daily-r1/final.json) · [空格双机实测](C:/rightpad-artifacts/test-results/20261203-climb-horizontal-daily-r1/input-space/input-smoke.json) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261203-climb-horizontal-daily-r1/recovery/backup-20261203-000539-706/)
+
+### 12 月 2 日的 M 四向攀爬验收
+
+**12 月 2 日 23:55，用户试用通过的四向攀爬已设为小米普通层 M 的日常用途。** 从 M 向上、下、左、右轻拨并保持即可持续推向该方向，抬手回中。按着 M 时，三星新按下输出 Xbox A。原本已按住的三星要松开再按才会发 A。平时三星发 Xbox B，双击切 FN。正式设置只改了 M 用途。[设置与操作](RECEIVER_UI.md) · [正式验收](C:/rightpad-artifacts/test-results/20261202-climb-daily-r2/final.json)
+
+正式接收器 PID 2804 以默认设置启动。两部手机在空白窗口实测了四个方向、四次抬手回中，以及向左时按下和释放三星 A。小米普通触控板随后移动 404 像素并完成一次普通左键单击。连续观察 64.2 秒，鼠标与手柄输出失败均为零，日常守护正常。首轮因光标位于验收窗外自动恢复过原版。第二轮完成后，试用和升级的临时任务均已注销。[双机实测](C:/rightpad-artifacts/test-results/20261202-climb-daily-r2/input-daily/input-smoke.json) · [首轮回退](C:/rightpad-artifacts/test-results/20261202-climb-daily-r1/restored.json) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261202-climb-daily-r2/recovery/backup-20261202-231648-604/)
+
+12 月 2 日 23:33 开启的不限时试用已结束。当时使用独立设置，两轮三星左手测试均为每 2 秒按一次、持续 30 秒。用户确认「测试通过」后要求升级。[试用记录](C:/rightpad-artifacts/test-results/20261202-climb-unlimited-r1/playing.json) · [试用结束记录](C:/rightpad-artifacts/test-results/20261202-climb-unlimited-r1/promoted-to-daily.json)
+
+**12 月 2 日 23:20，四向攀爬试用已结束，驾驶日常版已恢复。** 试用前保存的普通层 M 是「单键绑定／未绑定」，三星整屏为 Xbox B，双击切 FN。恢复后小米实测移动 404 像素并完成一次普通单击。23:21 核对时日常守护正常，本轮临时任务已注销，正式设置和小米布局均与试用前一致。[恢复记录](C:/rightpad-artifacts/test-results/20261202-climb-hands-on-r2/restored.json)
+
+12 月 2 日另做了 **M 四向攀爬临时试用**。23:18:57 开启双机空白测试窗，原定 23:26:57（北京时间）到期，关闭或离开窗口也会提前恢复。启动后的小米原 M 区向四方轻拨均输出单轴满幅，三星新按下时 Xbox A 与向左同时成立。原本按住的三星 B 在 M 接管时被释放，小米抬手回中，普通触控板实测移动 406 像素并完成一次左键单击。试用设置独立，日常设置另存于恢复包。复核结束状态时看同目录的 `restored.json`。候选的 Windows 回归为 904/904。[试用窗口记录](C:/rightpad-artifacts/test-results/20261202-climb-hands-on-r2/playing.json) · [双机输入记录](C:/rightpad-artifacts/test-results/20261202-climb-hands-on-r2/input-trial/input-smoke.json)
+
+### 驾驶模式已进入日常版
+
+**12 月 1 日 23:54，Windows 接收器和两部手机已进入驾驶日常版。** 按用户选择，驾驶切换留空，小米普通层 M 发 Xbox X、B 发 Xbox B，三星整屏发 Xbox B，双击仍切 FN。日常版以原设置启动，正式设置和小米布局与升级前逐字节一致。小米触控板实测移动 406 像素并完成一次普通左键单击，两机的三个普通按键均收到按下和释放。独立检查完成后，本次升级和试驾的临时任务均已注销。[日常版验收](C:/rightpad-artifacts/test-results/20261201-silent-driving-daily-r1/final.json) · [双机实测](C:/rightpad-artifacts/test-results/20261201-silent-driving-daily-r1/input-daily/input-smoke.json)
+
+23:34 的《赛博朋克 2077》试驾使用过临时键位，三星 W 管油门，小米 M 切驾驶。在该试驾版的空白窗口内，小米向右、向左分别读到 32767、−32768，两次抬手均回中，退出驾驶后鼠标恢复。23:53 已换回正式设置启动，原定 00:34 的试驾定时恢复已撤销。[试驾输入](C:/rightpad-artifacts/test-results/20261201-cp2077-driving-hands-on-r2/input-trial/input-smoke.json) · [试驾结束记录](C:/rightpad-artifacts/test-results/20261201-cp2077-driving-hands-on-r2/promoted-to-daily.json) · [首轮真实回滚](C:/rightpad-artifacts/test-results/20261201-cp2077-driving-hands-on-r1/restored.json)
+
+在按键类型选「驾驶模式切换」，可绑定三星自定义、小米 M 单键／固定三区域，或左右环形菜单的任一槽位。用菜单进入后，重新打开菜单确认同一槽位即可恢复鼠标。驾驶独立于 FN，进出静默。左手继续控制油门，小米触控板以每次落指处为直行点，只取横向位移。默认输出共享 Xbox 左摇杆横轴，单侧 3 dp 以内回中、25 dp 满舵；也可选键盘 A/D。手指停住保持转向，抬手回中。配套的小米 APK 支持查询当前触点，接收器据此处理长弯和抬手包丢失。[设置与操作](RECEIVER_UI.md) · [输入协议](INPUT_PROTOCOL.md#driving-candidate-2026-12-01)
+
+构建阶段 Windows 回归 **903/903 通过**，Android JVM 回归通过。两套 Android 发送代码与 Windows 模拟设备在 C-Z1 和 M-R1 均完成回环，覆盖左手 RT 持续按住、右手斜滑半舵、静止保持、反打、抬手、A/D 切换及鼠标恢复。[候选包](C:/rightpad-artifacts/test-results/20261201-silent-driving-r3/candidate/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261201-silent-driving-r3/evidence/windows-tests.log) · [Android 回归](C:/rightpad-artifacts/test-results/20261201-silent-driving-r3/evidence/android-jvm.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261201-silent-driving-r3/evidence/dual-phone-loopback.log)
 
 ### 当前日常版与剩余验收
 
@@ -16,7 +66,7 @@
 
 **右手日常版只保留 B、M 和触控板。** 11 月 29 日 19:04，Windows 接收器和两部手机曾一起更新到 `20261129-remove-right-x-r1`。B、M 保留原位置，原独立 X 区已并入普通触控板。小米前台实测通过。三星在后台完成安装，当时的手机输入实测使用小米。[小米实机画面](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/xiaomi-daily.png) · [日常版验收](C:/rightpad-artifacts/test-results/20261129-remove-right-x-daily-r1/final.json)
 
-**普通层的 M 仍是「单键绑定」。** 按住 M 输出 Xbox X，松手释放。「按住开火，滑动瞄准」可在接收器「右手」页选择。11 月 29 日启用 FN 时保存了「左手 → 双击用途」。本次音效升级后，正式设置和小米布局均与升级前逐字节一致，两部手机沿用原有 APK。[设置与布局核对](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/final.json)
+11 月 30 日验收 FN 音效时，普通层 M 使用「单键绑定」。 按住 M 输出 Xbox X，松手释放。「按住开火，滑动瞄准」可在接收器「右手」页选择。11 月 29 日启用 FN 时保存了「左手 → 双击用途」。本次音效升级后，正式设置和小米布局均与升级前逐字节一致，两部手机沿用原有 APK。[设置与布局核对](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/final.json)
 
 00:11 核对时，日常接收器 PID 为 **8152**，日常守护进程 PID 为 **7288**。小米已重连，连续观察 61.4 秒，鼠标和手柄输出失败均为零。两项临时保护任务已注销。验收后三星回到原应用任务并恢复息屏，小米继续控制桌面。[日常运行记录](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/committed.json) · [三星收尾](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/samsung-restored.json) · [升级前备份](C:/rightpad-artifacts/test-results/20261130-fn-switch-sound-daily-r1/recovery/backup-20261130-000256-354/)
 
@@ -27,8 +77,6 @@
 - **切换 MOVE。** 在电脑「左手」页选择 MOVE，保存后用共享 Xbox 360 左摇杆输出。也可以在同页先选「键盘 WASD（八方向）」再保存。MOVE 原地单击停车，连续两次原地点按会执行已保存的双击用途。菜单选槽也可手动改为「相对位移」，保存后下次打开生效。《毁灭战士：黑暗时代》已在该模式下验证锁光标时能选中 Esc。[三星 MOVE 画面](C:/rightpad-artifacts/test-results/20261128-left-binding-daily-r1/samsung-move.png) · [桌面与游戏对照](#11-月-26-日联测和升级记录)
 - **源码基线。** 11 月 29 日 FN 日常版的源码交付包含右手 M 开火跟瞄、移除右手独立 X 键和左手双击 FN，也包含此前上线的接收器意外退出恢复、退出与停止确认、三星当前按键提示、双机连接与电量显示及总览主图。[Git 与项目备份](#82-git-与项目备份)
 - **待实测。** 新 M 在第一／第三人称射击游戏里同时前进、开火和跟瞄的手感待用户确认。仍需验证 Steam Input 重启后能否加载共享手柄布局、《地平线：西之绝境》里共享摇杆持续前进时能否跳跃落地并转视角，以及新版八方向 WASD 在《瑞奇与叮当：时空跳转》和《地平线：西之绝境》中的表现。已有 W 扫描码对照的具体组合见第 2.4 节。[游戏验收记录](#24-统一接收器与新版左手方案)
-
-**新对话从这里接手。** 右手独立 X 键已从日常版移除，原位置的滑动和普通单击已在小米验收。日常版已启用三星双击切层和青轴提示音，进 FN 高音、回普通层低音，双机验收结束时回到普通层。先只读了解项目，简短确认后等用户给出下一项任务。后续若安排游戏对照，倒计时的时长、动作和分工按当轮约定，只说“再来一次”就沿用上一轮。[统一接收器与左手操作](#24-统一接收器与新版左手方案) · [倒计时方法](#33-桌面倒计时游戏对照)
 
 ## 11 月 26 至 27 日的历史记录
 
@@ -340,6 +388,7 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 - **小米切换左右手。** 短按右手主屏右上角齿轮下方的「切换左手」，再选「切换为左手」或「保持右手」。进入左手后，按系统返回键，在菜单中选「切换为右手」。这次在小米实机点了「保持右手」，Windows 收到 410 像素的光标位移和一次完整的左键按下、松开。确认切到左手再切回右手的角色保存逻辑已在隔离测试中通过。[实机确认框](C:/rightpad-artifacts/test-results/20261127-right-switch-daily-r4/evidence/xiaomi-confirm.png) · [切换逻辑验证](C:/rightpad-artifacts/test-results/20261127-right-switch-daily-r4/evidence/role-flow.log)
 - **左手「泊位灯」。** 用户在开始前看一眼连接状态，游戏中整屏盲操。发现电脑接收器后显示一条薄荷绿灯和「已连接电脑」，等待或丢失接收器时显示两段琥珀色空心灯和「未连接电脑」。按系统返回键仍可打开菜单。三星覆盖安装后，电脑总览从「等待左手机」切换到「左手机已连接」，三星前台也显示「已连接电脑」。[实机截图](C:/rightpad-artifacts/test-results/20261127-left-beacon-r1/evidence/samsung-beacon-connected.png) · [两端连接记录](C:/rightpad-artifacts/test-results/20261127-left-beacon-r1/evidence/verified.json)
 - **电脑选左手用途。** 同一个 Windows Receiver 提供左手、右手两页设置。切换设置页面时两部手机仍可同时输入。左手页可选 A、B、X、Y、MOVE 或自定义按键。同页的「双击用途」可选「环形菜单」或「FN 切层」，两者共用双击间隔。旧设置默认环形菜单，本机已保存 FN。[双击设置与键位](RECEIVER_UI.md)
+- **攀爬时三星发哪个键。** 在「左手 → 攀爬模式 → 三星攀爬时输出」选择游戏的跳跃键，当前为 Xbox A。先按住小米 M，再按三星即可边横移边跳。即使三星双击用来切 FN，也能在这里更换跳跃键。[攀爬开关及键位](RECEIVER_UI.md)
 - **开始前看当前按键。** 三星「已连接电脑」下方的一行小字取自当前连接的接收器。面键显示「当前按键 B」等字样，MOVE 显示「MOVE · Xbox 360 左摇杆」或「MOVE · 键盘 WASD」，自定义按键显示设备和键名。电脑点「保存设置」后自动刷新。断开连接时清除旧提示，连接旧版接收器时仍可查看连接灯。[发现协议](DISCOVERY_PROTOCOL.md)
 
 | 左手用途 | 整块触控区的操作 |
@@ -548,7 +597,7 @@ Windows 0.1.0.2 安装包随包提供 **.NET 10 Desktop 10.0.15**。目标电脑
 
 ### 6.3 Mode 单键与 Ring 菜单
 
-- 右手 M 当前选用「单键绑定」，按住输出 Xbox X，松手释放。选择「按住开火，滑动瞄准」后，从 M 内落指即可按住鼠标左键，滑出 M 仍可跟瞄，抬手立即释放。从普通触控板落指再划过 M 时继续普通移动。[Mode 用法](MODE_CONTROL.md)
+- Windows 接收器在通用按键表中登记「攀爬模式切换」为 `ModeBindingKind.Climb`，保存键名为 `toggle`。设置保存用户选的绑定，接收器管理本次是否正在攀爬。重启接收器或任一手机断连后，M 回到已保存的普通用途。[按键表](../windows/Rightpad.Receiver/ModeBinding.cs) · [攀爬与退出判定](../windows/Rightpad.Receiver/ModeSession.Climb.cs) · [各入口的操作方法](RECEIVER_UI.md)
 - Mode 单键用途支持键盘、手柄和鼠标左／右／中键，保留普通按钮和切换按住。手机静态 M 标签与 Receiver 本地 M/C 分别对应不同功能。
 - Mode 还支持固定三区域手势。原地、一档、二档在正常 UP 时提交对应动作，二档可绑定打开／关闭 Ring。档位反馈按每个 MOVE 的起点与最终区域判断。[固定区域契约](MODE_FIXED_REGIONS.md)
 - 菜单使用透明中心的六向 Ring，槽位顺序为上、右上、右下、下、左下、左上。菜单大小 50%～100%，每次调 5 个百分点。仅保存尺寸时，下次打开使用新尺寸，两种菜单入口共用该设置。[Ring 契约](MODE_SHORTCUT_MENU.md)
@@ -677,6 +726,26 @@ guard 健康放行后注销本轮 guard 任务；未触发回滚。真实桌面�
 用户后来明确确认鼠标单键绑定通过。真人验收记录以该反馈的具体范围为准。
 
 ## 8. 当前正式版本与现场快照
+
+### 2026-12-03 晚间左手「烟晶透镜」日常版
+
+23:28 核对，正式接收器 PID 19296 以普通开机命令启动，日常恢复守护 PID 31032。正式 DLL 与已确认的试用版逐字节一致，SHA-256 以 `F1A81FD718D8` 开头。新实例使用原日常设置，小米 14 实测移动 406 像素并完成一次普通左键单击。连续观察 64.7 秒，鼠标和手柄输出失败均为零。两部手机的应用版本、小米布局和右手角色均已核对，试用和升级的临时计划任务已注销。[正式验收](C:/rightpad-artifacts/test-results/20261203-left-ring-night-neon-daily-r1/final.json) · [已确认版本的双机开环实测](C:/rightpad-artifacts/test-results/20261203-left-ring-bright-face-hands-on-r1/input-trial/input-smoke.json) · [Windows 回归 912/912](C:/rightpad-artifacts/test-results/20261203-left-ring-bright-face-r1/evidence/windows-tests.log) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261203-left-ring-night-neon-daily-r1/recovery/backup-20261203-232251-835/)
+
+### 2026-12-03 通用攀爬切换键日常版
+
+12:23 验收时，正式实例 PID 21192、日常守护 PID 27072，两部手机已连接。旧 PID 32440 已退出并释放端口。正式 DLL 的 SHA-256 以 `F12B51D737AA` 开头，升级前后设置文件的 SHA-256 均以 `982CB29B4B32` 开头。正式实例连续观察 64.3 秒，鼠标与手柄输出失败均为零。本次升级保留用户已保存的全部键位和菜单槽位。[日常版验收](C:/rightpad-artifacts/test-results/20261203-general-climb-daily-r1/final.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261203-general-climb-output-r1/evidence/windows-tests.log) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261203-general-climb-daily-r1/recovery/backup-20261203-122016-567/)
+
+### 2026-12-03 左手菜单切换攀爬日常版
+
+11:51 验收时，正式接收器 PID 32440、守护 PID 4248。正式 DLL 的 SHA-256 以 `4D76FCC9C76D` 开头，日常设置以 `9D99C0695F14` 开头。正式实例连续观察 64.3 秒，鼠标与手柄输出失败均为零。首次升级预检在切换前因空白窗未能确认光标位置而停止，调整测试窗定位后完成验收。旧版恢复包包含固定 M 左右攀爬时的程序与设置。[当前构建](C:/rightpad-artifacts/test-results/20261203-left-ring-climb-r3/candidate/Release/) · [日常版验收](C:/rightpad-artifacts/test-results/20261203-left-ring-climb-daily-r3/final.json) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261203-left-ring-climb-daily-r3/recovery/backup-20261203-114902-135/)
+
+### 2026-12-03 凌晨固定 M 左右攀爬日常版
+
+验收通过的 Windows 构建为 `20261203-climb-horizontal-r1`，日常部署为 `20261203-climb-horizontal-daily-r1`。正式 DLL 的 SHA-256 以 `E87F10075F3B` 开头。需要复原此次升级前的版本时，恢复包对应 12 月 2 日的四向攀爬日常版。[当前构建](C:/rightpad-artifacts/test-results/20261203-climb-horizontal-r1/candidate/Release/) · [日常版验收](C:/rightpad-artifacts/test-results/20261203-climb-horizontal-daily-r1/final.json) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261203-climb-horizontal-daily-r1/recovery/backup-20261203-000539-706/)
+
+### 2026-12-01 驾驶模式日常版
+
+23:54 核验时，接收器 PID 为 25488，日常守护 PID 为 27104，UDP 50000 和 50001 均由该接收器监听。正式 DLL 的 SHA-256 以 `D870B806633A` 开头，两机 APK 均以 `AFB6E5C8F7D9` 开头。连续观察期间取得 57 个独立快照，鼠标和手柄输出失败均为零。恢复目录保留升级前的 Windows 日常版、设置、手机安装包和小米布局。[验收记录](C:/rightpad-artifacts/test-results/20261201-silent-driving-daily-r1/final.json) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261201-silent-driving-daily-r1/recovery/)
 
 ### 2026-11-29 右手移除独立 X 键
 
@@ -888,6 +957,10 @@ Windows 构建 `20261128-overview-battery-icon-r5` 使用船坞主题的薄荷�
 恢复目录中的旧 APK 和旧 Windows 包按各自备份时点使用。脚本依赖本机用户、路径、会话或设备地址，恢复前核对对应交付计划。[10 月 23 日证据索引](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/EVIDENCE_INDEX.md) · [10 月 23 日鼠标键部署后复核](C:/rightpad-artifacts/test-results/20261023-mode-mouse-buttons/evidence/post-deploy-verification.json)
 
 ### 8.2 Git 与项目备份
+
+12 月 3 日晚的日常版源码对应 `main` 上的 `b2257dc`。该提交包含驾驶、通用攀爬切换、左手「烟晶透镜」菜单及橙色灯带资源，也包含对应的 Android 和 Windows 测试。第 8 节晚间记录链接了正式验收证据，以及用于回退到升级前版本的恢复包。[日常版源码提交](https://github.com/zhqxbmgit/rightpad/commit/b2257dc2f009ccca3aecd4af7c1ce75e5bbb59b1)
+
+最近确认的整项目备份为 `rightpad-20261130-232840.zip`，覆盖到 11 月 30 日的 `baeca78`。电脑副本在 `C:\RightpadBackups`；三星、小米的副本当时均在「内部存储 → Download → Rightpad备份」完成校验。12 月 3 日重新计算的电脑 ZIP 哈希与配套校验文件一致。12 月的驾驶和攀爬更新晚于这份 ZIP。[电脑备份](C:/RightpadBackups/rightpad-20261130-232840.zip) · [SHA-256](C:/RightpadBackups/rightpad-20261130-232840.zip.sha256)
 
 11 月 30 日的源码快照对应带青轴音效的日常构建 `20261129-fn-switch-sound-r2`。在 11 月 29 日的 FN 基础提交 `dcc3b1b` 上，这一版加入了切层播放代码、高低两段 WAV、素材许可及回归测试。日常接收器、手机 APK 和个人设置的恢复入口见[当前日常版与剩余验收](#当前日常版与剩余验收)。
 
@@ -1123,7 +1196,7 @@ Windows 已有自包含安装包和本机覆盖实测。11 月 28 日的日常�
 
 ## 15. 可直接贴给新对话的开场文字
 
-> 请先完整阅读 `C:\rightpad\docs\NEW_CHAT_HANDOFF.md`，重点看开头的当前接手状态、第 2.4 节的统一接收器和第 3.3 节的倒计时方法。三星用左手，小米 14 用右手，小米是我控制电脑的唯一方式。双手机连接灯版已经是日常版，第 8 节有小米实测和恢复包。先只读，读完简短确认，等我给出下一项任务。
+> 请先完整阅读 `C:\rightpad\docs\NEW_CHAT_HANDOFF.md`，重点看开头的当前接手状态、第 2.4 节的统一接收器和第 3.3 节的倒计时方法。三星用左手，小米 14 用右手，小米是我控制电脑的唯一方式。左手环形菜单已升级为「烟晶透镜」，日常双击三星切 FN，菜单槽位和攀爬开关的位置由我自己选。小米普通 M 是单键未绑定，攀爬时按住 M 再按三星发 Xbox A。先只读，读完简短确认，等我给出下一项任务。
 
 ## 16. 后续维护约定
 
