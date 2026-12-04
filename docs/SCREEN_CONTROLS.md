@@ -13,7 +13,7 @@ FN 切层由统一接收器处理。「左手 → 双击用途」将三星双击
 
 三星双击成功切层时，Windows 接收器向默认音频输出播放一次青轴声。进入 FN 用原调的 135 毫秒录音，手动退回普通层用同一录音降低七个半音的 170 毫秒版本。两段均按 30% 幅度播放。单击、重复包、开关环形菜单、保存设置和断连复位均静音。接收器在后台提交声音，音频设备出错时游戏输入继续工作。选定录音来自 TypeLouder 的 Cherry MX Blue 素材，原作者为 Hai Nguyen。两段 WAV 及 MIT 许可随接收器嵌入分发。[录音来源](https://typelouder.app/cherry-mx-blue-sound/) · [原许可](../windows/Rightpad.Receiver/Resources/FnLayerSound/LICENSE-source.txt)
 
-2026-11-29 日常版的右手游戏输入只有 B、M 和普通触控板。B 点按输出 B，上滑 Y，下滑 A。B 和 M 按原稳定 ID 加载位置与尺寸。旧 `xbox.x.slide_lr` 区域并回触控板，从这里落指后划过 M 仍走普通鼠标移动。手机绘制、命中、本地编辑和电脑布局试用共用 B、M 两个定义。旧布局可直接打开。Xbox X 仍可用于左手、M 或环形菜单的手柄绑定。[日常版验收](NEW_CHAT_HANDOFF.md#2026-11-29-右手移除独立-x-键)
+2026-11-29 日常版的右手游戏输入只有 B、M 和普通触控板。B 点按输出 B，上滑 Y，下滑 A。B 和 M 按原稳定 ID 加载位置与尺寸。旧 `xbox.x.slide_lr` 区域并回触控板，从这里落指后划过 M 仍走普通鼠标移动。手机绘制、命中、本地编辑和电脑布局试用共用 B、M 两个定义。旧布局可直接打开。Xbox X 仍可用于左手、M 或环形菜单的手柄绑定。[日常版验收](NEW_CHAT_HANDOFF_HISTORY_20261204.md#2026-11-29-右手移除独立-x-键)
 
 2026-10-30 Mode 限定反馈修正：固定三区域每个 MOVE 完整处理历史后，比较事件前与最终区域；最终进入不同的一档／二档时最多请求一次原 B STRONG_ONE_SHOT，包括二档退一档、再次切换、回原地后重入。同档／历史往返最终同档、最终原地、任何永久无效和 UP 不提示。原接纳 DOWN PRESS、B/X 自身的 first-commit 规则、Touchpad CONFIRM 和 Ring 确认保持。此条只替代 Mode 旧“整次接触每档一次”规则；详见 [固定区域契约](MODE_FIXED_REGIONS.md)。
 

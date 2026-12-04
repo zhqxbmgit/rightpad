@@ -54,4 +54,4 @@
 
 主窗口承载 `DockWorkspace`，应用加载 `GravityDockTheme.xaml`。总览展示座舱闭合的「分翼」战机。左上小屏中，左侧是同一架战机的俯视图，右上是侧视图，右下是后视图。船坞主图和三视图都随接收器打包，标题由窗口单独绘制。新增设置沿用现有页面、样式和草稿保存路径。[工作区](../windows/Rightpad.Receiver/Views/DockWorkspace.xaml) · [船坞主图](../windows/Rightpad.Receiver/Resources/SplitWingDock.jpg) · [三视图](../windows/Rightpad.Receiver/Resources/SplitWingViews.png)
 
-`DockWorkspaceTests` 使用实际控件验证两部手机独立连接时的灯色和状态文字，也检查电池图标的颜色、填充和辅助功能名称，以及六个导航入口、跨页保存、右手点按和 Mode 设置、布局轮询与最小窗口宽度。部署、双机电量和小米实机输入记录见当前交接文档。[界面回归](../windows/Rightpad.Receiver.Tests/DockWorkspaceTests.cs) · [当前部署](NEW_CHAT_HANDOFF.md#2026-11-28-总览双手机连接灯) · [早期验收记录](RECEIVER_UI_V1_HISTORY.md)
+`DockWorkspaceTests` 使用实际控件验证两部手机独立连接时的灯色和状态文字，也检查电池图标的颜色、填充和辅助功能名称，以及六个导航入口、跨页保存、右手点按和 Mode 设置、布局轮询与最小窗口宽度。部署、双机电量和小米实机输入记录见当前交接文档。[界面回归](../windows/Rightpad.Receiver.Tests/DockWorkspaceTests.cs) · [双手机连接灯验收](NEW_CHAT_HANDOFF_HISTORY_20261204.md#2026-11-28-总览双手机连接灯) · [早期验收记录](RECEIVER_UI_V1_HISTORY.md)
