@@ -1,10 +1,14 @@
 # rightpad 新对话完整交接：用户操作条件、开发习惯与当前项目状态
 
-最近交接核对时间 **2026-12-03 23:28（北京时间）**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
+最近交接核对时间 **2026-12-04 19:23:12（北京时间）**。项目位于 `C:\rightpad`，开发产物默认放在 `C:\rightpad-artifacts`。
 
 ## 当前接手状态
 
 **小米 14 上的 rightpad 是用户控制这台电脑的唯一方式。** 用户开始前看一眼手机是否连上，使用中看电脑，几乎不会主动退出接收器。凡可能中断输入的操作，先建立本轮独立恢复保护，结束前用小米实测 Windows 光标移动和一次完整的普通单击。[控制恢复要求](#4-可能中断输入时的恢复要求)
+
+### 左手 MOVE 可切换三款 2.5× 箭头，当前使用 Windows 系统光标
+
+三星整屏使用 MOVE，日常设置按 **Windows 系统光标** 选向，输出共享 Xbox 360 左摇杆。电脑「左手 → MOVE 摇杆外观」可选 **13 · 烟熏光锥环**、**16 · 八片光环罗盘** 和 **17 · 极光双弧舵**。点「保存设置」，下次按住三星时使用新外观。当前选用 17 号。三款均已去掉方向指示后方的圆形光晕，底环半径为 26 DIP，箭头采用定稿的 2.5× 比例。两种选向方式和 Xbox／WASD 均支持这三款。[三款去光晕前后对照](C:/rightpad-artifacts/test-results/20261204-move-no-halo-r1/evidence/no-halo/comparison.png) · [17 号日常双机实测](C:/rightpad-artifacts/test-results/20261204-move-no-halo-daily-r1/input-daily/input-smoke.json)
 
 ### 左手环形菜单已采用「烟晶透镜」
 
@@ -12,7 +16,7 @@
 
 ### 「攀爬模式切换」可在各处的输出按键里绑定
 
-**通用攀爬开关已进入日常版，当前尚未绑定，位置由用户自选。** 它和「驾驶模式切换」并列在「输出按键」类型里。小米普通层 M 当前是「单键绑定／未绑定」，小米 B 和三星单按都发 Xbox B，三星双击切 FN。触发攀爬开关后，普通层 M 临时负责左右横移，退出即恢复之前保存的用途。小米普通触控板始终可以转镜头和点击。[统一接收器与左手操作](#24-统一接收器与新版左手方案) · [倒计时方法](#33-桌面倒计时游戏对照)
+**通用攀爬开关已进入日常版，当前尚未绑定，位置由用户自选。** 它和「驾驶模式切换」并列在「输出按键」类型里。小米普通层 M 当前是「单键绑定／未绑定」，小米 B 发 Xbox B，三星双击切 FN。触发攀爬开关后，按住小米 M 可左右横移，此时再按三星发 Xbox A。退出后 M 恢复之前保存的用途。小米普通触控板始终可以转镜头和点击。[统一接收器与左手操作](#24-统一接收器与新版左手方案) · [倒计时方法](#33-桌面倒计时游戏对照)
 
 | 想做什么 | 操作 |
 |---|---|
@@ -396,6 +400,8 @@ Toggle、Ring 顶部 Esc、Sensitivity 12/12、C Amax 160000／Tau 30 及所有�
 | Xbox 360 的 A、B、X、Y | 四项分别可选。第一次按下立即输出所选面键，按住期间持续输出，抬手释放。第一次短按后在设定间隔内再次按下时，触发已保存的 FN 切层或环形菜单，并消耗第二次触摸。 |
 | MOVE | 左手按下时，以当时的 Windows 光标位置为中心。左手原地按住，右手滑动选向，由共享 Xbox 360 左摇杆或键盘 WASD 输出。松手后锁定最后选中的方向并持续行走。再次按住并选向可以转向，点一下且期间未选出方向则松手停车。连续两次点击均未选出方向时，第二次松手执行所选的 FN 切层或环形菜单。 |
 
+在「左手 → MOVE 选向方式」可选「小米相对位移」或「Windows 系统光标」。小米相对位移沿用已有设置，以成功提交的鼠标位移为准，超过 2 个计数即推满，游戏锁住光标时也能选向。Windows 系统光标以按住三星时的实际光标位置为圆心；当前光标离圆心超过 2 个屏幕物理像素即推满，光标被游戏固定在圆心时保持原方向或中立。两种方式都按同一圆心换向，松开三星锁住最后选定的方向，原地点一下停车。只更改选向方式并保存，从下次按住 MOVE 生效。「环形菜单选槽方式」单独保存。[选向源码](../windows/Rightpad.Receiver/LeftMove.cs) · [设置页](RECEIVER_UI.md)
+
 **2026-11-27 正式版新增自定义按键。** 在「左手 → 选择用途 → 自定义按键」中按分组选一个键，点 Save 后从下次按下起生效。可选 123 个键盘键、5 个鼠标键（含 X1、X2）和 17 个 Xbox 360 输入（含 Guide 和全按 LT、RT）。按住期间保存其他键，松手仍释放原键。双击沿用面键的开环操作。Windows 回归 872/872 和原生模拟设备 809 项检查均通过。本次实机验收保持日常 MOVE 配置，验证了小米的桌面移动和单击。[正式部署](#2026-11-27-日常版复核) · [Windows 回归](C:/rightpad-artifacts/test-results/20261127-left-single-binding-r3/evidence/windows-tests.log) · [原生检查](C:/rightpad-artifacts/test-results/20261127-left-single-binding-r3/evidence/native-tests.log)
 
 **2026-11-27 左手选键列表精简。** `20261127-left-key-groups-r1` 最初作为候选保留，随后随 MOVE 输出模式一同升为日常版。「左手 → 自定义按键」移除了「系统键」「方向与导航」「功能键」，可新选 83 个键盘键、5 个鼠标键和 17 个 Xbox 360 输入。旧配置里已绑定的键继续生效，直到手动改选。[初版候选](C:/rightpad-artifacts/test-results/20261127-left-key-groups-r1/candidate/Release/) · [Windows 回归](C:/rightpad-artifacts/test-results/20261127-left-key-groups-r1/evidence/windows-tests.log)
@@ -727,6 +733,34 @@ guard 健康放行后注销本轮 guard 任务；未触发回滚。真实桌面�
 
 ## 8. 当前正式版本与现场快照
 
+### 2026-12-04 左手 MOVE 三款去掉箭头背后的圆形光晕
+
+19:23:12 核对，日常接收器 PID 14640 持有 UDP 50000 和 50001，恢复守护 PID 30344。用户当前选用 17 号极光双弧舵。两部手机在更新前后各完成一次同向右推，箭尖亮色区域均到达距圆心 80 像素处，Xbox 输出均为 (32767, 0)。箭头旁同一处 3×3 像素与桌面背景的最大 RGB 通道差从 31 降到 0。松开三星锁向、再次点按回中，以及小米移动 406 像素和普通单击均已实测，正式设置与升级前逐字节一致。连续观察 64.2 秒，鼠标和手柄输出失败均为零，临时恢复任务已注销。[日常版实测](C:/rightpad-artifacts/test-results/20261204-move-no-halo-daily-r1/final.json)
+
+三款共 12 张更新前后画面中，所有变化都落在原圆形渐变范围内。Windows 回归 914/914 通过。[像素对照](C:/rightpad-artifacts/test-results/20261204-move-no-halo-r1/evidence/no-halo/comparison.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261204-move-no-halo-r1/evidence/windows-tests.log)
+
+### 2026-12-04 左手 MOVE 三款 2.5× 箭头进入日常版
+
+18:53:49 核对，日常接收器 PID 14808 持有 UDP 50000 和 50001，日常恢复守护 PID 27860。当前设置按 Windows 系统光标选向，使用 Xbox 左摇杆和默认的 13 号烟熏光锥环。正式配置与升级前逐字节一致。200% 缩放的桌面实测中，三星按住 MOVE、小米向右滑，Windows 光标移动 406 像素，菱形箭头指向右方，Xbox 读数为 (32767, 0)。松开三星后锁向，再点回中。小米随后移动桌面光标 406 像素并完成普通单击。连续观察 64 秒，鼠标和手柄输出失败均为零，临时恢复任务已注销。[日常版验收](C:/rightpad-artifacts/test-results/20261204-move-three-arrows-daily-r1/final.json) · [桌面实拍](C:/rightpad-artifacts/test-results/20261204-move-three-arrows-daily-r1/input-daily/move-active.png)
+
+三款的静止、部分推量、满推和 WASD 斜向共 12 张原生画面已与浏览器定稿逐张对照。Windows 回归 914/914，通过了界面切换、磁盘保存与重载、按住时保存外观以及行走锁定测试。双发送器还分别走通了 C-Z1 和 M-R1。[12 张画面对照数据](C:/rightpad-artifacts/test-results/20261204-move-three-arrows-r3/evidence/move-canvas-comparison/comparison.json) · [Windows 回归](C:/rightpad-artifacts/test-results/20261204-move-three-arrows-r3/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261204-move-three-arrows-r3/evidence/dual-phone-loopback.log)
+
+### 2026-12-04 左手 MOVE 新增 Windows 系统光标选向
+
+12:45:43 核对，日常接收器 PID 20756 持有 UDP 50000 和 50001，守护 PID 17596。小米向左移动真实 Windows 光标 406 像素，同一份正式 DLL 的隔离测试读到位移 (−406, 0)、左摇杆 (−32768, 0)，松手锁向，原地点按回中。日常小米移动和普通单击通过，连续检查 64.5 秒，鼠标和手柄输出失败均为零，设置文件与升级前逐字节一致，临时保护任务已注销。[日常验收](C:/rightpad-artifacts/test-results/20261204-left-move-cursor-daily-r2/final.json) · [Windows 回归 913/913](C:/rightpad-artifacts/test-results/20261204-left-move-cursor-r2/evidence/windows-tests.log) · [双发送器回环](C:/rightpad-artifacts/test-results/20261204-left-move-cursor-r2/evidence/dual-phone-loopback.log)
+
+### 2026-12-04 左手 MOVE 缩短换向行程
+
+00:37:48 核对，日常接收器 PID 15528 持有 UDP 50000 和 50001，日常恢复守护 PID 10100。三星按住 MOVE 时，小米向右滑 28 像素，再向右滑 19 像素，两次均测得摇杆头停在右侧 34 像素、Xbox 向右满幅。随后向左滑 17 像素，摇杆头到左侧 34 像素、Xbox 向左满幅，松开三星锁住向左，再点一次回中。小米随后正常移动光标 406 像素并完成普通单击。连续检查 64.6 秒，鼠标和手柄输出失败均为零，日常设置与更新前逐字节一致，临时任务均已注销。[正式验收](C:/rightpad-artifacts/test-results/20261204-left-move-short-throw-daily-r1/final.json) · [Windows 回归 914/914](C:/rightpad-artifacts/test-results/20261204-left-move-short-throw-r2/evidence/windows-tests.log) · [两种运动模式的双发送器回环](C:/rightpad-artifacts/test-results/20261204-left-move-short-throw-r2/evidence/dual-phone-loopback.log)
+
+### 2026-12-04 恢复 Rightpad 原尺寸摇杆
+
+00:22:56 核对，日常接收器 PID 31592 持有 UDP 50000 和 50001，日常恢复守护 PID 30288。正式程序包与缩小前的备份逐字节一致。小米 14 移动光标 406 像素并完成一次普通左键单击。连续观察 64.6 秒，鼠标和手柄输出失败均为零。设置与恢复前逐字节一致，两部手机的应用和小米布局已核对，临时任务均已注销。[实机与程序包核对](C:/rightpad-artifacts/test-results/20261204-left-move-original-size-daily-r1/final.json) · [Windows 回归 912/912](C:/rightpad-artifacts/test-results/20261204-left-move-original-size-r1/evidence/windows-tests.log)
+
+### 2026-12-04 左手 MOVE 摇杆尺寸日常版
+
+00:06:58 核对，正式接收器 PID 31120 持有 UDP 50000 和 50001，日常恢复守护 PID 30764。三星按住 MOVE 时已采集升级前后的实机画面。升级后小米移动了 406 像素并完成一次普通左键按下和松开。连续观察 64.1 秒，鼠标、手柄输出失败均为零。正式设置与升级前逐字节一致，两部手机的应用和小米布局已核对，本轮临时任务均已注销。[正式验收](C:/rightpad-artifacts/test-results/20261204-left-move-legacy-size-daily-r4/final.json) · [Windows 回归 912/912](C:/rightpad-artifacts/test-results/20261203-left-move-legacy-size-r1/evidence/windows-tests.log) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261204-left-move-legacy-size-daily-r4/recovery/backup-20261204-000441-118/)
+
 ### 2026-12-03 晚间左手「烟晶透镜」日常版
 
 23:28 核对，正式接收器 PID 19296 以普通开机命令启动，日常恢复守护 PID 31032。正式 DLL 与已确认的试用版逐字节一致，SHA-256 以 `F1A81FD718D8` 开头。新实例使用原日常设置，小米 14 实测移动 406 像素并完成一次普通左键单击。连续观察 64.7 秒，鼠标和手柄输出失败均为零。两部手机的应用版本、小米布局和右手角色均已核对，试用和升级的临时计划任务已注销。[正式验收](C:/rightpad-artifacts/test-results/20261203-left-ring-night-neon-daily-r1/final.json) · [已确认版本的双机开环实测](C:/rightpad-artifacts/test-results/20261203-left-ring-bright-face-hands-on-r1/input-trial/input-smoke.json) · [Windows 回归 912/912](C:/rightpad-artifacts/test-results/20261203-left-ring-bright-face-r1/evidence/windows-tests.log) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261203-left-ring-night-neon-daily-r1/recovery/backup-20261203-232251-835/)
@@ -957,6 +991,8 @@ Windows 构建 `20261128-overview-battery-icon-r5` 使用船坞主题的薄荷�
 恢复目录中的旧 APK 和旧 Windows 包按各自备份时点使用。脚本依赖本机用户、路径、会话或设备地址，恢复前核对对应交付计划。[10 月 23 日证据索引](C:/rightpad-artifacts/test-results/20261023-input-reliability-r1/EVIDENCE_INDEX.md) · [10 月 23 日鼠标键部署后复核](C:/rightpad-artifacts/test-results/20261023-mode-mouse-buttons/evidence/post-deploy-verification.json)
 
 ### 8.2 Git 与项目备份
+
+12 月 4 日晚的日常 MOVE 对应源码提交 `5f347c8`。提交包含 Windows 系统光标选向、三款可切换的 2.5× 箭头，以及去掉圆形光晕后的绘制与回归测试。日常接收器 DLL 的 SHA-256 为 `6ED5767ECE1958C74032CF395442E7BD0D539039BF8723C52699AF96B69270A0`。现场选用 17 号「极光双弧舵」，右手小米移动和单击已实测。升级前版本及当时的个人设置保存在本机恢复包中。[源码提交](https://github.com/zhqxbmgit/rightpad/commit/5f347c899209b783604b88851e0010a47522de8b) · [正式版验收](C:/rightpad-artifacts/test-results/20261204-move-no-halo-daily-r1/final.json) · [本轮恢复包](C:/rightpad-artifacts/test-results/20261204-move-no-halo-daily-r1/recovery/backup-20261204-191842-041/)
 
 12 月 3 日晚的日常版源码对应 `main` 上的 `b2257dc`。该提交包含驾驶、通用攀爬切换、左手「烟晶透镜」菜单及橙色灯带资源，也包含对应的 Android 和 Windows 测试。第 8 节晚间记录链接了正式验收证据，以及用于回退到升级前版本的恢复包。[日常版源码提交](https://github.com/zhqxbmgit/rightpad/commit/b2257dc2f009ccca3aecd4af7c1ce75e5bbb59b1)
 
