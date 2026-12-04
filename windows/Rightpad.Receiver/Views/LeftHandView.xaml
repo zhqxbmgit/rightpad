@@ -38,8 +38,23 @@
                 <ComboBoxItem Content="Xbox 360 左摇杆" Tag="{x:Static local:LeftMoveOutputMode.XboxLeftStick}"/>
                 <ComboBoxItem Content="键盘 WASD（八方向）" Tag="{x:Static local:LeftMoveOutputMode.KeyboardWasd}"/>
             </ComboBox>
-            <TextBlock Text="切换模式并保存会停车。下次按住 MOVE 时使用新模式。"
+            <TextBlock Text="更改输出模式并保存会停车。"
                 Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <Label Content="MOVE 选向方式" Target="{Binding ElementName=MoveSource}" Margin="0,8,0,0"/>
+            <ComboBox Name="MoveSource" SelectedValuePath="Tag" MinWidth="130" MinHeight="44"
+                SelectedValue="{Binding Settings.LeftMoveSource, Mode=TwoWay}">
+                <ComboBoxItem Content="小米相对位移" Tag="{x:Static local:LeftMoveDirectionSource.RelativeMotion}"/>
+                <ComboBoxItem Content="Windows 系统光标" Tag="{x:Static local:LeftMoveDirectionSource.SystemCursor}"/>
+            </ComboBox>
+            <TextBlock Text="保存后，下次按住 MOVE 时生效。游戏固定光标时可用小米相对位移。"
+                Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <Label Content="MOVE 摇杆外观" Target="{Binding ElementName=MoveAppearance}" Margin="0,8,0,0"/>
+            <ComboBox Name="MoveAppearance" SelectedValuePath="Tag" MinWidth="130" MinHeight="44"
+                SelectedValue="{Binding Settings.LeftMoveAppearance, Mode=TwoWay}">
+                <ComboBoxItem Content="13 · 烟熏光锥环" Tag="{x:Static local:LeftMoveAppearance.SmokyCone}"/>
+                <ComboBoxItem Content="16 · 八片光环罗盘" Tag="{x:Static local:LeftMoveAppearance.SectorCompass}"/>
+                <ComboBoxItem Content="17 · 极光双弧舵" Tag="{x:Static local:LeftMoveAppearance.AuroraHelm}"/>
+            </ComboBox>
         </StackPanel>
         <StackPanel Name="CustomBindingEditor" Margin="0,8,0,0">
             <StackPanel.Style>

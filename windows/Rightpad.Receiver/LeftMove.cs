@@ -2,14 +2,17 @@ using System.Diagnostics;
 
 namespace Rightpad.Receiver;
 
-internal sealed class LeftMoveContact(MenuPlacement placement)
+internal sealed class LeftMoveContact(MenuPlacement placement, LeftMoveOutputMode outputMode, LeftMoveAppearance appearance)
 {
     public MenuPlacement Placement { get; } = placement;
+    public LeftMoveOutputMode OutputMode { get; } = outputMode;
+    public LeftMoveAppearance Appearance { get; } = appearance;
     public volatile bool PresentationFailed;
 }
 
 internal sealed record LeftMoveView(LeftMoveContact Contact, double OffsetX, double OffsetY)
 {
+    internal const double NeutralDistance = 2;
     public MenuPlacement Placement => Contact.Placement;
 }
 
@@ -23,6 +26,7 @@ internal sealed class LeftMove(IModeMenuCursor cursor, Func<(long X, long Y)> su
     private (long X, long Y) origin;
     private XboxGamepadState lastDirection, output;
     private LeftMoveOutputMode outputMode;
+    private LeftMoveDirectionSource directionSource;
     private int keyboardGeneration;
     public LeftMoveView? View => Volatile.Read(ref view);
     public long? NextSample { get; private set; }
@@ -33,7 +37,8 @@ internal sealed class LeftMove(IModeMenuCursor cursor, Func<(long X, long Y)> su
         (PresentationFailed || settings.LeftPurpose != LeftPurpose.MOVE || settings.LeftMoveOutput != outputMode ||
         outputMode == LeftMoveOutputMode.KeyboardWasd && keyboardGeneration != keyboard?.KeyboardGeneration);
 
-    public bool Begin(long now, LeftMoveOutputMode mode)
+    public bool Begin(long now, LeftMoveOutputMode mode, LeftMoveDirectionSource source,
+        LeftMoveAppearance appearance)
     {
         if (mode == LeftMoveOutputMode.KeyboardWasd && keyboard == null) return false;
         int generation = keyboard?.KeyboardGeneration ?? 0;
@@ -45,9 +50,10 @@ internal sealed class LeftMove(IModeMenuCursor cursor, Func<(long X, long Y)> su
         try
         {
             var placement = cursor.Capture(100);
-            origin = submittedDisplacement();
+            directionSource = source;
+            if (source == LeftMoveDirectionSource.RelativeMotion) origin = submittedDisplacement();
             lastDirection = default;
-            contact = new(placement);
+            contact = new(placement, mode, appearance);
             Volatile.Write(ref view, new(contact, 0, 0));
             NextSample = now + sampleInterval;
             return true;
@@ -59,19 +65,27 @@ internal sealed class LeftMove(IModeMenuCursor cursor, Func<(long X, long Y)> su
     {
         if (view is not { } previous) return false;
         if (PresentationFailed) { Clear(); return false; }
-        // Keep the overlay's display validity check even when the game pins the cursor.
-        try { cursor.Read(previous.Placement); }
+        double x, y;
+        try { (x, y) = ReadOffset(previous.Placement); }
         catch (IOException e) { log?.Invoke($"left_move_read_failed: {e.Message}"); Clear(); return false; }
-        var position = submittedDisplacement();
-        double x = position.X - origin.X, y = position.Y - origin.Y;
         double distance = Math.Sqrt(x * x + y * y);
         if (x != previous.OffsetX || y != previous.OffsetY)
             Volatile.Write(ref view, new(previous.Contact, x, y));
         NextSample = now + sampleInterval;
-        if (distance <= 2)
+        if (distance <= LeftMoveView.NeutralDistance)
             return lastDirection == default || Set(default);
-        lastDirection = new(LeftThumbX: Axis(x / distance), LeftThumbY: Axis(-y / distance));
+        lastDirection = StickDirection(x, y, distance);
         return Set(lastDirection);
+    }
+
+    private (double X, double Y) ReadOffset(MenuPlacement placement)
+    {
+        // Both sources validate the opening display. Cursor coordinates are already physical pixels.
+        var point = cursor.Read(placement);
+        if (directionSource == LeftMoveDirectionSource.SystemCursor)
+            return (point.X - placement.CenterX, point.Y - placement.CenterY);
+        var position = submittedDisplacement();
+        return (position.X - origin.X, position.Y - origin.Y);
     }
 
     // Only a valid release that never selected a direction can be a tap.
@@ -109,5 +123,7 @@ internal sealed class LeftMove(IModeMenuCursor cursor, Func<(long X, long Y)> su
         return false;
     }
 
+    internal static XboxGamepadState StickDirection(double x, double y, double distance) =>
+        new(LeftThumbX: Axis(x / distance), LeftThumbY: Axis(-y / distance));
     private static short Axis(double value) => (short)Math.Round(value * (value < 0 ? 32768 : 32767));
 }

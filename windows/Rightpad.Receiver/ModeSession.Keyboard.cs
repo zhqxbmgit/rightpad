@@ -13,15 +13,23 @@ internal sealed partial class ModeSession
         .Where(key => key.Kind == ModeBindingKind.Keyboard && key.Id is "W" or "A" or "S" or "D").ToArray();
     private static readonly double octantBoundarySlope = Math.Tan(Math.PI / 8);
 
+    // The HUD and HID report use the same eight sectors, including points on their boundaries.
+    internal static (int X, int Y) MoveKeyboardDirection(XboxGamepadState direction)
+    {
+        int x = direction.LeftThumbX, y = direction.LeftThumbY;
+        return (Math.Abs(x) >= Math.Abs(y) * octantBoundarySlope ? Math.Sign(x) : 0,
+                Math.Abs(y) >= Math.Abs(x) * octantBoundarySlope ? Math.Sign(y) : 0);
+    }
+
     internal bool SetMoveKeyboard(XboxGamepadState direction, int generation)
     {
         lock (gate)
         {
             if (stopped || generation != keyboardGeneration) return false;
-            int x = direction.LeftThumbX, y = direction.LeftThumbY;
+            var (x, y) = MoveKeyboardDirection(direction);
             // Eight sectors of 45 degrees. In stick coordinates, positive Y is forward.
-            string? horizontal = x != 0 && Math.Abs(x) >= Math.Abs(y) * octantBoundarySlope ? (x < 0 ? "A" : "D") : null;
-            string? vertical = y != 0 && Math.Abs(y) >= Math.Abs(x) * octantBoundarySlope ? (y > 0 ? "W" : "S") : null;
+            string? horizontal = x < 0 ? "A" : x > 0 ? "D" : null;
+            string? vertical = y > 0 ? "W" : y < 0 ? "S" : null;
             try
             {
                 // Release obsolete directions before pressing their opposites. Shared keys stay down.

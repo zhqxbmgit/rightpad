@@ -49,7 +49,7 @@ internal static class ModeMenuTests
         ,("Mode menu diagnostic metrics distinguish sampling from callback stalls without position output",PresentationMetrics)
     }.Select(t=>(t.Item1,(Func<Task>)(()=> {t.Item2();return Task.CompletedTask;})))
         .Append(("Mode menu WPF render ring at small and scaled viewports",()=>Sta(Render)))
-        .Append(("left MOVE overlay clips to fixed anchor and shows steering knob",()=>Sta(RenderLeftMove)))
+        .Append(("left MOVE renders the three scaled designs at a fixed clipped anchor",()=>Sta(RenderLeftMove)))
         .Append(("Mode menu size WPF render 100 70 50 percent, fixed neutral and DPI",()=>Sta(RenderSizes)))
         .Append(("Mode menu observed arrow hotspot and DIP size across origins DPI and small overlays",()=>Sta(CursorRenderCoordinates)))
         .Append(("Mode menu hollow ring highlights and topmost arrow clips without clamping",()=>Sta(CursorRenderLayers)))
@@ -1030,19 +1030,53 @@ internal static class ModeMenuTests
     }
     private static void RenderLeftMove()
     {
-        const int size = 120;
-        var anchor = MenuPlacement.Create(new(-200, 100, size, size), -194, 155);
-        var v = new LeftMoveWindow.StickVisual { Width = size, Height = size,
-            State = new(new(anchor), 100, 0) };
-        v.Measure(new(size, size)); v.Arrange(new(0, 0, size, size)); v.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(v);
-        var pixels = new byte[size * size * 4];
-        bitmap.CopyPixels(pixels, size * 4, 0);
-        int Pixel(int x) => (55 * size + x) * 4;
-        Check(pixels[Pixel(6) + 3] > 0 && pixels[Pixel(32)] == 255 &&
-            pixels[Pixel(32) + 2] == 0 && pixels[Pixel(60) + 3] == 0,
-            "disk stays at true monitor-local anchor, knob clamps to rim and outside stays transparent");
+        const int size = 192, center = size / 2;
+        string root = Directory.CreateDirectory(Path.Combine(TestPaths.EvidenceDirectory, "render", "MOVE")).FullName;
+        foreach (var style in Enum.GetValues<LeftMoveAppearance>())
+        {
+            byte[] Render(string? name, double x, double y, bool wasd = false, int anchorX = center, int scale = 2)
+            {
+                var anchor = MenuPlacement.Create(new(-200, 100, size, size, scale), -200 + anchorX, 100 + center);
+                var contact = new LeftMoveContact(anchor, wasd ? LeftMoveOutputMode.KeyboardWasd : LeftMoveOutputMode.XboxLeftStick, style);
+                var visual = new LeftMoveWindow.StickVisual { Width = size, Height = size, State = new(contact, x, y) };
+                visual.Measure(new(size, size)); visual.Arrange(new(0, 0, size, size));
+                var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(visual);
+                if (name != null)
+                {
+                    using var file = File.Create(Path.Combine(root, $"{(int)style}-{name}.png"));
+                    var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap)); png.Save(file);
+                }
+                var pixels = new byte[size * size * 4];
+                bitmap.CopyPixels(pixels, size * 4, 0);
+                return pixels;
+            }
+            static int Alpha(byte[] pixels, int dx, int dy = 0) => pixels[((center + dy) * size + center + dx) * 4 + 3];
+            var neutral = Render("neutral", 0, 0);
+            int rim = style == LeftMoveAppearance.SectorCompass ? 48 : 52;
+            Check(Alpha(neutral, 12) == 0 && Alpha(neutral, rim) > 50 && Alpha(neutral, 58) == 0 &&
+                (Alpha(neutral, 0) > 0) == (style != LeftMoveAppearance.SectorCompass), "neutral has the approved transparent center, ring and pinpoint");
+            Check(neutral.SequenceEqual(Render(null, 2, 0)), "the real 2 pixel neutral zone hides all arrows");
+            var active = Render("full", 104, 0);
+            // Sample a clear patch beside the diamond/triangle or just beyond the crescent blade.
+            var (clearX, clearY) = style == LeftMoveAppearance.AuroraHelm ? (85, 0) : (57, 17);
+            foreach (var pixels in new[] { active, Render(null, 104, 0, wasd: true) })
+                for (int y = clearY - 1; y <= clearY + 1; y++)
+                    for (int x = clearX - 1; x <= clearX + 1; x++)
+                        Check(Alpha(pixels, x, y) == 0, "the area beside the pointer must stay fully transparent");
+            int tip = style switch { LeftMoveAppearance.SmokyCone => 85, LeftMoveAppearance.SectorCompass => 77, _ => 82 };
+            Check(Alpha(active, tip - 3) > 150 && Alpha(active, tip + 2) == 0 &&
+                active.SequenceEqual(Render(null, 52, 0)), "2.5x pointer reaches its reference tip and clamps at full throw");
+            var edge = Render(null, 104, 0, anchorX: 6);
+            Check(Alpha(edge, 6 - center + tip - 3) > 150 && Alpha(edge, 6 - center + tip + 2) == 0,
+                "the anchor stays at the monitor edge when the opposite half is clipped");
+            var lowDpi = Render(null, 100, 0, scale: 1);
+            Check(Alpha(lowDpi, tip / 2 - 2) > 120 && Alpha(lowDpi, tip / 2 + 2) == 0, "display DPI scales the complete arrow");
+            var partial = Render("partial", 16, -12);
+            var snapped = Render("wasd", 16, -12, wasd: true);
+            Check(!partial.SequenceEqual(snapped) && snapped.SequenceEqual(Render(null, 52, -52, wasd: true)),
+                "continuous throw and the committed keyboard octant have distinct poses");
+        }
     }
 
     private static void Render() {

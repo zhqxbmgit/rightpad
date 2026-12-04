@@ -105,7 +105,7 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         if (menus?.BeginClimbJump() == true) return ContactOwner.ClimbJump;
         if (purpose == LeftPurpose.MOVE)
         {
-            if (move.Begin(now, current.LeftMoveOutput))
+            if (move.Begin(now, current.LeftMoveOutput, current.LeftMoveSource, current.LeftMoveAppearance))
             {
                 menus?.BeginLeftTap(purpose, now);
                 return ContactOwner.Move;

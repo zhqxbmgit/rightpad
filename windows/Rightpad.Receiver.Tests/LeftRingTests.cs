@@ -34,7 +34,9 @@ internal static class LeftRingTests
         ("MOVE keyboard eight directions, re-steering, stop and Ring", () => { WasdSteering(); return Task.CompletedTask; }),
         ("MOVE keyboard overlapping owners and partial device failures", () => { WasdOwnership(); return Task.CompletedTask; }),
         ("MOVE output switches, contact cancellation and lost senders", () => { MoveOutputLifecycle(); return Task.CompletedTask; }),
+        ("MOVE appearance snapshots preserve held and locked directions", () => { MoveAppearanceSnapshot(); return Task.CompletedTask; }),
         ("MOVE output defaults, invalid files and disk-first Save", MoveOutputSettings),
+        ("MOVE system cursor steering uses physical pixels and snapshots the source on DOWN", () => { MoveDirectionSource(); return Task.CompletedTask; }),
         ("MOVE double taps cannot bridge contact, connection, or purpose loss", () => { MoveTapFences(); return Task.CompletedTask; }),
         ("MOVE Ring shares menu ownership and releases on purpose change", () => { MoveRingOwnership(); return Task.CompletedTask; }),
         ("MOVE double-tap interval saves live for fresh pairs only", MoveIntervalSave),
@@ -793,6 +795,40 @@ internal static class LeftRingTests
     private static void SetMoveOutput(Harness h, LeftMoveOutputMode mode) =>
         h.Store.Publish(h.Store.Current with { LeftMoveOutput = mode });
 
+    private static void MoveDirectionSource()
+    {
+        using var h = new Harness(move: true);
+        h.Cursor.Scale = 2;
+        h.Down();
+        h.SubmittedDisplacement.X += 10; h.Advance(20);
+        h.Store.Publish(h.Store.Current with { LeftMoveSource = LeftMoveDirectionSource.SystemCursor });
+        h.Cursor.X = -120; h.Advance(20);
+        Equal(10d, h.Left.MoveView!.OffsetX, "source change during relative hold keeps its original reference");
+        h.Up(); h.Advance(20);
+        Equal(short.MaxValue, h.PrimaryPad.Last().LeftThumbX, "source change preserves the locked output");
+
+        h.Down();
+        h.SubmittedDisplacement.Y += 500;
+        h.Cursor.X -= 2; h.Advance(20);
+        Equal((-2d, 0d), (h.Left.MoveView!.OffsetX, h.Left.MoveView.OffsetY), "two screen pixels at 200% DPI");
+        Equal(short.MaxValue, h.PrimaryPad.Last().LeftThumbX, "pinned or neutral cursor preserves the previous lock");
+        h.Cursor.X--; h.Cursor.Y -= 4; h.Advance(20);
+        var diagonal = new XboxGamepadState(LeftThumbX: -19661, LeftThumbY: 26214);
+        Equal(diagonal, h.PrimaryPad.Last(), "full normalized cursor direction from a negative desktop coordinate");
+        h.Cursor.X += 3; h.Cursor.Y += 4; h.Advance(20);
+        Equal(default(XboxGamepadState), h.PrimaryPad.Last(), "back at the opening cursor while held");
+        h.Up();
+        Equal(diagonal, h.PrimaryPad.Last(), "release at the anchor locks the last valid direction");
+        h.Down(); h.Up();
+        Equal(default(XboxGamepadState), h.PrimaryPad.Last(), "stationary tap stops");
+
+        SetMoveOutput(h, LeftMoveOutputMode.KeyboardWasd);
+        h.Down(); h.Cursor.X -= 3; h.Up();
+        Equal(("A", true), h.Keys.Edges.Last(), "the final cursor position on UP also selects WASD");
+        h.Down(); h.Cursor.Failed = true; h.Advance(20);
+        Check(h.Left.MoveView == null && h.Keys.Edges.Last() == ("A", false), "cursor read failure releases the key");
+    }
+
     private static void WasdSteering()
     {
         using var h = new Harness(move: true);
@@ -859,10 +895,10 @@ internal static class LeftRingTests
         // The settings thread can close the shared device just before a new MOVE begins.
         using var restart = new Harness(new(ModeBindingKind.Keyboard, "Q"), move: true);
         var move = new LeftMove(restart.Cursor, () => restart.SubmittedDisplacement, _ => false, restart.Mode);
-        move.Begin(restart.Now, LeftMoveOutputMode.KeyboardWasd);
+        move.Begin(restart.Now, LeftMoveOutputMode.KeyboardWasd, restart.Store.Current.LeftMoveSource, restart.Store.Current.LeftMoveAppearance);
         restart.SubmittedDisplacement.Y -= 20; move.Finish(restart.Now);
         restart.Keys.FailPress = "Q"; restart.Right(ModeContactPhase.Down);
-        move.Begin(restart.Now, LeftMoveOutputMode.KeyboardWasd);
+        move.Begin(restart.Now, LeftMoveOutputMode.KeyboardWasd, restart.Store.Current.LeftMoveSource, restart.Store.Current.LeftMoveAppearance);
         restart.SubmittedDisplacement.Y -= 20; move.Finish(restart.Now);
         Equal(2, restart.Keys.Edges.Count(edge => edge == ("W", true)), "a fresh selection of the same direction reaches the new device");
         move.Clear();
@@ -892,6 +928,30 @@ internal static class LeftRingTests
         Equal(("W", false), h.Keys.Edges.Last(), "changing purpose releases the keyboard lock");
     }
 
+    private static void MoveAppearanceSnapshot()
+    {
+        foreach (var output in Enum.GetValues<LeftMoveOutputMode>())
+        {
+            using var h = new Harness(move: true);
+            SetMoveOutput(h, output);
+            h.Down();
+            var opening = h.Left.MoveView!.Contact;
+            h.SubmittedDisplacement.Y -= 20; h.Advance(20);
+            h.Store.Publish(h.Store.Current with { LeftMoveAppearance = LeftMoveAppearance.SectorCompass });
+            h.Advance(20);
+            Check(h.Left.MoveView?.Contact == opening && opening.Appearance == LeftMoveAppearance.SmokyCone &&
+                opening.OutputMode == output, "an open MOVE keeps its selected design and output");
+            h.Up();
+            h.Store.Publish(h.Store.Current with { LeftMoveAppearance = LeftMoveAppearance.AuroraHelm });
+            h.Advance(20);
+            Check(output == LeftMoveOutputMode.KeyboardWasd ? h.Keys.Edges.SequenceEqual(new[] { ("W", true) })
+                : h.PrimaryPad.Last().LeftThumbY == short.MaxValue, "an appearance-only Save preserves the latched direction");
+            h.Down();
+            Equal(LeftMoveAppearance.AuroraHelm, h.Left.MoveView!.Contact.Appearance, "next DOWN reads the latest appearance");
+            h.Up();
+        }
+    }
+
     private static async Task MoveOutputSettings()
     {
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
@@ -902,7 +962,7 @@ internal static class LeftRingTests
             var file = new SettingsFileStore(path);
             Check(await file.SaveNowAsync(original), "seed old file");
             var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
-            json.Remove("leftMoveOutput"); json["futureSetting"] = 17;
+            json.Remove("leftMoveOutput"); json.Remove("leftMoveSource"); json.Remove("leftMoveAppearance"); json["futureSetting"] = 17;
             string bytes = json.ToJsonString(); File.WriteAllText(path, bytes);
             var legacy = SettingsFileStore.Load(path);
             Check(legacy.Settings == original && legacy.Warning == null && File.ReadAllText(path) == bytes,
@@ -914,14 +974,35 @@ internal static class LeftRingTests
             Check(store.Current == expected && store.Current.LeftPurposeName == "MOVE · 键盘 WASD" &&
                 SettingsFileStore.Load(path).Settings == expected &&
                 JsonNode.Parse(File.ReadAllText(path))!["futureSetting"]!.GetValue<int>() == 17, "selection survives reload and preserves other fields");
+            vm.LeftMoveSource = LeftMoveDirectionSource.SystemCursor;
+            Check(store.Current == expected && await vm.SaveAsync(), "source-only Save works with the right phone offline");
+            expected = expected with { LeftMoveSource = LeftMoveDirectionSource.SystemCursor };
+            Check(store.Current == expected && SettingsFileStore.Load(path).Settings == expected, "MOVE source round-trips independently of Ring navigation and WASD output");
+            foreach (var appearance in new[] { LeftMoveAppearance.SectorCompass, LeftMoveAppearance.AuroraHelm, LeftMoveAppearance.SmokyCone })
+            {
+                vm.LeftMoveAppearance = appearance;
+                Check(store.Current == expected && await vm.SaveAsync(), "appearance-only draft saves without a connected right phone");
+                expected = expected with { LeftMoveAppearance = appearance };
+                Check(store.Current == expected && SettingsFileStore.Load(path).Settings == expected, "appearance survives reload");
+            }
             var failing = new SettingsViewModel(store, new SettingsFileStore(Path.Combine(path, "invalid"))) {
-                LeftMoveOutput = LeftMoveOutputMode.XboxLeftStick };
+                LeftMoveOutput = LeftMoveOutputMode.XboxLeftStick, LeftMoveSource = LeftMoveDirectionSource.RelativeMotion,
+                LeftMoveAppearance = LeftMoveAppearance.AuroraHelm };
             Check(!await failing.SaveAsync() && store.Current == expected, "failed Save leaves the committed output in force");
             foreach (JsonNode? invalid in new JsonNode?[] { 19, "W", new JsonObject(), null })
             {
                 json["leftMoveOutput"] = invalid; File.WriteAllText(path, json.ToJsonString());
                 var result = SettingsFileStore.Load(path);
                 Check(result.Warning != null && result.Settings == original, "an invalid output falls back to stick without resetting other fields");
+                json.Remove("leftMoveOutput");
+                json["leftMoveSource"] = invalid?.DeepClone(); File.WriteAllText(path, json.ToJsonString());
+                result = SettingsFileStore.Load(path);
+                Check(result.Warning != null && result.Settings == original, "an invalid source falls back to relative motion without resetting other fields");
+                json.Remove("leftMoveSource");
+                json["leftMoveAppearance"] = invalid?.DeepClone(); File.WriteAllText(path, json.ToJsonString());
+                result = SettingsFileStore.Load(path);
+                Check(result.Warning != null && result.Settings == original, "an invalid design falls back to 13 independently");
+                json.Remove("leftMoveAppearance");
             }
         }
         finally { File.Delete(path); }

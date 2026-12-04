@@ -128,6 +128,20 @@ internal sealed class SettingsFileStore(string path)
                     settings = settings with { LeftMoveOutput = (LeftMoveOutputMode)value };
                 else fallback = true;
             }
+            if (root.TryGetProperty("leftMoveSource", out var moveSource))
+            {
+                if (moveSource.ValueKind == JsonValueKind.Number && moveSource.TryGetInt32(out int value) &&
+                    Enum.IsDefined((LeftMoveDirectionSource)value))
+                    settings = settings with { LeftMoveSource = (LeftMoveDirectionSource)value };
+                else fallback = true;
+            }
+            if (root.TryGetProperty("leftMoveAppearance", out var moveAppearance))
+            {
+                if (moveAppearance.ValueKind == JsonValueKind.Number && moveAppearance.TryGetInt32(out int value) &&
+                    Enum.IsDefined((LeftMoveAppearance)value))
+                    settings = settings with { LeftMoveAppearance = (LeftMoveAppearance)value };
+                else fallback = true;
+            }
             if (root.TryGetProperty("leftFaceButton", out var left))
             {
                 if (left.ValueKind == JsonValueKind.Number && left.TryGetUInt16(out var value) &&

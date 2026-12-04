@@ -5,6 +5,8 @@ namespace Rightpad.Receiver;
 
 internal enum LeftPurpose { A = 1, B = 2, X = 4, Y = 8, MOVE = 16, Custom = 32 }
 internal enum LeftMoveOutputMode { XboxLeftStick = 0, KeyboardWasd = 1 }
+internal enum LeftMoveDirectionSource { RelativeMotion = 0, SystemCursor = 1 }
+internal enum LeftMoveAppearance { SmokyCone = 13, SectorCompass = 16, AuroraHelm = 17 }
 internal enum LeftDoubleTapAction { Ring = 0, FnLayer = 1 }
 internal enum LeftRingNavigationMode { SystemCursor = 0, RelativeMotion = 1 }
 internal enum DrivingOutput { XboxLeftStickX, KeyboardAD }
@@ -66,6 +68,8 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
     public XboxGamepadButtons LeftFaceButton { get; init; } = XboxGamepadButtons.X;
     public bool LeftMoveEnabled { get; init; }
     public LeftMoveOutputMode LeftMoveOutput { get; init; } = LeftMoveOutputMode.XboxLeftStick;
+    public LeftMoveDirectionSource LeftMoveSource { get; init; } = LeftMoveDirectionSource.RelativeMotion;
+    public LeftMoveAppearance LeftMoveAppearance { get; init; } = LeftMoveAppearance.SmokyCone;
     public bool LeftCustomEnabled { get; init; }
     public LeftButtonBinding LeftCustomBinding { get; init; } = new();
     [JsonPropertyName("leftMoveDoubleTapIntervalMs")]
@@ -82,8 +86,8 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
     };
     internal string LeftBeaconLabel => LeftPurpose is LeftPurpose.MOVE or LeftPurpose.Custom
         ? LeftPurposeName : "当前按键 " + LeftFaceButton;
-    private bool ValidLeftHand => IsFaceButton(LeftFaceButton) && Enum.IsDefined(LeftMoveOutput) &&
-        LeftCustomBinding?.IsValid == true && LeftRing?.IsValid == true && Enum.IsDefined(LeftDoubleTapAction) &&
+    private bool ValidLeftHand => IsFaceButton(LeftFaceButton) && Enum.IsDefined(LeftMoveOutput) && Enum.IsDefined(LeftMoveSource) &&
+        Enum.IsDefined(LeftMoveAppearance) && LeftCustomBinding?.IsValid == true && LeftRing?.IsValid == true && Enum.IsDefined(LeftDoubleTapAction) &&
         LeftDoubleTapIntervalMs is >= MinLeftDoubleTapIntervalMs and <= MaxLeftDoubleTapIntervalMs;
     internal static bool IsFaceButton(XboxGamepadButtons button) =>
         button is XboxGamepadButtons.A or XboxGamepadButtons.B or XboxGamepadButtons.X or XboxGamepadButtons.Y;

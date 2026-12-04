@@ -208,6 +208,26 @@ internal sealed class SettingsViewModel : ObservableModel
             Changed(nameof(LeftMoveOutput));
         }
     }
+    public LeftMoveDirectionSource LeftMoveSource
+    {
+        get => draftSettings.LeftMoveSource;
+        set
+        {
+            if (!CanEditSettings || value == LeftMoveSource || !Enum.IsDefined(value)) return;
+            UpdateDraft(draftSettings with { LeftMoveSource = value });
+            Changed(nameof(LeftMoveSource));
+        }
+    }
+    public LeftMoveAppearance LeftMoveAppearance
+    {
+        get => draftSettings.LeftMoveAppearance;
+        set
+        {
+            if (!CanEditSettings || value == LeftMoveAppearance || !Enum.IsDefined(value)) return;
+            UpdateDraft(draftSettings with { LeftMoveAppearance = value });
+            Changed(nameof(LeftMoveAppearance));
+        }
+    }
     public LeftDoubleTapAction LeftDoubleTapAction
     {
         get => draftSettings.LeftDoubleTapAction;
@@ -317,6 +337,7 @@ internal sealed class SettingsViewModel : ObservableModel
         var rightSettings = snapshot with { Driving = committedSettings.Driving, LeftFaceButton = committedSettings.LeftFaceButton,
             LeftCustomEnabled = committedSettings.LeftCustomEnabled, LeftCustomBinding = committedSettings.LeftCustomBinding,
             LeftMoveEnabled = committedSettings.LeftMoveEnabled, LeftMoveOutput = committedSettings.LeftMoveOutput,
+            LeftMoveSource = committedSettings.LeftMoveSource, LeftMoveAppearance = committedSettings.LeftMoveAppearance,
             LeftRing = committedSettings.LeftRing, LeftDoubleTapAction = committedSettings.LeftDoubleTapAction,
             LeftDoubleTapIntervalMs = committedSettings.LeftDoubleTapIntervalMs };
         bool checkGeometry = (rightSettings with {

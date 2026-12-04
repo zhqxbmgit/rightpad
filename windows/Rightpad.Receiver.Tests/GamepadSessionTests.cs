@@ -478,8 +478,23 @@ internal static class GamepadSessionTests
                 await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
                 await Swipe("swipe-up"); await Stick(short.MaxValue);
                 await Send("left-cancel"); await Stick(0);
+                settings.Publish(settings.Current with { LeftMoveSource = LeftMoveDirectionSource.SystemCursor });
+                await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
+                int beforeCursorSwipe = mouse.Events.Count;
+                await Swipe("swipe-right");
+                await RuntimeTests.Until(() => mouse.Events.Skip(beforeCursorSwipe).Any(e => e.Kind == "move" && e.X > 0));
+                await Stick(0);
+                cursor.Y -= 12;
+                await Stick(short.MaxValue);
+                await RuntimeTests.Until(() => runtime.LeftMoveView is { OffsetX: 0, OffsetY: -12 });
+                await Send("left-up"); await RuntimeTests.Until(() => runtime.LeftMoveView == null);
+                cursor.Y += 12;
+                await Stick(short.MaxValue);
+                await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);
+                await Send("left-up"); await Stick(0);
+                Console.WriteLine($"PASS {profile}: system cursor MOVE ignores relative output at a pinned cursor, follows cursor displacement, locks and stops");
                 // Keep the simulated system cursor fixed for both Ring entry paths.
-                settings.Publish(settings.Current with { LeftRing = new() {
+                settings.Publish(settings.Current with { LeftMoveSource = LeftMoveDirectionSource.RelativeMotion, LeftRing = new() {
                     NavigationMode = LeftRingNavigationMode.RelativeMotion,
                     Slots = new() { Top = new(ModeBindingKind.Gamepad, "X") } } });
                 await Send("left-down"); await RuntimeTests.Until(() => runtime.LeftMoveView != null);

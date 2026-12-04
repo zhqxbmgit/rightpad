@@ -108,6 +108,15 @@ internal static class DockWorkspaceTests
             Check(popup.IsOpen && output.Items.Count == 2, "styled MOVE dropdown opens with both choices");
             output.IsDropDownOpen = false;
             output.SelectedValue = LeftMoveOutputMode.KeyboardWasd;
+            var source = (ComboBox)left.FindName("MoveSource");
+            Check(source.IsVisible && source.Items.Count == 2 && Equals(source.SelectedValue, LeftMoveDirectionSource.RelativeMotion),
+                "MOVE has an independent source selector with the existing relative behavior selected");
+            source.SelectedValue = LeftMoveDirectionSource.SystemCursor;
+            var appearance = (ComboBox)left.FindName("MoveAppearance");
+            Check(appearance.IsVisible && appearance.Items.Cast<ComboBoxItem>().Select(i => i.Content).SequenceEqual(
+                new[] { "13 · 烟熏光锥环", "16 · 八片光环罗盘", "17 · 极光双弧舵" }) &&
+                Equals(appearance.SelectedValue, LeftMoveAppearance.SmokyCone), "all three final MOVE designs are selectable");
+            appearance.SelectedValue = LeftMoveAppearance.AuroraHelm;
             Flush();
             Go(ReceiverPage.Overview);
             Check(store.Current == baseline && settings.HasUnsavedChanges && !File.Exists(path), "navigation preserves the draft without publishing");
@@ -115,7 +124,8 @@ internal static class DockWorkspaceTests
             Check(summary.Text.Contains("Xbox"), "overview shows committed output while WASD is a draft");
             Click(FindButton("SaveSettings"));
             WaitFor(() => !settings.IsSaving);
-            Check(SettingsFileStore.Load(path).Settings == (baseline with { LeftMoveOutput = LeftMoveOutputMode.KeyboardWasd }) &&
+            Check(SettingsFileStore.Load(path).Settings == (baseline with { LeftMoveOutput = LeftMoveOutputMode.KeyboardWasd,
+                LeftMoveSource = LeftMoveDirectionSource.SystemCursor, LeftMoveAppearance = LeftMoveAppearance.AuroraHelm }) &&
                 summary.Text.Contains("WASD"), "global Save writes the selected change and refreshes the overview");
             Click(FindButton("OpenRightHand"));
             Check(model.CurrentPage == ReceiverPage.Controls && host.Content is ControlsView, "right berth opens the combined tap and Mode editor");

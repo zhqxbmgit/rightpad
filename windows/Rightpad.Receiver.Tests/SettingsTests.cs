@@ -63,10 +63,12 @@ internal static class SettingsTests
         await store.FlushAsync();
         Equal(value, SettingsFileStore.Load(files.PathName).Settings, "round trip");
         using var doc = JsonDocument.Parse(File.ReadAllText(files.PathName));
-        Equal(21, doc.RootElement.EnumerateObject().Count(), "known settings including driving preferences");
+        Equal(23, doc.RootElement.EnumerateObject().Count(), "known settings including MOVE appearance");
         Equal(25d, doc.RootElement.GetProperty("driving").GetProperty("fullTravelDp").GetDouble(), "default analog travel");
         Equal((int)LeftDoubleTapAction.Ring, doc.RootElement.GetProperty("leftDoubleTapAction").GetInt32(), "default double-tap action");
         Equal((int)LeftMoveOutputMode.XboxLeftStick, doc.RootElement.GetProperty("leftMoveOutput").GetInt32(), "default MOVE output");
+        Equal((int)LeftMoveDirectionSource.RelativeMotion, doc.RootElement.GetProperty("leftMoveSource").GetInt32(), "default MOVE direction source");
+        Equal(13, doc.RootElement.GetProperty("leftMoveAppearance").GetInt32(), "default MOVE design number");
         Check(!doc.RootElement.GetProperty("leftCustomEnabled").GetBoolean() &&
             doc.RootElement.GetProperty("leftCustomBinding").GetProperty("key").GetString() == "", "custom button defaults to inactive");
         Check(!doc.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "there is no saved standalone Ring switch");
@@ -402,7 +404,7 @@ internal static class SettingsTests
             using var saved = JsonDocument.Parse(File.ReadAllText(files.PathName));
             Check(!saved.RootElement.TryGetProperty("motionCadenceHz", out _),
                 $"legacy cadence {legacyCadence} removed on normal save");
-            Equal(21, saved.RootElement.EnumerateObject().Count(), "saved schema includes driving preferences");
+            Equal(23, saved.RootElement.EnumerateObject().Count(), "saved schema includes MOVE appearance");
             Check(!saved.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "legacy save uses the shared Ring settings");
             Equal("M_R1", saved.RootElement.GetProperty("touchMode").GetString(), "legacy cadence cannot restore M-F1");
         }
