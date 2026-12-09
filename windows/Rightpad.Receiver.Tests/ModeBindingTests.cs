@@ -90,7 +90,7 @@ internal static class ModeBindingTests
     }
     private static void Mappings() {
         var keys=ModeKeys.All;Check(keys.Select(k=>(k.Kind,k.Id)).Distinct().Count()==keys.Count,"IDs unique");
-        Check(keys.Count(k=>k.Kind==ModeBindingKind.Gamepad)==16,"all gamepad mappings");
+        Check(keys.Count(k=>k.Kind==ModeBindingKind.Gamepad)==24,"all gamepad mappings");
         foreach(var name in new[]{"A","Z","0","9","F1","F24","LeftCtrl","RightCtrl","LeftAlt","RightAlt","LeftShift","RightShift","LeftWin","RightWin","Numpad0","NumpadEnter","Print Screen","Pause"}) Check(keys.Any(k=>k.Id==name),"missing "+name);
         Check(keys.Single(k=>k.Id=="NumpadEnter").ScanCode==0xE01C && keys.Single(k=>k.Id=="Enter").ScanCode==0,"keypad enter distinct");
         foreach(var k in keys.Where(k=>k.Kind==ModeBindingKind.Gamepad)) {
@@ -99,6 +99,27 @@ internal static class ModeBindingTests
         var b=new XboxGamepadState(XboxGamepadButtons.B,100,200);var mode=new XboxGamepadState(XboxGamepadButtons.B|XboxGamepadButtons.X,255,0);
         Check(ModeKeys.Merge(b,mode)==new XboxGamepadState(XboxGamepadButtons.B|XboxGamepadButtons.X,255,200),"OR and trigger max");
         Check(ModeKeys.Merge(b,default)==b && ModeKeys.Merge(default,mode)==mode,"independent release");
+        foreach (var (id, expected) in new (string, XboxGamepadState)[] {
+            ("LSUp", new(LeftThumbY: 32767)), ("LSDown", new(LeftThumbY: -32768)),
+            ("LSLeft", new(LeftThumbX: -32768)), ("LSRight", new(LeftThumbX: 32767)),
+            ("RSUp", new(RightThumbY: 32767)), ("RSDown", new(RightThumbY: -32768)),
+            ("RSLeft", new(RightThumbX: -32768)), ("RSRight", new(RightThumbX: 32767)) })
+        {
+            var binding = new ModeBinding(ModeBindingKind.Gamepad, id, ModePressBehavior.Toggle);
+            Check(binding.IsValid && binding.Selected?.Gamepad == expected, "axis mapping " + id);
+            using var h = new Harness(binding);
+            h.Down(); h.Up(); h.Advance(30);
+            Check(h.Session.Held && h.States.Last() == expected, "toggle keeps " + id);
+            h.Down();
+            Check(!h.Session.Held && h.States.Last() == default, "toggle releases " + id);
+        }
+        var lockedMove = new XboxGamepadState(XboxGamepadButtons.B, LeftThumbY: 23000);
+        var rightStick = new XboxGamepadState(RightThumbX: short.MaxValue);
+        var both = ModeKeys.Merge(lockedMove, rightStick);
+        Check(both == (lockedMove with { RightThumbX = short.MaxValue }), "one source per stick");
+        Check(ModeKeys.Merge(both, new(LeftThumbX: short.MinValue)) ==
+            (both with { LeftThumbX = short.MinValue, LeftThumbY = 0 }), "cardinal overrides older vector");
+        Check(ModeKeys.Merge(lockedMove, default) == lockedMove, "binding release preserves MOVE");
     }
     private static void Save() {
         string root=Path.Combine(Path.GetTempPath(),"rightpad-mode-"+Guid.NewGuid());Directory.CreateDirectory(root);
@@ -109,8 +130,11 @@ internal static class ModeBindingTests
         Check(store.Current.ModeControl==new ModeBinding() && vm.CanSave,"draft only");
         Check(vm.SaveAsync().GetAwaiter().GetResult(),"save");Check(store.Current.ModeControl==new ModeBinding(ModeBindingKind.Keyboard,"RightAlt",ModePressBehavior.Toggle),"atomic binding and behavior");
         Check(SettingsFileStore.Load(path).Settings.ModeControl==store.Current.ModeControl && File.ReadAllText(path).Contains("vendorNote"),"roundtrip unknown preservation");
+        vm.Mode.Select(ModeBindingKind.Gamepad, "RSLeft");
+        Check(vm.SaveAsync().GetAwaiter().GetResult() && SettingsFileStore.Load(path).Settings.ModeControl ==
+            new ModeBinding(ModeBindingKind.Gamepad, "RSLeft", ModePressBehavior.Toggle), "stick binding round trip");
         string blocked=Path.Combine(root,"blocked");Directory.CreateDirectory(blocked);
         var failing=new SettingsViewModel(store,new SettingsFileStore(blocked));failing.Mode.Select(ModeBindingKind.Gamepad,"RT");
-        Check(!failing.SaveAsync().GetAwaiter().GetResult() && store.Current.ModeControl.Kind==ModeBindingKind.Keyboard && failing.HasUnsavedChanges,"failed save no publish");
+        Check(!failing.SaveAsync().GetAwaiter().GetResult() && store.Current.ModeControl.Key=="RSLeft" && failing.HasUnsavedChanges,"failed save no publish");
     }
 }

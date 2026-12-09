@@ -155,6 +155,16 @@ internal static class ModeKeys
             keys.Add(new(ModeBindingKind.Gamepad,k.Item1,k.Item2,"手柄",Gamepad:new(k.Item3)));
         keys.Add(new(ModeBindingKind.Gamepad,"LT","LT（全按 / 零）","手柄",Gamepad:new(LeftTrigger:255)));
         keys.Add(new(ModeBindingKind.Gamepad,"RT","RT（全按 / 零）","手柄",Gamepad:new(RightTrigger:255)));
+        foreach (var (id, name, state) in new (string, string, XboxGamepadState)[] {
+            ("LSUp",    "左摇杆 ↑ 上", new(LeftThumbY: short.MaxValue)),
+            ("LSDown",  "左摇杆 ↓ 下", new(LeftThumbY: short.MinValue)),
+            ("LSLeft",  "左摇杆 ← 左", new(LeftThumbX: short.MinValue)),
+            ("LSRight", "左摇杆 → 右", new(LeftThumbX: short.MaxValue)),
+            ("RSUp",    "右摇杆 ↑ 上", new(RightThumbY: short.MaxValue)),
+            ("RSDown",  "右摇杆 ↓ 下", new(RightThumbY: short.MinValue)),
+            ("RSLeft",  "右摇杆 ← 左", new(RightThumbX: short.MinValue)),
+            ("RSRight", "右摇杆 → 右", new(RightThumbX: short.MaxValue)) })
+            keys.Add(new(ModeBindingKind.Gamepad, id, name, "手柄", Gamepad: state));
         // Single-binding mouse buttons: stable Ids, one physical button per binding.
         foreach (var (id,name,button) in new[] {
             ("left","鼠标左键",ModeMouseButton.Left),("right","鼠标右键",ModeMouseButton.Right),("middle","鼠标中键（滚轮按下）",ModeMouseButton.Middle) })
@@ -168,6 +178,13 @@ internal static class ModeKeys
         kind is ModeBindingKind.Unbound or ModeBindingKind.Keyboard or ModeBindingKind.Gamepad or ModeBindingKind.Driving or ModeBindingKind.Climb;
     internal static bool IsClimbKind(ModeBindingKind kind) =>
         kind is ModeBindingKind.Unbound or ModeBindingKind.Keyboard or ModeBindingKind.Gamepad or ModeBindingKind.Climb;
-    public static XboxGamepadState Merge(XboxGamepadState a, XboxGamepadState b) => a with {
-        Buttons = a.Buttons | b.Buttons, LeftTrigger = Math.Max(a.LeftTrigger,b.LeftTrigger), RightTrigger = Math.Max(a.RightTrigger,b.RightTrigger) };
+    // Each stick has its own owner. A higher-priority active vector overrides
+    // both coordinates, so an older direction cannot skew a cardinal press.
+    public static XboxGamepadState Merge(XboxGamepadState a, XboxGamepadState b)
+    {
+        var left = b.LeftThumbX != 0 || b.LeftThumbY != 0 ? b : a;
+        var right = b.RightThumbX != 0 || b.RightThumbY != 0 ? b : a;
+        return new(a.Buttons | b.Buttons, Math.Max(a.LeftTrigger, b.LeftTrigger), Math.Max(a.RightTrigger, b.RightTrigger),
+            left.LeftThumbX, left.LeftThumbY, right.RightThumbX, right.RightThumbY);
+    }
 }

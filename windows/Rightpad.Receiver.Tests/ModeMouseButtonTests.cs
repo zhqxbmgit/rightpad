@@ -169,6 +169,10 @@ internal static class ModeMouseButtonTests
                 keys.SelectedItem = items[1];
                 Check(model.Mode.Draft == new ModeBinding(ModeBindingKind.Mouse, "right"), "picking the right button edits the draft");
                 Check(store.Current.ModeControl == new ModeBinding(), "picker never publishes without Save");
+                groups.SelectedItem = "Xbox 360 手柄";
+                keys.SelectedItem = keys.Items.Cast<ModeKey>().Single(k => k.Id == "RSLeft");
+                Check(model.Mode.Draft == new ModeBinding(ModeBindingKind.Gamepad, "RSLeft"),
+                    "picking a stick direction from the same dropdown edits the binding");
                 var slot = new ModeActionPicker("菜单槽位");
                 Check(!((ComboBox)slot.Children[0]).Items.Contains("鼠标"), "Ring slots exclude mouse");
             }

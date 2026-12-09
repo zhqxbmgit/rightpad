@@ -305,7 +305,7 @@ internal static class LeftRingTests
         var keys = ModeKeys.LeftButtons;
         Equal(keys.Count, keys.Select(k => (k.Kind, k.Id)).Distinct().Count(), "unique device and key pairs");
         Check(keys.Count(k => k.Kind == ModeBindingKind.Keyboard) == 123 && keys.Count(k => k.Kind == ModeBindingKind.Mouse) == 5 &&
-            keys.Count(k => k.Kind == ModeBindingKind.Gamepad) == 17, "keyboard catalog, five-button mouse and the shared Xbox");
+            keys.Count(k => k.Kind == ModeBindingKind.Gamepad) == 25, "keyboard catalog, five-button mouse and the shared Xbox");
         // Local mode actions have their own single/double-tap tests and do not pulse a device.
         foreach (var key in keys.Where(k => !k.IsModeSwitch))
         {

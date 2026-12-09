@@ -962,9 +962,11 @@ internal static class ModeMenuTests
             visibleKeys.AddRange(key.Items.Cast<ModeKey>());
         }
         Check(visibleKeys.Count(k => k.Kind == ModeBindingKind.Keyboard) == 83 &&
-            visibleKeys.Count(k => k.Kind == ModeBindingKind.Gamepad) == 17 &&
+            visibleKeys.Count(k => k.Kind == ModeBindingKind.Gamepad) == 25 &&
+            visibleKeys.Count(k => k.Gamepad.LeftThumbX != 0 || k.Gamepad.LeftThumbY != 0) == 4 &&
+            visibleKeys.Count(k => k.Gamepad.RightThumbX != 0 || k.Gamepad.RightThumbY != 0) == 4 &&
             visibleKeys.Count(k => k.Kind == ModeBindingKind.Gamepad && k.Id.StartsWith("Dpad")) == 4,
-            "83 keyboard keys and the complete Xbox group, including its four D-pad directions");
+            "83 keyboard keys and the complete Xbox group, including both sticks and the D-pad");
         Check(panel.Visibility == Visibility.Visible && key.Items.Count == 5 && !vm.CanSave,
             "the inline picker asks for a key before applying");
         key.SelectedItem = key.Items.Cast<ModeKey>().Single(k => k.Id == "x2");
