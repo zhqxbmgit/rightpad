@@ -1,4 +1,8 @@
-# GAMEPAD_STATE v2 (current Phases 3–6B contract)
+# 共享 Xbox 360 与左手接触协议
+
+[协议目录](README.md#协议速查) · [共享输出与释放](INPUT_STATE_TRANSITIONS.md#共享输出) · [左手设置](RECEIVER_UI.md)
+
+右手屏幕手柄状态用 type 5，三星接触用 type 11。两条序列独立。M、Ring、驾驶、攀爬的绑定由 Windows 解释。旧文中的 B/X 表示包含兼容字段的阶段，当前手机只有 B、M 和普通触控板。
 
 ## Left-hand contact stream (2026-11-26)
 
@@ -9,7 +13,7 @@ installation waits for role selection before discovery. An existing
 right-hand layout selects the right-hand startup path on upgrade. Role choice
 is local to the phone. Right-hand Settings and the left-hand system Back menu
 allow changing it on Android 14 and later. In the Receiver's left-hand page,
-Save selects Xbox A, B, X, Y or MOVE for the full-screen button. The default is
+Save selects Xbox A, B, X, Y, MOVE or a custom binding for the full-screen button. The default is
 X. Each accepted face press keeps its binding until release. Page navigation is
 independent of either phone's input.
 
@@ -46,11 +50,12 @@ after the Android host suite compiles the two production senders.
 The Receiver's **左手 → MOVE → MOVE 输出模式** setting selects the shared Xbox 360
 left stick (default for existing files) or the shared HID keyboard's WASD keys.
 Both use the same contact packets. The Receiver anchors its non-activating overlay at the real Windows cursor on
-DOWN and snapshots the right-hand mouse's cumulative submitted X/Y counts.
-While held it samples both totals together at up to 60 Hz and once more on confirmed UP.
-The difference from the DOWN totals drives the overlay knob and the selected output, including
-when a game pins the cursor. The mouse continues to receive its normal relative reports.
-Beyond a radius of two mouse counts, stick mode writes a full-magnitude
+DOWN. The saved direction source applies at the next DOWN. The default uses the
+difference in cumulative submitted mouse counts since DOWN, even if a game pins
+the cursor. The system cursor option uses physical screen pixels from the anchor
+and depends on actual cursor movement. The receiver samples at up to 60 Hz and
+once more on confirmed UP. The mouse continues to receive its normal relative reports.
+Beyond a radius of two counts or two physical pixels, stick mode writes a full-magnitude
 direction (positive Y is up). Keyboard mode selects one of eight equal sectors.
 Up, left, down and right hold W, A, S and D respectively. A diagonal holds its two
 adjacent keys. Turning releases obsolete keys before pressing new ones. A key also
@@ -74,7 +79,9 @@ The saved face selection is preserved separately from the MOVE option.
 
 ### Left-hand Ring
 
-The current left purpose also opens the Ring on a qualifying double tap.
+The saved double-tap action selects either Ring or [FN](SCREEN_CONTROLS.md).
+The following describes Ring. Ordinary custom buttons follow the face button timing.
+For driving and climbing switches, a short first tap waits for the double-tap window.
 
 - With **A, B, X or Y**, the first DOWN presses the face button immediately.
   Its matching UP releases it. If the first press lasted at most 300 ms and
@@ -93,8 +100,8 @@ normally. A contact gap, canceled or expired hold, invalid MOVE sample,
 connection loss, saved purpose change, or opening the right Ring clears the
 incomplete pair.
 
-The same slot editor is available for all five choices. Each of the six slots
-can bind a keyboard key or an Xbox button or trigger. The common Save persists
+The slot editor is shared across left-hand purposes. A slot may be unbound
+or select a keyboard key, Xbox action including stick directions, driving or climbing. The common Save persists
 the slots, size and navigation mode under `leftRing`. Old standalone menu
 settings keep their slots, size and saved face selection. The retired `enabled`
 flag is removed on Save.
@@ -127,7 +134,9 @@ effect on the next opening. Changing the saved left purpose, losing the left
 lease or retiring its route clears the pending menu or held left action. Both
 entries use the existing type 11 phases.
 
-2026-10-17 addition: Receiver-local Mode contributes independently to the same
+### Earlier two-source integration (2026-10-17)
+
+At that stage, Receiver-local Mode contributes independently to the same
 single Xbox360 device. Android type5 remains the original complete Screen
 Controls state; Mode contact facts arrive in independent type8. Runtime unions
 buttons and takes the maximum LT/RT values from the two contributions before

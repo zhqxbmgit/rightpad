@@ -45,6 +45,9 @@ final class UdpTouchSender implements Closeable {
     private volatile boolean resyncRequired;
     private Pending retiredTouchCancel;
     private long activeDown = -1;
+    // UP ends UI sampling immediately. Keep the release identity under touchEdgeGate
+    // until a socket send succeeds or a newer ordinary DOWN supersedes it.
+    private long pendingUpSession = -1;
     // The UI never waits for socket I/O to publish an ordinary DOWN or UP.
     private final Object touchEdgeGate = new Object();
     private volatile DrivingContactProtocol.Edge drivingEdge = DrivingContactProtocol.EMPTY;
@@ -72,11 +75,13 @@ final class UdpTouchSender implements Closeable {
     }
     private void cancelTouchLocked() {
         synchronized (touchEdgeGate) {
-            if(closed || closing || activeSession<0 || route.endpoint==null) return;
-            cancellation=new TouchCancellation(route.runId,activeSession,activeDown,nextSequence++,System.nanoTime());
+            long session = activeSession >= 0 ? activeSession : pendingUpSession;
+            if(closed || closing || session<0 || route.endpoint==null) return;
+            cancellation=new TouchCancellation(route.runId,session,activeDown,nextSequence++,System.nanoTime());
             cancelledThrough=cancellation.sequence;
-            drivingEdge = new DrivingContactProtocol.Edge(2, cancellation.sequence, activeSession);
-            activeSession=-1; pending.clear();
+            drivingEdge = new DrivingContactProtocol.Edge(2, cancellation.sequence, session);
+            activeSession = pendingUpSession = -1;
+            pending.clear();
         }
     }
     private void retireTouchLocked() {
@@ -95,6 +100,7 @@ final class UdpTouchSender implements Closeable {
     private GamepadSendState gamepad = new GamepadSendState();
     private volatile ModeContactStream mode = new ModeContactStream();
     private Pending retiredModeCancel;
+    private boolean pauseModeCancelPending;
     private ModeFixedRegions.Geometry modeGeometry;
     void modeGeometry(ModeFixedRegions.Geometry geometry) {
         synchronized(sendGate) { modeGeometry=geometry;mode.geometry(geometry); }
@@ -159,18 +165,13 @@ final class UdpTouchSender implements Closeable {
         synchronized(sendGate) { if(!closed && !closing && foreground && reply!=null && reply.run()==route.runId) mode.reply(reply,System.nanoTime()); }
         thread.interrupt();
     }
-    boolean modeDown() {
-        boolean accepted;
-        synchronized(sendGate) { accepted=canCapture() && mode.down(System.nanoTime()); }
-        thread.interrupt();return accepted;
-    }
     void modeUp() { synchronized(sendGate) {mode.up();} thread.interrupt(); }
     void modeCancel() { synchronized(sendGate) {mode.cancel();} thread.interrupt(); }
     // Transport mirror of ScreenControlRouter's authoritative UI state, guarded by sendGate.
     private int latestProfile;
     private long profileSequence;
     private boolean profilePending = true;
-    private Pending retiredGamepadNeutral; // The only old-route traffic permitted: a best-effort final Neutral.
+    private Pending retiredGamepadNeutral;
     private long nextSequence;
     private long activeSession = -1;
     private boolean controlRequests;
@@ -202,14 +203,24 @@ final class UdpTouchSender implements Closeable {
         thread = new Thread(this::sendLoop, "RightpadUdpSender");
         thread.start();
     }
-    String getReceiverAddress() { return route.endpoint == null ? null : route.endpoint.getAddress().getHostAddress(); }
-    int getReceiverPort() { return route.endpoint == null ? 0 : route.endpoint.getPort(); }
     boolean hasTarget() { return route.endpoint != null; }
     boolean canCapture() { return !closed && !closing && foreground && route.endpoint != null && cancellation==null && !resyncRequired; }
-    long runIdForTest() { return route.runId; }
     long getSenderRunId() { return route.runId; }
     void setUpObserver(UpObserver observer) { upObserver = observer; }
     int queuedForTest() { return pending.size(); }
+
+    // Capture the old route under sendGate. Only the worker sends these final releases.
+    private void retireGamepadLocked() {
+        if (route.endpoint == null || !gamepad.used()) return;
+        GamepadSendState.Packet neutral = gamepad.retire();
+        retiredGamepadNeutral = new Pending(route, GamepadProtocol.encode(route.runId, neutral.sequence(), neutral.submission()));
+    }
+    private void retireModeLocked() {
+        pauseModeCancelPending = false;
+        mode.cancel();
+        byte[] cancel = mode.claim(route.runId, System.nanoTime());
+        if (route.endpoint != null && cancel != null) retiredModeCancel = new Pending(route, cancel);
+    }
 
     // UI thread only, after TouchCaptureView.stopCapture. Identity changes also force a new run.
     void setTarget(InetSocketAddress target) {
@@ -217,14 +228,9 @@ final class UdpTouchSender implements Closeable {
         synchronized (sendGate) {
             if (closed || closing) return;
             retireTouchLocked();
-            if (route.endpoint != null && gamepad.used()) {
-                GamepadSendState.Packet neutral = gamepad.retire();
-                retiredGamepadNeutral = new Pending(route, GamepadProtocol.encode(route.runId, neutral.sequence(), neutral.submission()));
-            }
+            retireGamepadLocked();
             gamepad = new GamepadSendState();
-            mode.cancel();
-            byte[] cancel=mode.claim(route.runId,System.nanoTime());
-            if(route.endpoint!=null && cancel!=null) retiredModeCancel=new Pending(route,cancel);
+            retireModeLocked();
             mode=new ModeContactStream();
             mode.geometry(modeGeometry);
             pending.clear();
@@ -266,8 +272,14 @@ final class UdpTouchSender implements Closeable {
         nextSequence++;
         if (first.action == TouchSample.Action.UP && upObserver != null)
             upObserver.submitted(current.runId, first.sessionId, sequence);
-        if (first.action == TouchSample.Action.DOWN) { activeSession = first.sessionId; activeDown=sequence; }
-        if (first.action == TouchSample.Action.UP) activeSession = -1;
+        if (first.action == TouchSample.Action.DOWN) {
+            activeSession = first.sessionId;
+            activeDown = sequence;
+            pendingUpSession = -1;
+        } else if (first.action == TouchSample.Action.UP) {
+            pendingUpSession = activeSession;
+            activeSession = -1;
+        }
         if (first.action != TouchSample.Action.MOVE)
             drivingEdge = new DrivingContactProtocol.Edge(first.action == TouchSample.Action.DOWN ? 1 : 2, sequence, first.sessionId);
         enqueue(new Pending(current, bytes));
@@ -286,9 +298,17 @@ final class UdpTouchSender implements Closeable {
             if(!enabled) cancelTouchLocked();
             // A targetless route cannot drain gamepad work; keep its wait deadline idle.
             if (!enabled && route.endpoint != null) gamepad.change(GamepadStateSubmission.safety(), System.nanoTime());
-            if(!enabled) mode.cancel();
+            if (enabled) {
+                pauseModeCancelPending = false;
+                requestAt = 0;
+                profilePending = true;
+            } else if (foreground) {
+                // The reply listener stops on pause. Keep the generation fenced for
+                // resume, but give the worker only one chance to send while paused.
+                mode.cancel();
+                pauseModeCancelPending = route.endpoint != null;
+            }
             foreground = enabled;
-            if (enabled) { requestAt = 0; profilePending = true; }
             heartbeat.setEnabled(enabled && route.endpoint != null, System.nanoTime());
             if (!enabled) { pending.clear(); activeSession = -1; layoutResponse = null; drivingQuery = null; }
         }
@@ -321,103 +341,21 @@ final class UdpTouchSender implements Closeable {
             while (!closed) {
                 long wait;
                 synchronized (sendGate) {
-                    if(retiredTouchCancel!=null) {
-                        try {sendOperation.send(senderSocket,new DatagramPacket(retiredTouchCancel.bytes,retiredTouchCancel.bytes.length,retiredTouchCancel.route.endpoint));}
-                        catch(IOException exception) {Log.w(TAG,"retired_touch_cancel_failed");}
-                        retiredTouchCancel=null;
-                    }
-                    if (retiredGamepadNeutral != null) {
-                        sendGamepad(senderSocket, retiredGamepadNeutral, 3);
-                        retiredGamepadNeutral = null;
-                    }
-                    if(retiredModeCancel!=null) {
-                        try {senderSocket.send(new DatagramPacket(retiredModeCancel.bytes,retiredModeCancel.bytes.length,retiredModeCancel.route.endpoint));}
-                        catch(IOException exception) {Log.e(TAG,"mode_cancel_failed",exception);}
-                        retiredModeCancel=null;
-                    }
+                    sendRetiredLocked(senderSocket);
                     if (closing) { closed = true; continue; }
-                    if(cancellation!=null) {
-                        long cancelNow=System.nanoTime();
-                        if(cancellation.expired(cancelNow)) {
-                            // No old-route heartbeat/gamepad/Mode/config work may keep a
-                            // failed cancellation alive. UI rotates the run and fences all
-                            // caches before resuming; if UI cannot run, presence expires.
-                            resyncRequired=true;
-                            Route failedRoute=route;
-                            resyncUi.post(()-> {
-                                if(!closed && !closing && route==failedRoute && resyncRequired) {
-                                    setTarget(failedRoute.endpoint);
-                                    resyncObserver.run();
-                                }
-                            });
-                            cancellation=null;
-                            Log.w(TAG,"touch_cancel_unconfirmed resync_required");
-                        } else {
-                            byte[] cancel=cancellation.claim(cancelNow);
-                            if(cancel!=null) {
-                                try {sendOperation.send(senderSocket,new DatagramPacket(cancel,cancel.length,route.endpoint));}
-                                catch(IOException exception) { /* Bounded cancellation attempts; report once at exhaustion. */ }
-                            }
-                        }
-                    }
-                    if(resyncRequired) {
+                    sendTouchCancellationLocked(senderSocket);
+                    if (resyncRequired) {
                         try {TimeUnit.MILLISECONDS.timedWait(sendGate,100);}
                         catch(InterruptedException ignored) { }
                         continue;
                     }
                     boolean admitted = sendHeartbeat(senderSocket, route);
-                    if (admitted && profilePending) {
-                        // Latest-state coalescing: one immutable version, exactly three attempts,
-                        // on the existing socket after heartbeat, without blocking Touch on an ACK.
-                        byte[] bytes = MotionProfileProtocol.encode(route.runId, profileSequence, latestProfile);
-                        profilePending = false;
-                        for (int copy = 0; copy < 3; copy++) {
-                            try { senderSocket.send(new DatagramPacket(bytes, bytes.length, route.endpoint)); }
-                            catch (IOException exception) { Log.e(TAG, "profile_send_failed", exception); }
-                        }
-                        Log.i(TAG, "profile_sent senderRunId=" + Long.toUnsignedString(route.runId, 16)
-                                + " sequence=" + profileSequence + " profile=" + latestProfile + " copies=3");
-                    }
-                    if (route.endpoint != null && (admitted || !foreground)) {
-                        GamepadSendState.Packet state = gamepad.claim(System.nanoTime(), foreground);
-                        if (state != null) sendGamepad(senderSocket, new Pending(route,
-                                GamepadProtocol.encode(route.runId, state.sequence(), state.submission())), state.copies(), state);
-                    }
+                    if (admitted && profilePending) sendProfileLocked(senderSocket);
+                    if (route.endpoint != null && (admitted || !foreground)) sendGamepadStateLocked(senderSocket);
                     long now = System.nanoTime();
-                    if(route.endpoint!=null && (admitted || !foreground)) {
-                        byte[] modePacket=mode.claim(route.runId,now);
-                        if(modePacket!=null && !aimWaitingInFifo(modePacket)) {
-                            try {senderSocket.send(new DatagramPacket(modePacket,modePacket.length,route.endpoint));}
-                            catch(IOException exception) {Log.e(TAG,"mode_send_failed",exception);}
-                        }
-                    }
-                    if (admitted && layoutResponse != null) {
-                        Pending response = layoutResponse; layoutResponse = null;
-                        if (response.route == route) {
-                            try { senderSocket.send(new DatagramPacket(response.bytes, response.bytes.length, route.endpoint)); }
-                            catch (IOException exception) { Log.e(TAG, "layout_response_failed", exception); }
-                        }
-                    }
-                    if (admitted && foreground && drivingQuery != null) {
-                        var query = drivingQuery;
-                        drivingQuery = null;
-                        if (modeGeometry != null && modeGeometry.valid()) {
-                            byte[] report = DrivingContactProtocol.report(query, drivingEdge, modeGeometry.density());
-                            try { sendOperation.send(senderSocket, new DatagramPacket(report, report.length, route.endpoint)); }
-                            catch (IOException exception) { Log.w(TAG, "driving_contact_report_failed"); }
-                        }
-                    }
-                    if (admitted && controlRequests && now >= requestAt) {
-                        requestAt = now + (configEpoch == 0 ? 1_000_000_000L : 5_000_000_000L);
-                        byte[] request = ControlConfigProtocol.request(route.runId, configEpoch, configRevision);
-                        try { senderSocket.send(new DatagramPacket(request, request.length, route.endpoint)); }
-                        catch (IOException exception) { Log.e(TAG, "control_request_failed", exception); }
-                    }
-                    wait = Math.min(heartbeat.waitNanos(now), gamepad.waitNanos(now, foreground));
-                    if(route.endpoint!=null) wait=Math.min(wait,mode.waitNanos(now));
-                    if (controlRequests && foreground && route.endpoint != null) wait = Math.min(wait, Math.max(0, requestAt - now));
-                    if (!admitted && foreground) wait = Math.max(heartbeat.waitNanos(now), TimeUnit.MILLISECONDS.toNanos(10));
-                    if(cancellation!=null) wait=Math.min(wait,cancellation.waitNanos(now));
+                    if (admitted || pauseModeCancelPending) sendModeLocked(senderSocket, now);
+                    if (admitted) sendResponsesAndRequestsLocked(senderSocket, now);
+                    wait = nextWaitNanosLocked(now, admitted);
                 }
                 Pending packet;
                 try { packet = pending.poll(wait, TimeUnit.NANOSECONDS); }
@@ -425,34 +363,164 @@ final class UdpTouchSender implements Closeable {
                 if (packet == null) continue;
                 if (beforeSendForTest != null) beforeSendForTest.run();
                 synchronized (sendGate) {
-                    boolean aim=packet.bytes[1]==ModeContactStream.AIM_TYPE;
-                    if (closed || closing || !foreground || packet.route != route || route.endpoint == null || sequenceOf(packet.bytes)<=cancelledThrough ||
-                            aim && !mode.canSendAim(packet.bytes)) continue;
-                    if (!sendHeartbeat(senderSocket, route)) {
-                        // Before the first successful heartbeat, reject this bounded
-                        // local queue as a safety cancellation rather than replaying
-                        // stale DOWN/UP later. A periodic failure still attempts Touch.
-                        cancelTouchLocked();
-                        if(aim) mode.cancel();
-                        pending.clear();
-                        if(++admissionAborts==1 || admissionAborts%64==0) Log.w(TAG,"touch_admission_aborted first_heartbeat_not_sent count="+admissionAborts);
-                        continue;
-                    }
-                    if(cancellation!=null || resyncRequired) continue;
-                    byte[] bytes = packet.bytes;
-                    int copies = aim || bytes[1] == 2 ? 1 : 3;
-                    try {
-                        DatagramPacket datagram = new DatagramPacket(bytes, bytes.length, route.endpoint);
-                        for (int copy = 0; copy < copies; copy++) sendOperation.send(senderSocket,datagram);
-                        TouchDiagnostics diagnostic = diagnostics;
-                        if (diagnostic != null && diagnostic.active())
-                            diagnostic.packet(sequenceOf(bytes), bytes.length, copies, false);
-                    } catch (IOException exception) { if (!closed) Log.e(TAG, "send_failed", exception); }
+                    sendQueuedTouchLocked(senderSocket, packet);
                 }
             }
         } catch (IOException exception) { if (!closed) Log.e(TAG, "sender_open_failed", exception); }
         finally { closed = true; pending.clear(); Log.i(TAG, "sender_stopped"); }
     }
+
+    private void sendRetiredLocked(DatagramSocket senderSocket) {
+        if(retiredTouchCancel!=null) {
+            try {sendOperation.send(senderSocket,new DatagramPacket(retiredTouchCancel.bytes,retiredTouchCancel.bytes.length,retiredTouchCancel.route.endpoint));}
+            catch(IOException exception) {Log.w(TAG,"retired_touch_cancel_failed");}
+            retiredTouchCancel=null;
+        }
+        if (retiredGamepadNeutral != null) {
+            sendGamepad(senderSocket, retiredGamepadNeutral, 3);
+            retiredGamepadNeutral = null;
+        }
+        if(retiredModeCancel!=null) {
+            try {senderSocket.send(new DatagramPacket(retiredModeCancel.bytes,retiredModeCancel.bytes.length,retiredModeCancel.route.endpoint));}
+            catch(IOException exception) {Log.e(TAG,"mode_cancel_failed",exception);}
+            retiredModeCancel=null;
+        }
+    }
+
+    private void sendTouchCancellationLocked(DatagramSocket senderSocket) {
+        if (cancellation == null) return;
+        long cancelNow=System.nanoTime();
+        if(cancellation.expired(cancelNow)) {
+            // No old-route heartbeat/gamepad/Mode/config work may keep a
+            // failed cancellation alive. UI rotates the run and fences all
+            // caches before resuming; if UI cannot run, presence expires.
+            resyncRequired=true;
+            Route failedRoute=route;
+            resyncUi.post(()-> {
+                if(!closed && !closing && route==failedRoute && resyncRequired) {
+                    setTarget(failedRoute.endpoint);
+                    resyncObserver.run();
+                }
+            });
+            cancellation=null;
+            Log.w(TAG,"touch_cancel_unconfirmed resync_required");
+        } else {
+            byte[] cancel=cancellation.claim(cancelNow);
+            if(cancel!=null) {
+                try {sendOperation.send(senderSocket,new DatagramPacket(cancel,cancel.length,route.endpoint));}
+                catch(IOException exception) { /* Bounded cancellation attempts; report once at exhaustion. */ }
+            }
+        }
+    }
+
+    private void sendProfileLocked(DatagramSocket senderSocket) {
+        // Latest-state coalescing: one immutable version, exactly three attempts,
+        // on the existing socket after heartbeat, without blocking Touch on an ACK.
+        byte[] bytes = MotionProfileProtocol.encode(route.runId, profileSequence, latestProfile);
+        profilePending = false;
+        for (int copy = 0; copy < 3; copy++) {
+            try { senderSocket.send(new DatagramPacket(bytes, bytes.length, route.endpoint)); }
+            catch (IOException exception) { Log.e(TAG, "profile_send_failed", exception); }
+        }
+        Log.i(TAG, "profile_sent senderRunId=" + Long.toUnsignedString(route.runId, 16)
+                + " sequence=" + profileSequence + " profile=" + latestProfile + " copies=3");
+    }
+
+    private void sendGamepadStateLocked(DatagramSocket senderSocket) {
+        GamepadSendState.Packet state = gamepad.claim(System.nanoTime(), foreground);
+        if (state != null) sendGamepad(senderSocket, new Pending(route,
+                GamepadProtocol.encode(route.runId, state.sequence(), state.submission())), state.copies(), state);
+    }
+
+    private void sendModeLocked(DatagramSocket senderSocket, long now) {
+        pauseModeCancelPending = false;
+        byte[] modePacket = mode.claim(route.runId, now);
+        if (modePacket == null || aimWaitingInFifo(modePacket)) return;
+        try { senderSocket.send(new DatagramPacket(modePacket, modePacket.length, route.endpoint)); }
+        catch (IOException exception) { Log.e(TAG, "mode_send_failed", exception); }
+    }
+
+    private void sendResponsesAndRequestsLocked(DatagramSocket senderSocket, long now) {
+        if (layoutResponse != null) {
+            Pending response = layoutResponse; layoutResponse = null;
+            if (response.route == route) {
+                try { senderSocket.send(new DatagramPacket(response.bytes, response.bytes.length, route.endpoint)); }
+                catch (IOException exception) { Log.e(TAG, "layout_response_failed", exception); }
+            }
+        }
+        if (drivingQuery != null) {
+            var query = drivingQuery;
+            drivingQuery = null;
+            if (modeGeometry != null && modeGeometry.valid()) {
+                byte[] report = DrivingContactProtocol.report(query, drivingEdge, modeGeometry.density());
+                try { sendOperation.send(senderSocket, new DatagramPacket(report, report.length, route.endpoint)); }
+                catch (IOException exception) { Log.w(TAG, "driving_contact_report_failed"); }
+            }
+        }
+        if (controlRequests && now >= requestAt) {
+            requestAt = now + (configEpoch == 0 ? 1_000_000_000L : 5_000_000_000L);
+            byte[] request = ControlConfigProtocol.request(route.runId, configEpoch, configRevision);
+            try { senderSocket.send(new DatagramPacket(request, request.length, route.endpoint)); }
+            catch (IOException exception) { Log.e(TAG, "control_request_failed", exception); }
+        }
+    }
+
+    private long nextWaitNanosLocked(long now, boolean admitted) {
+        long wait = Math.min(heartbeat.waitNanos(now), gamepad.waitNanos(now, foreground));
+        if (foreground && route.endpoint != null) {
+            wait = Math.min(wait, mode.waitNanos(now));
+            if (controlRequests) wait = Math.min(wait, Math.max(0, requestAt - now));
+        }
+        if (!admitted && foreground) wait = Math.max(heartbeat.waitNanos(now), TimeUnit.MILLISECONDS.toNanos(10));
+        if(cancellation!=null) wait=Math.min(wait,cancellation.waitNanos(now));
+        return wait;
+    }
+
+    private void sendQueuedTouchLocked(DatagramSocket senderSocket, Pending packet) {
+        boolean aim=packet.bytes[1]==ModeContactStream.AIM_TYPE;
+        long sequence = sequenceOf(packet.bytes);
+        if (closed || closing || !foreground || packet.route != route || route.endpoint == null || sequence<=cancelledThrough ||
+                aim && !mode.canSendAim(packet.bytes)) return;
+        if (!sendHeartbeat(senderSocket, route)) {
+            // Before the first successful heartbeat, reject this bounded
+            // local queue as a safety cancellation rather than replaying
+            // stale DOWN/UP later. A periodic failure still attempts Touch.
+            cancelTouchLocked();
+            if(aim) mode.cancel();
+            pending.clear();
+            if(++admissionAborts==1 || admissionAborts%64==0) Log.w(TAG,"touch_admission_aborted first_heartbeat_not_sent count="+admissionAborts);
+            return;
+        }
+        if(cancellation!=null || resyncRequired) return;
+        byte[] bytes = packet.bytes;
+        int copies = aim || bytes[1] == 2 ? 1 : 3;
+        boolean ordinaryUp = bytes[1] == 3;
+        DatagramPacket datagram = new DatagramPacket(bytes, bytes.length, route.endpoint);
+        int sent = 0;
+        for (int copy = 0; copy < copies; copy++) {
+            try {
+                sendOperation.send(senderSocket, datagram);
+                sent++;
+            } catch (IOException exception) {
+                // Until the first failure, every preceding copy was sent.
+                if (!closed && sent == copy) Log.e(TAG, "send_failed", exception);
+                if (!ordinaryUp) return;
+            }
+        }
+        if (ordinaryUp) {
+            synchronized (touchEdgeGate) {
+                // UI may already have queued the next contact while this UP was in flight.
+                if (pendingUpSession >= 0 && activeDown < sequence) {
+                    if (sent > 0) pendingUpSession = -1;
+                    else if (nextSequence == sequence + 1) cancelTouchLocked();
+                }
+            }
+        }
+        TouchDiagnostics diagnostic = diagnostics;
+        if (sent > 0 && diagnostic != null && diagnostic.active())
+            diagnostic.packet(sequence, bytes.length, sent, false);
+    }
+
     // A reliable edge must not overtake the real samples ahead of its first FIFO send.
     // If the bounded FIFO dropped that edge, the Mode worker can send it immediately.
     private boolean aimWaitingInFifo(byte[] bytes) {
@@ -509,14 +577,9 @@ final class UdpTouchSender implements Closeable {
         synchronized (sendGate) {
             if (closed || closing) return;
             retireTouchLocked();
-            // UI only requests shutdown. All sends (including the final Neutral) stay on the existing worker.
-            if (route.endpoint != null && gamepad.used()) {
-                GamepadSendState.Packet neutral = gamepad.retire();
-                retiredGamepadNeutral = new Pending(route, GamepadProtocol.encode(route.runId, neutral.sequence(), neutral.submission()));
-            }
+            retireGamepadLocked();
             closing = true; foreground = false; pending.clear(); heartbeat.setEnabled(false, System.nanoTime());
-            mode.cancel();byte[] cancel=mode.claim(route.runId,System.nanoTime());
-            if(route.endpoint!=null && cancel!=null) retiredModeCancel=new Pending(route,cancel);
+            retireModeLocked();
         }
         thread.interrupt();
     }

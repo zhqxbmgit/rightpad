@@ -8,11 +8,12 @@ internal static class PacketDecoder
     public const int HeartbeatSize = 10;
     public const int SampleSize = 16;
     public const int GamepadSize = 30;
+    public const byte GamepadType = 5, MotionProfileType = 7;
 
     public static bool TryDecodeMotionProfile(ReadOnlySpan<byte> data, out MotionProfilePacket packet)
     {
         packet = default;
-        if (data.Length != 16 || data[0] != 2 || data[1] != 7 || data[14] > 1 || data[15] != 0) return false;
+        if (data.Length != 16 || data[0] != 2 || data[1] != MotionProfileType || data[14] > 1 || data[15] != 0) return false;
         packet = new(BinaryPrimitives.ReadUInt64LittleEndian(data[2..]),
             BinaryPrimitives.ReadUInt32LittleEndian(data[10..]), (MotionProfile)data[14]);
         return true;
@@ -23,7 +24,7 @@ internal static class PacketDecoder
         packet = default;
         error = "";
         if (data.Length != GamepadSize) { error = "gamepad_length"; return false; }
-        if (data[0] != 2 || data[1] != 5) { error = "gamepad_version_type"; return false; }
+        if (data[0] != 2 || data[1] != GamepadType) { error = "gamepad_version_type"; return false; }
         ushort buttons = BinaryPrimitives.ReadUInt16LittleEndian(data[14..]);
         // ABI-2 defines bits 0..14. Reserved bit 15 requires a future explicit protocol change.
         if ((buttons & 0x8000) != 0) { error = "gamepad_unknown_buttons"; return false; }

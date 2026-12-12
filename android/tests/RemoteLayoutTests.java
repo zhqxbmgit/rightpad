@@ -40,7 +40,34 @@ public final class RemoteLayoutTests {
             return session.handle(command(2,1,candidate()),now,idle,false);
         }
     }
+    private static void coverageGrid() {
+        // The two interior boundaries leave a one-pixel gap. Compare the sweep
+        // against actual pixel hits for every pair of legal B and M rectangles.
+        int[] edges = {0, 20, 21, 41};
+        var options = new ArrayList<ControlRect>();
+        for (int l : edges) for (int r : edges) for (int t : edges) for (int b : edges) {
+            var rect = new ControlRect(l, t, r - l, b - t);
+            if (rect.valid(41, 41)) options.add(rect);
+        }
+        var tool = new RemoteLayoutProtocol.Item("tool", "Tool", 1, new ControlRect(0,0,20,20));
+        int count = 0;
+        for (var first : options) for (var second : options) {
+            boolean free = false;
+            for (int y = 0; y < 41 && !free; y++) for (int x = 0; x < 41; x++) {
+                if (!first.contains(x,y) && !second.contains(x,y) && !tool.rect().contains(x,y)) {
+                    free = true;
+                    break;
+                }
+            }
+            if (LayoutCoverage.leavesMouseArea(41,41,List.of(first,second),List.of(tool)) != free)
+                throw new AssertionError("coverage mismatch at pair " + count);
+            count++;
+        }
+        ok(count == 625, "all coverage pairs checked");
+        System.out.println("PASS LayoutCoverage vs pixel hits pairs=" + count);
+    }
     public static void main(String[] args) throws Exception {
+        coverageGrid();
         var f = new Fixture(); String original = geometry(f.live); int before = f.publications;
         var q = f.query(10); var candidate = f.candidate();
         ok(q.items().stream().filter(i -> i.flags() == 0).map(RemoteLayoutProtocol.Item::id).toList()
@@ -105,6 +132,9 @@ public final class RemoteLayoutTests {
         f = new Fixture(); byte[] wire=RemoteLayoutProtocol.encode(f.query(0));
         var decoded=RemoteLayoutProtocol.decode(wire,wire.length);
         ok(decoded!=null && decoded.items().get(2).label().equals("设置"),"UTF8 geometry roundtrip");
+        byte[] invalidLabel = RemoteLayoutProtocol.encode(f.command(RemoteLayoutProtocol.TRY, 1, f.candidate()));
+        invalidLabel[invalidLabel.length - 1] = (byte)0xff;
+        ok(RemoteLayoutProtocol.decode(invalidLabel, invalidLabel.length) == null, "reject malformed UTF-8 Try label");
         for(int i=0;i<wire.length;i++) ok(RemoteLayoutProtocol.decode(wire,i)==null,"truncated prefix "+i);
         var extra=java.util.Arrays.copyOf(wire,wire.length+1); ok(RemoteLayoutProtocol.decode(extra,extra.length)==null,"trailing");
         byte[] corrupt=wire.clone(); corrupt[4]=2; ok(RemoteLayoutProtocol.decode(corrupt,corrupt.length)==null,"version");
@@ -112,6 +142,7 @@ public final class RemoteLayoutTests {
         var dup=new ArrayList<>(f.candidate()); dup.set(1,dup.get(0));
         byte[] duplicated=RemoteLayoutProtocol.encode(f.command(2,1,dup));
         ok(RemoteLayoutProtocol.decode(duplicated,duplicated.length)==null,"duplicate ID");
+        ok(f.session.handle(f.command(2,1,dup),0,true,false).error()==2,"duplicate ID rejected before geometry validation");
         // Existing ratio format and unknown stable-ID data survive the real atomic store.
         var directory=Files.createTempDirectory("rightpad-layout-test"); var file=directory.resolve("screen-controls.properties");
         try {

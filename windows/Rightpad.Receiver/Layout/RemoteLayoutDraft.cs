@@ -16,13 +16,18 @@ internal sealed class RemoteLayoutDraft
     }
     public void Observe(LayoutMessage m)
     {
-        if (Basis is null || m.State > 0 && (!Dirty || m.Transaction != Basis.Transaction || m.State != Basis.State))
-        { Load(m); return; }
-        if (m.Epoch != Basis.Epoch || m.Revision != Basis.Revision || m.Geometry != Basis.Geometry)
+        if (Basis is null) { Load(m); return; }
+        // A terminal reply from a different sender cannot dispose of an unsent edit.
+        if (Dirty && (Conflict || m.Run != Basis.Run || m.Epoch != Basis.Epoch))
         {
-            if (Dirty) Conflict = true;
-            else Load(m);
+            Conflict = true;
+            return;
         }
+        if (m.State > 0 && (m.Transaction != Basis.Transaction || m.State != Basis.State))
+        { Load(m); return; }
+        if (m.SameLayoutBasis(Basis)) return;
+        if (Dirty) Conflict = true;
+        else Load(m);
     }
     public bool Adjust(int field, int delta)
     {

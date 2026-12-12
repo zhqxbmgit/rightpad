@@ -7,6 +7,12 @@ import java.util.*;
 
 public final class ControlConfigTests {
     static int checks;
+    private static SlideControlLRGesture.Config legacyGesture(ControlConfigCache cache) {
+        var value = cache.lrRecord(ControlConfigProtocol.X_ID);
+        if (value == null) return SlideControlLRGesture.Config.defaults();
+        return new SlideControlLRGesture.Config(value.leftTenthsDp() / 10f, value.rightTenthsDp() / 10f,
+                value.upTenthsDp() / 10f, value.tapHoldMs(), value.longPressMs());
+    }
     static void check(boolean ok, String message) { checks++; if (!ok) throw new AssertionError(message); }
     static byte[] golden() { return HexFormat.of().parseHex("5250435401010000010203040506070811121314151617182122232425262728010000000100010007001e0019009001"); }
     static byte[] packet(long run, long epoch, long revision, int up) {
@@ -95,29 +101,29 @@ public final class ControlConfigTests {
         }
         for(int at:new int[]{16,24}) { byte[] bad=b.clone(); ByteBuffer.wrap(bad).putLong(at,0); check(decode(bad)==null,"zero epoch/revision"); }
         var cache=new ControlConfigCache(); var defaults=SlideControlLRGesture.Config.defaults();
-        check(cache.lrGesture(2,defaults).equals(defaults),"LR defaults before config");
+        check(legacyGesture(cache).equals(defaults),"LR defaults before config");
         check(cache.accept(snapshot(1,2,7)),"v1 during upgrade");
-        check(cache.lrGesture(2,defaults).equals(defaults),"v1 only B, LR defaults");
+        check(legacyGesture(cache).equals(defaults),"v1 only B, LR defaults");
         check(cache.accept(s),"same epoch/revision v1->v2 completeness upgrade");
         check(!cache.accept(snapshot(2,99,15)),"no v1 downgrade after v2");
         List<SlideControlLRGesture.Action> actions=new ArrayList<>(); var g=new SlideControlLRGesture(actions::add);
-        g.down(0,0,0,cache.lrGesture(2,defaults),1);
+        g.down(0,0,0,legacyGesture(cache),1);
         byte[] changed=v2(3); var p=ByteBuffer.wrap(changed).order(ByteOrder.LITTLE_ENDIAN);
         p.putShort(40,(short)15).putShort(52,(short)80).putShort(54,(short)60).putShort(56,(short)40).putShort(58,(short)30).putShort(60,(short)500);
         byte[] bad=changed.clone(); bad[51]=0;
         check(!cache.accept(decode(bad)) && cache.revision()==2 && cache.gesture(1,1,null).upThresholdPx==.7f,"malformed X cannot partially update B/revision");
         check(cache.accept(decode(changed)),"valid B+X snapshot atomically accepted");
         g.move(3,0,10); check(g.action()==SlideControlLRGesture.Action.SLIDE_RIGHT,"active gesture retains right3");
-        g.cancel(); g.down(0,0,20,cache.lrGesture(2,defaults),1); g.move(3,0,30);
+        g.cancel(); g.down(0,0,20,legacyGesture(cache),1); g.move(3,0,30);
         check(g.action()==SlideControlLRGesture.Action.NEUTRAL && g.deadline()==520,"next DOWN right6/long500");
         g.move(6,0,40); check(g.action()==SlideControlLRGesture.Action.SLIDE_RIGHT,"new right threshold6");
-        g.cancel(); g.down(0,0,50,cache.lrGesture(2,defaults),1); g.move(-8,0,60); check(g.action()==SlideControlLRGesture.Action.SLIDE_LEFT,"left8");
-        g.cancel(); g.down(0,0,70,cache.lrGesture(2,defaults),1); g.move(0,-4,80); check(g.action()==SlideControlLRGesture.Action.SLIDE_UP,"up4");
-        g.cancel(); g.down(0,0,90,cache.lrGesture(2,defaults),1); g.up(100,100);
+        g.cancel(); g.down(0,0,50,legacyGesture(cache),1); g.move(-8,0,60); check(g.action()==SlideControlLRGesture.Action.SLIDE_LEFT,"left8");
+        g.cancel(); g.down(0,0,70,legacyGesture(cache),1); g.move(0,-4,80); check(g.action()==SlideControlLRGesture.Action.SLIDE_UP,"up4");
+        g.cancel(); g.down(0,0,90,legacyGesture(cache),1); g.up(100,100);
         check(g.minimumHoldMs()==30 && g.deadline()==130,"tap30 from new snapshot");
         check(!cache.accept(s) && !cache.accept(decode(changed)),"old and duplicate v2 cannot alter snapshot");
         check(cache.gesture(1,1,null).upThresholdPx==1.5f,"B updated alongside LR");
-        cache.reset(); check(cache.lrGesture(2,defaults).equals(defaults),"new target LR resets to defaults");
+        cache.reset(); check(legacyGesture(cache).equals(defaults),"new target LR resets to defaults");
     }
     static void requests() throws Exception {
         try(DatagramSocket socket=new DatagramSocket(0,InetAddress.getLoopbackAddress());

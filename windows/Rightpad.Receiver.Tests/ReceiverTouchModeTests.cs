@@ -76,10 +76,15 @@ internal static class ReceiverTouchModeTests
         string blocked = Path.Combine(files.DirectoryPath, "blocked"); Directory.CreateDirectory(blocked);
         var badFile = new SettingsFileStore(blocked);
         var badVm = new SettingsViewModel(store, badFile);
+        badVm.Mode.Purpose(ModePurpose.GestureBinding);
+        Check(!await badVm.SaveAsync() && badVm.Notice.Contains("尚未同步"), "unsynced layout blocks general save");
         Check(!await badVm.SelectTouchModeAsync(TouchMode.C_Z1), "failed mode Save reported");
         Equal(TouchMode.M_R1, store.Current.TouchMode, "failed Save cannot select or apply mode");
         Equal(TouchMode.M_R1, badVm.CommittedSettings.TouchMode, "failed GUI remains truthful");
-        Check(badVm.Notice.Length > 0, "visible save error");
+        Check(badVm.Notice.Contains("save failed") && badVm.Notice.Contains("尚未同步"),
+            "an unrelated layout rejection cannot mask the mode write error");
+        badVm.Mode.Purpose(ModePurpose.SingleBinding);
+        Equal(badFile.SaveError, badVm.Notice, "changing the binding clears only the layout rejection");
         Check(!await badVm.SelectTouchModeAsync((TouchMode)123), "illegal GUI mode rejected");
         await badFile.FlushAsync();
     }

@@ -83,7 +83,7 @@ public final class ReservedControlTests {
                     && b.buttonsFor(SlideControlGesture.Action.SLIDE_DOWN) == GamepadState.A, "B still maps to B/Y/A");
             editor.begin();
             editor.reset();
-            editor.save(store);
+            editor.save(store, List.of());
             check(store.load(definitions, 1200, 2670).keySet().equals(areas.keySet()), "reset, Save and reopen cannot restore X");
             var saved = new Properties();
             try (var input = Files.newInputStream(file)) { saved.load(input); }

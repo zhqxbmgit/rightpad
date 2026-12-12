@@ -58,10 +58,7 @@ internal sealed class LibVirtualHidMouseOutput : IMouseOutput
             Succeeded();
         }
     }
-    public void LeftDown() => Button(ModeMouseButton.Left, true);
-    public void LeftUp() => Button(ModeMouseButton.Left, false);
-    public void SetButton(ModeMouseButton button, bool down) => Button(button, down);
-    private void Button(ModeMouseButton button, bool down)
+    public void SetButton(ModeMouseButton button, bool down)
     {
         lock (gate)
         {

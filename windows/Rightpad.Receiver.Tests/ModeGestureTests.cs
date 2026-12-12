@@ -25,12 +25,16 @@ internal static partial class ModeGestureTests
         ,("Mode gesture production UDP dispatch keeps Touch and config versions independent",UdpRoute),
         ("Mode fire and aim routes real samples and immediate edges exactly once", FireAndAimRoute),
         ("Mode fire and aim fences malformed and obsolete contacts", FireAndAimFences),
-        ("M climbing ignores Y and Samsung holds the selected binding across remaps", ClimbContact),
-        ("Climbing releases a Samsung keyboard binding at each contact boundary", ClimbKeyboardRelease),
+        ("Climb M immediate left, independent Samsung jump and held remaps", ClimbContact),
+        ("Climb Samsung repeated jump, old contact and FN isolation, exit on historical M sample", ClimbIndependent),
+        ("Climb via delayed custom switch routes the next DOWN directly to jump", ClimbDelayed),
+        ("Climb via Samsung preserves an ordinary drag through its final lift", ClimbDuringDrag),
+        ("ordinary touch interrupts an M climb contact but preserves climb mode", ClimbInterrupted),
+        ("Climb keeps Samsung keyboard output through M lift and releases at safety boundaries", ClimbKeyboardRelease),
         ("Left Ring climbing restores the original M purpose and rejects old raw frames", ClimbLeftRing),
-        ("Climb action catalog, compatibility and neutral M when only the left Ring is bound", ClimbBindings),
-        ("Direct M and all three fixed regions enter climbing and exit on a fresh tap", ClimbDirectM),
-        ("Right Ring reopens from climbing M and the same slot safely restores the saved purpose", ClimbRightRing),
+        ("Climb action catalog and immediate M left from left Ring", ClimbBindings),
+        ("Direct M and all three fixed regions enter climbing and exit on upward swipe", ClimbDirectM),
+        ("Right Ring climb slot restores saved M purpose on upward swipe", ClimbRightRing),
         ("Samsung custom climbing switch coexists with FN and the climbing override can exit", ClimbSamsungSwitch),
         ("FN M uses momentary LB across normal bindings, Ring and fixed regions", FnModeBindings),
         ("FN M retains an active shot and cancels orphan aim frames without replay", FnAimOwnership)
@@ -54,7 +58,7 @@ internal static partial class ModeGestureTests
     sealed class Mouse : IMouseOutput {
         public readonly List<(ModeMouseButton,bool)> Calls=[];
         public string BackendName=>"fake";public string ButtonSupport=>"left,right,middle";public MouseOutputStats Stats=>default;
-        public void Move(int x,int y) { } public void LeftDown()=>SetButton(ModeMouseButton.Left,true);public void LeftUp()=>SetButton(ModeMouseButton.Left,false);
+        public void Move(int x,int y) { }
         public void SetButton(ModeMouseButton b,bool d)=>Calls.Add((b,d));public void Dispose() { }
     }
     sealed class Harness : IDisposable {
@@ -197,7 +201,7 @@ internal static partial class ModeGestureTests
         h.MouseMerge.Set(MouseButtonSource.Gesture,ModeMouseButton.Left,true);h.Down();h.Up(1);h.Advance(30);
         Check(h.Mouse.Calls.Count==1 && h.MouseMerge.GestureMask==1 && h.MouseMerge.ModeMask==0,"Mode only releases own mouse contribution");
         h.MouseMerge.Set(MouseButtonSource.Gesture,ModeMouseButton.Left,false);Check(h.Mouse.Calls.Last()==(ModeMouseButton.Left,false),"final source releases");
-        var screen=new XboxGamepadState(XboxGamepadButtons.B);Check(ModeKeys.Merge(screen,new(XboxGamepadButtons.B|XboxGamepadButtons.LeftShoulder)).Buttons==(XboxGamepadButtons.B|XboxGamepadButtons.LeftShoulder),"gamepad union");Check(ModeKeys.Merge(screen,default)==screen,"screen contribution survives");
+        var screen=new XboxGamepadState(XboxGamepadButtons.B);Check(GamepadStateMerger.Merge(screen,new(XboxGamepadButtons.B|XboxGamepadButtons.LeftShoulder)).Buttons==(XboxGamepadButtons.B|XboxGamepadButtons.LeftShoulder),"gamepad union");Check(GamepadStateMerger.Merge(screen,default)==screen,"screen contribution survives");
     }
     static void Ring() {
         using var h=new Harness(Config() with {Gesture=new() {Second=new(Menu:true)},Slots=new() {Top=new(ModeBindingKind.Keyboard,"Esc")}});
@@ -250,7 +254,15 @@ internal static partial class ModeGestureTests
         var old=SettingsFileStore.Load(path).Settings;Check(old.ModeControl.Purpose==ModePurpose.SingleBinding && old.ModeControl.Behavior==ModePressBehavior.Toggle && old.ModeControl.Gesture==new ModeGestureSettings(),"old settings no activation");
         using var h=new Harness(old.ModeControl);var vm=new SettingsViewModel(h.Store,new(path));vm.Mode.Purpose(ModePurpose.GestureBinding);
         Check(!vm.SaveAsync().GetAwaiter().GetResult() && h.Store.Current==old,"unknown geometry blocks Save");
+        var main = new MainViewModel(new ReceiverRuntime(h.Store, TextWriter.Null, MouseBackend.VirtualHid,
+            new(IPAddress.Loopback, 0)), vm, null!);
+        string blockedNotice = vm.Notice;
+        main.Refresh();
+        main.Refresh();
+        Check(blockedNotice.Contains("尚未同步") && vm.Notice == blockedNotice, "refresh must preserve Save rejection: " + vm.Notice);
         vm.ModeGeometry=()=>G();vm.Mode.GestureAction(1,ModeBindingKind.Mouse,"middle");vm.Mode.Width(0,1);Check(vm.SaveAsync().GetAwaiter().GetResult(),"disk first Save");
+        main.Refresh();
+        Check(vm.Notice == "", "successful retry clears rejection");
         Check(SettingsFileStore.Load(path).Settings.ModeControl==h.Store.Current.ModeControl && File.ReadAllText(path).Contains("unknown"),"full roundtrip unknown preserved");
         string blocked=Path.Combine(root,"blocked");Directory.CreateDirectory(blocked);var failing=new SettingsViewModel(h.Store,new(blocked)) {ModeGeometry=()=>G()};
         failing.Mode.GestureAction(0,ModeBindingKind.Keyboard,"B");ulong gen=h.Session.Generation;int replies=h.Replies.Count;
@@ -262,6 +274,9 @@ internal static partial class ModeGestureTests
         int reads=0;var race=new SettingsViewModel(raceStore,raceFile) {ModeGeometry=()=>reads++==0?G():G() with {Mode=new(1150,100,20,20)}};
         race.Mode.Purpose(ModePurpose.GestureBinding);
         Check(!race.SaveAsync().GetAwaiter().GetResult() && raceStore.Current==old && SettingsFileStore.Load(racePath).Settings==old,"geometry changed during disk save: restore old disk, no publish");
+        new MainViewModel(new ReceiverRuntime(raceStore, TextWriter.Null, MouseBackend.VirtualHid,
+            new(IPAddress.Loopback, 0)), race, null!).Refresh();
+        Check(race.Notice.Contains("已保留原正式设置"), "disk restoration notice survives refresh");
     }
     static void UdpRoute() {
         using var h=new Harness();int clicks=0,moves=0;

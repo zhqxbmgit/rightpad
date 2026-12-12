@@ -5,10 +5,12 @@ internal interface IControlSettings { bool IsValid { get; } }
 internal sealed record SlideControlSettings(double SlideUpThresholdDp = .7, double SlideDownThresholdDp = 3,
     int TapHoldMs = 25, int LongPressMs = 400) : IControlSettings
 {
-    public static bool ValidThreshold(double value) => RuntimeSettings.InRange(value, .1, 50)
+    internal static readonly SettingRange ThresholdRange = new(.1, 50), TapHoldRange = new(1, 200),
+        LongPressRange = new(50, 2000);
+    public static bool ValidThreshold(double value) => ThresholdRange.Contains(value)
         && (decimal)value == decimal.Round((decimal)value, 1);
     public bool IsValid => ValidThreshold(SlideUpThresholdDp) && ValidThreshold(SlideDownThresholdDp)
-        && TapHoldMs is >= 1 and <= 200 && LongPressMs is >= 50 and <= 2000;
+        && TapHoldRange.Contains(TapHoldMs) && LongPressRange.Contains(LongPressMs);
 }
 
 internal sealed record SlideControlLRSettings(double SlideLeftThresholdDp = 12, double SlideRightThresholdDp = 3,
@@ -16,7 +18,7 @@ internal sealed record SlideControlLRSettings(double SlideLeftThresholdDp = 12, 
 {
     public bool IsValid => SlideControlSettings.ValidThreshold(SlideLeftThresholdDp)
         && SlideControlSettings.ValidThreshold(SlideRightThresholdDp) && SlideControlSettings.ValidThreshold(SlideUpThresholdDp)
-        && TapHoldMs is >= 1 and <= 200 && LongPressMs is >= 50 and <= 2000;
+        && SlideControlSettings.TapHoldRange.Contains(TapHoldMs) && SlideControlSettings.LongPressRange.Contains(LongPressMs);
 }
 
 internal sealed record VirtualControlsSettings

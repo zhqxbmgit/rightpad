@@ -78,6 +78,71 @@ internal static class FlightRecorderTests
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
 
+    public static void RotationAtRestart()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"rightpad-flight-reopen-{Guid.NewGuid():N}");
+        try
+        {
+            string current = Path.Combine(directory, RollingFlightRecordStorage.CurrentFileName);
+            string previous = Path.Combine(directory, RollingFlightRecordStorage.PreviousFileName);
+            const string first = "第一轮", last = "next";
+            int limit = System.Text.Encoding.UTF8.GetByteCount(first + Environment.NewLine + last + Environment.NewLine);
+            using (var storage = new RollingFlightRecordStorage(directory, limit)) storage.WriteLine(first);
+            using (var storage = new RollingFlightRecordStorage(directory, limit)) storage.WriteLine(last);
+            Equal((long)limit, new FileInfo(current).Length, "exact fit appends after restart");
+            using (var storage = new RollingFlightRecordStorage(directory, limit)) storage.WriteLine("reopened");
+            Check(File.Exists(previous), "first append after restart rotates full log");
+            Equal(first + Environment.NewLine + last + Environment.NewLine, File.ReadAllText(previous), "old lines intact");
+            Equal("reopened" + Environment.NewLine, File.ReadAllText(current), "new line written exactly once");
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+
+    public static void RotationCountsLineEndings()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"rightpad-flight-newline-{Guid.NewGuid():N}");
+        try
+        {
+            int limit = 2 * ("abcd".Length + Environment.NewLine.Length) - 1;
+            using (var storage = new RollingFlightRecordStorage(directory, limit))
+            {
+                storage.WriteLine("abcd");
+                storage.WriteLine("efgh");
+            }
+            Equal("efgh" + Environment.NewLine, File.ReadAllText(Path.Combine(directory,
+                RollingFlightRecordStorage.CurrentFileName)), "include complete line ending before rotation");
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+
+    public static async Task DisabledWork()
+    {
+        int timestamps = 0, environments = 0;
+        using var recorder = new FlightRecorder(new MemoryStorage(_ => throw new IOException("disk unavailable")),
+            monotonicNow: () => ++timestamps, captureEnvironment: () => { environments++; return new(); });
+        recorder.Event("fail");
+        await RuntimeTests.Until(() => recorder.Disabled);
+        recorder.Event("after_failure");
+        recorder.Snapshot(new(1, ReceiverState.Running));
+        Equal(0, environments, "disabled recorder skips environment reads");
+        Equal(1, timestamps, "disabled recorder skips record construction");
+        Equal(2L, recorder.DroppedRecords, "disabled calls still accounted for");
+    }
+
+    public static void LateEvent()
+    {
+        var storage = new MemoryStorage();
+        // Close between the producer's admission check and the actual queue write.
+        Action? duringFormatting = null;
+        var recorder = new FlightRecorder(storage, monotonicNow: () => { duringFormatting?.Invoke(); return 1; });
+        recorder.Event("before_close");
+        duringFormatting = recorder.Dispose;
+        recorder.Event("in_flight");
+        recorder.Event("late_callback");
+        Equal(1, storage.Lines.Count, "shutdown drains admitted events only");
+        Equal(2L, recorder.DroppedRecords, "in-flight and late callbacks discarded safely");
+    }
+
     public static async Task WriterFailureDoesNotAffectRuntime()
     {
         var storage = new MemoryStorage(_ => throw new IOException("disk unavailable"));
@@ -120,7 +185,7 @@ internal static class FlightRecorderTests
         long now = 100; uint result = 1;
         var mouse = new WindowsMouseOutput((uint c, ref WindowsMouseOutput.NativeInput i, int s) => result,
             () => 5, () => now);
-        mouse.Move(1, 0); mouse.LeftDown();
+        mouse.Move(1, 0); mouse.SetButton(ModeMouseButton.Left, true);
         Equal(2L, mouse.SuccessfulCalls, "all successful SendInput calls"); Equal(100L, mouse.LastSuccessfulAtTicks, "success time");
         result = 0; now = 200; Throws<System.ComponentModel.Win32Exception>(() => mouse.Move(1, 0));
         Equal(1L, mouse.AllFailedCalls, "all failed SendInput calls"); Equal(200L, mouse.LastFailedAtTicks, "failure time");

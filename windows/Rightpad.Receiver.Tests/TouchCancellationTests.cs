@@ -11,6 +11,7 @@ internal static class TouchCancellationTests
         ("Touch cancel held drag, queues, no click or confirmation and recovery",()=>Run(Drag)),
         ("Touch cancel before DOWN, late tails and repeated barrier",()=>Run(Reorder)),
         ("Touch cancel old run, source, contact and delayed cancel isolation",()=>Run(Isolation)),
+        ("Touch cancel at expiry fences late packets without reconnecting",()=>Run(ExpiredCancel)),
         ("Touch stationary heartbeat retains drag; cancel loss expires or run-resync clears",()=>Run(Loss)),
         ("Touch cancellation strict codec and ACK independent golden",()=>Run(Codec))
     ];
@@ -69,6 +70,27 @@ internal static class TouchCancellationTests
         h.Touch(TouchEventType.Up,5,3,101);h.Touch(TouchEventType.Down,6,4,102);Check(h.Held,"new drag held");
         h.Send(Cancel(1,2,2,3));h.Send(Cancel(1,2,2,7));Check(h.Held,"delayed or old contact cannot release new contact");
         h.Send(Cancel(1,4,6,7));Check(!h.Held,"matching new cancellation");
+    }
+    private static void ExpiredCancel()
+    {
+        using var h = new Harness();
+        h.Drag();
+        long seen = h.Receiver.Presence.LastSeenAtTicks;
+        h.Now += 2 * Stopwatch.Frequency;
+        var cancel = Cancel(1, 2, 2, 4);
+        h.Send(cancel, "127.0.0.2");
+        Check(!h.Held && !h.Receiver.Presence.Connected, "expiry runs before source rejection");
+        Equal(0, h.Replies, "wrong source cannot obtain ACK");
+        Equal((uint?)2, h.Receiver.Statistics.LastSequence, "wrong source cannot fence");
+        h.Send(cancel);
+        h.Send(cancel);
+        Equal(2, h.Replies, "matching source can retry after expiry");
+        h.Touch(TouchEventType.Move, 3, 2);
+        Equal((uint?)4, h.Receiver.Statistics.LastSequence, "late MOVE stays behind cancel");
+        Equal(seen, h.Receiver.Presence.LastSeenAtTicks, "cancel and stale MOVE do not renew presence");
+        Check(!h.Receiver.Presence.Connected, "only fresh traffic can reconnect");
+        h.Touch(TouchEventType.Down, 5, 3);
+        Check(h.Receiver.Presence.Connected, "fresh DOWN recovers");
     }
     private static void Loss() {
         using var h=new Harness();h.Drag();

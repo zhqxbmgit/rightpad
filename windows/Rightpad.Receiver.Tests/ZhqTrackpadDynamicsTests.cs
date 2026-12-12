@@ -442,7 +442,7 @@ internal static class ZhqTrackpadDynamicsTests
         Check(vm.ActiveMotionKernel.Contains("zhq-derived servo")&&vm.ActiveMotionKernel.Contains("Amax 80000")&&vm.ActiveMotionKernel.Contains("Vmax 15000"),"Z1 derived identity and fixed caps");
         string dir=Path.Combine(Path.GetTempPath(),"rightpad-z2-"+Guid.NewGuid());
         using(var trace=new MotionTrace(dir,MotionModes.ProductionMode,64))
-        {trace.BeginRuntimeRun(1,MotionModes.ProductionMode);trace.Profile(MotionProfile.Cinematic);trace.Profile(MotionProfile.Normal);trace.Profile(MotionProfile.Cinematic);}
+        {trace.BeginRuntimeRun(1,MotionModes.FixedConfiguration(MotionModes.ProductionMode));trace.Profile(MotionProfile.Cinematic);trace.Profile(MotionProfile.Normal);trace.Profile(MotionProfile.Cinematic);}
         using var json=JsonDocument.Parse(File.ReadAllText(Path.Combine(dir,"metadata.json")));var root=json.RootElement;
         Equal(4,root.GetProperty("PeriodMs").GetInt32(),"trace C cadence");Equal(35,root.GetProperty("TauMs").GetInt32(),"trace C tau");
         Equal("Java-compatible rounding",root.GetProperty("Quantizer").GetString(),"trace C quantizer");Equal(4,root.GetProperty("ProfileSegments").GetArrayLength(),"initial M and mixed profile interpretation");

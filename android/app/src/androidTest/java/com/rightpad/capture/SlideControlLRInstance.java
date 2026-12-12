@@ -1,5 +1,7 @@
 package com.rightpad.capture;
 
+// Legacy X behavior shared by device and host compatibility tests only.
+
 /** UI-thread adapter: immutable definition policy, replaceable future-contact config, one deadline callback. */
 final class SlideControlLRInstance {
     interface Scheduler {

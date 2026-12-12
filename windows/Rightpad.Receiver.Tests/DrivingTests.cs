@@ -12,11 +12,14 @@ internal static class DrivingTests
     private static readonly ModeGeometry geometry = new(1, 1200, 2670, 2, new(600, 772, 264, 1881), 0, 90, 1200, 2670);
     public static IEnumerable<(string, Func<Task>)> Cases => new (string, Action)[] {
         ("driving Xbox uses only horizontal displacement and the original DOWN", Analog),
+        ("driving output and scaling change together at the configuration boundary", PublishBoundary),
         ("driving holds stationary through live reports and neutralizes a lost UP", ReportLease),
         ("driving contact observation strictly decodes the shared little-endian wire format", Codec),
         ("driving fences incompatible peers, stale reports and output loss", Boundaries),
         ("driving A/D reverses in order and preserves the left hand keyboard owner", Digital),
         ("driving is selectable on all M fixed regions and both Rings can toggle it back", Menus),
+        ("driving survives ordinary touch superseding aim and left Ring entry", AimReset),
+        ("Mode cancellation ends driving and keeps diagnostic reason", CancelReset),
         ("driving custom Samsung single tap coexists with double-tap FN", LeftCustom)
     }.Select(test => (test.Item1, (Func<Task>)(() => { test.Item2(); return Task.CompletedTask; })))
         .Append(("driving draft, disk round trip and legacy defaults", Settings));
@@ -28,6 +31,8 @@ internal static class DrivingTests
         public readonly RuntimeSettingsStore Store;
         public readonly ModeSession Mode;
         public readonly List<short?> Axis = [];
+        public readonly List<string> Log = [];
+        public readonly List<bool> MouseEdges = [];
         public int Moves, Gestures, Cues, Boundaries;
         public bool FailAxis;
         public long Now = Stopwatch.GetTimestamp();
@@ -36,11 +41,13 @@ internal static class DrivingTests
         private ModeContact lastMode;
         private byte[]? query;
 
-        public Harness(RuntimeSettings? settings = null)
+        public Harness(RuntimeSettings? settings = null, Action? beforeConfigure = null)
         {
             Store = new(settings ?? RuntimeSettings.Default with { ModeControl = single });
+            if (beforeConfigure != null) Store.Published += beforeConfigure;
             Mode = new(Store, _ => true, (_, bytes) => { if (bytes.AsSpan().StartsWith("RPDQ"u8)) query = bytes; },
-                () => Keys, clock: () => Now, menuCursor: Cursor, haptic: (_, _) => Cues++,
+                () => Keys, log: Log.Add, clock: () => Now, menuCursor: Cursor, haptic: (_, _) => Cues++,
+                mouse: (_, down) => MouseEdges.Add(down),
                 submitMouseClick: _ => Cues++, steeringAxis: value => { Axis.Add(value); return !FailAxis; });
             Mode.DrivingBoundary = () => Boundaries++;
             Mode.UpdatePresence(new(7, Now, true, "127.0.0.1"));
@@ -80,6 +87,25 @@ internal static class DrivingTests
             Cursor.X = (int)p.X; Cursor.Y = (int)p.Y;
         }
         public void Dispose() => Mode.Dispose();
+    }
+
+    private static void PublishBoundary()
+    {
+        // Publish replaces Current before notifying Mode. Deliver a MOVE in that
+        // interval deterministically, without sleeping or relying on thread order.
+        Action? deliver = null;
+        using var h = new Harness(beforeConfigure: () => deliver?.Invoke());
+        h.Start();
+        h.Touch(TouchEventType.Down, 100);
+        deliver = () => h.Touch(TouchEventType.Move, 128);
+        h.Store.Publish(h.Store.Current with { Driving = new(DrivingOutput.KeyboardAD) });
+        Equal((short?)16384, h.Axis[1], "last Xbox MOVE still uses analog scaling");
+        Check(!h.Mode.DrivingActive && h.Axis.Last() == null && h.Keys.Edges.IsEmpty, "Save ends old driving without pressing D");
+        h.TapM();
+        h.Touch(TouchEventType.Down, 100);
+        h.Touch(TouchEventType.Move, 128);
+        h.Touch(TouchEventType.Up, 128);
+        Check(h.Keys.Edges.SequenceEqual(new[] { ("D",true), ("D",false) }), "fresh driving uses the new output");
     }
 
     private static void Analog()
@@ -222,6 +248,61 @@ internal static class DrivingTests
             if (expected) { left.Touch(TouchEventType.Down, 5); left.Touch(TouchEventType.Move, 90); }
         }
         Check(left.Axis.TakeLast(2).SequenceEqual(new short?[] { 0, null }) && left.Cues == 0, "menu opening centers active steering");
+    }
+
+    private static void AimReset()
+    {
+        foreach (bool openRing in new[] { false, true })
+        {
+            using var h = new Harness(RuntimeSettings.Default with {
+                ModeControl = new() { Purpose = ModePurpose.FireAndAim },
+                LeftFaceButton = XboxGamepadButtons.B, LeftDoubleTapAction = LeftDoubleTapAction.Ring,
+                LeftRing = new() { Slots = slots, NavigationMode = LeftRingNavigationMode.SystemCursor }
+            });
+            void OpenRing()
+            {
+                h.Mode.BeginLeftTap(LeftPurpose.B, h.Now);
+                h.Mode.FinishLeftTap(h.Now, true);
+                Check(h.Mode.BeginLeftTap(LeftPurpose.B, h.Now) && h.Mode.MenuOpen, "left Ring opened");
+            }
+            h.Reply();
+            OpenRing();
+            h.AimTop();
+            Check(h.Mode.ConfirmLeftRing(LeftPurpose.B) && h.Mode.DrivingActive, "left Ring starts driving");
+            ulong generation = h.Mode.Generation;
+            var down = new TouchPacket(new(2, TouchEventType.Down, 1, ++h.Session, ++h.Sequence, 7),
+                [new(1_000_000, 850, 800)]);
+            var aim = new ModeAimPacket(generation, 1, 1, 1, geometry.Identity, down);
+            var order = new PacketStatistics();
+            Check(h.Mode.ProcessAim(aim, IPAddress.Loopback, h.Now, order), "M owns aim while driving");
+            if (openRing) OpenRing();
+            else h.Touch(TouchEventType.Down, 100);
+
+            string reason = openRing ? "left_ring_enter" : "touch_supersedes_aim";
+            Check(h.Log.Contains($"mode_reset: reason={reason} generation={h.Mode.Generation}"), "reset reason preserved");
+            Check(h.Mode.DrivingActive && h.Mode.MenuOpen == openRing && !h.Axis.Contains(null), "steering still owned");
+            Check(h.Mode.Generation != generation && !h.Mode.ProcessAim(aim, IPAddress.Loopback, h.Now, order),
+                "previous aim generation retired");
+            Check(h.MouseEdges.SequenceEqual(new[] { true, false }), "one aim press and release");
+            if (!openRing)
+            {
+                h.Touch(TouchEventType.Move, 200);
+                Check(h.Axis.Last() == short.MaxValue && h.Moves == 0 && h.Gestures == 0, "new contact still steers");
+            }
+        }
+    }
+
+    private static void CancelReset()
+    {
+        using var h = new Harness();
+        h.Start();
+        h.Touch(TouchEventType.Down, 100);
+        h.Touch(TouchEventType.Move, 200);
+        h.M(ModeContactPhase.Cancel);
+        Check(!h.Mode.DrivingActive && h.Axis.SequenceEqual(new short?[] { 0, short.MaxValue, null }),
+            "explicit cancellation relinquishes the axis");
+        Check(h.Log.Contains("driving: inactive reason=cancel") &&
+            h.Log.Contains($"mode_reset: reason=cancel generation={h.Mode.Generation}"), "cancel diagnostics preserved");
     }
 
     private static void LeftCustom()

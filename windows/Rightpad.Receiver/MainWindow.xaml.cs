@@ -33,11 +33,11 @@ public partial class MainWindow : Window
         DataContext = model;
         Activated += (_, _) => UpdateWindowForeground();
         Deactivated += (_, _) => model.SetWindowForeground(false);
-        IsVisibleChanged += (_, _) => UpdateWindowForeground();
+        IsVisibleChanged += (_, _) => UpdateWindowDisplay();
         StateChanged += (_, _) =>
         {
             Workspace.SetHostMinimized(WindowState == WindowState.Minimized);
-            UpdateWindowForeground();
+            UpdateWindowDisplay();
         };
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
@@ -58,10 +58,29 @@ public partial class MainWindow : Window
     }
     private void UpdateWindowForeground() => model.SetWindowForeground(IsActive && IsVisible && WindowState != WindowState.Minimized);
 
-    private async void WindowLoaded(object sender, RoutedEventArgs e)
+    private void UpdateWindowDisplay()
     {
         UpdateWindowForeground();
+        UpdateRefreshTimer(timer, model, IsLoaded && IsVisible && !trayBehavior.IsExitRequested,
+            WindowState == WindowState.Minimized);
+    }
+
+    internal static void UpdateRefreshTimer(DispatcherTimer timer, MainViewModel model, bool visible, bool minimized)
+    {
+        if (!visible || minimized)
+        {
+            timer.Stop();
+            return;
+        }
+        if (timer.IsEnabled) return;
+        model.Stats.ResetRates();
         timer.Start();
+        model.Refresh();
+    }
+
+    private async void WindowLoaded(object sender, RoutedEventArgs e)
+    {
+        UpdateWindowDisplay();
         await model.StartAsync();
     }
     private void WindowSourceInitialized(object? sender, EventArgs e)

@@ -11,9 +11,12 @@ internal sealed partial class ModeSession
     private ulong drivingCookie;
     private long lastQuery, lastReport;
     private DrivingContactReport contactReport;
-    private RuntimeSettings? drivingConfiguration;
+    // Current is published before this session receives its settings callback.
+    // Use only the configuration admitted under gate for both the axis and scaling.
+    private RuntimeSettings drivingConfiguration = RuntimeSettings.Default;
     private bool drivingConfigured, driving, ownsSteeringAxis;
     private long? pendingDriving;
+    private bool DrivingOrPending => driving || pendingDriving.HasValue;
     private int drivingKeyboardGeneration;
     private SteeringContact? steeringContact;
     private uint? rawWatermark, drivingFence;
@@ -30,11 +33,11 @@ internal sealed partial class ModeSession
     private void ConfigureDriving(RuntimeSettings next)
     {
         var old = drivingConfiguration;
-        if (old != null && (old.Driving != next.Driving || old.ModeControl.Purpose != next.ModeControl.Purpose ||
+        if (old.Driving != next.Driving || old.ModeControl.Purpose != next.ModeControl.Purpose ||
             old.ModeControl.Kind != next.ModeControl.Kind || old.ModeControl.Gesture != next.ModeControl.Gesture ||
             old.ModeControl.Slots != next.ModeControl.Slots || old.LeftPurpose != next.LeftPurpose ||
             old.LeftCustomBinding != next.LeftCustomBinding || old.LeftRing.Slots != next.LeftRing.Slots ||
-            old.LeftDoubleTapAction != next.LeftDoubleTapAction))
+            old.LeftDoubleTapAction != next.LeftDoubleTapAction)
         {
             EndDriving("configuration");
             delayedLeftSwitch = null;
@@ -69,7 +72,7 @@ internal sealed partial class ModeSession
     private void PollDriving(long now)
     {
         if (!drivingConfigured || !presence.Connected || presence.RunId is not ulong run || presence.RemoteIp == null) return;
-        long interval = Stopwatch.Frequency / (driving || pendingDriving.HasValue ? 10 : 3);
+        long interval = Stopwatch.Frequency / (DrivingOrPending ? 10 : 3);
         if (lastQuery != 0 && now - lastQuery < interval) return;
         lastQuery = Math.Max(1, now);
         drivingQueries[queryIndex] = lastQuery;
@@ -81,8 +84,8 @@ internal sealed partial class ModeSession
     {
         lock (gate)
         {
-            if (stopped || !drivingConfigured || !presence.Connected || report.Run != presence.RunId ||
-                source.ToString() != presence.RemoteIp || report.Cookie != drivingCookie || report.Stamp <= lastReport ||
+            if (stopped || !drivingConfigured || !presence.IsConnectedSender(report.Run, source) ||
+                report.Cookie != drivingCookie || report.Stamp <= lastReport ||
                 !FreshReport(report.Stamp, now) || !drivingQueries.Contains(report.Stamp)) return;
             if (contactReport.Phase != 0 && (report.Phase == 0 || report.Sequence < contactReport.Sequence ||
                 (report.Sequence == contactReport.Sequence && (report.Session != contactReport.Session || report.Phase != contactReport.Phase)))) return;
@@ -115,9 +118,9 @@ internal sealed partial class ModeSession
 
     private void ToggleDriving()
     {
-        if (driving || pendingDriving.HasValue) { EndDriving("switch"); return; }
+        if (DrivingOrPending) { EndDriving("switch"); return; }
         if (stopped || !drivingConfigured || !presence.Connected) return;
-        if (climbMode) Reset("driving_switch");
+        if (climbMode) Reset(ResetReason.DrivingSwitch);
         long now = clock();
         ClearDrivingInput();
         if (FreshReport(lastReport, now)) ActivateDriving();
@@ -134,7 +137,7 @@ internal sealed partial class ModeSession
         FenceDrivingContact();
         driving = true;
         drivingKeyboardGeneration = keyboardGeneration;
-        if (settings.Current.Driving.Output == DrivingOutput.XboxLeftStickX)
+        if (drivingConfiguration.Driving.Output == DrivingOutput.XboxLeftStickX)
         {
             ownsSteeringAxis = true;
             if (!TrySteering(0, true)) return;
@@ -144,14 +147,14 @@ internal sealed partial class ModeSession
 
     private void ClearDrivingInput()
     {
-        if (aimOwnsMotion) Reset("touch_supersedes_aim");
+        if (aimOwnsMotion) Reset(ResetReason.DrivingAimConflict);
         FenceDrivingContact();
         DrivingBoundary?.Invoke();
     }
 
     private void EndDriving(string reason)
     {
-        if (!driving && !pendingDriving.HasValue) return;
+        if (!DrivingOrPending) return;
         driving = false;
         pendingDriving = null;
         steeringContact = null;
@@ -195,6 +198,13 @@ internal sealed partial class ModeSession
         }
     }
 
+    private void PauseSteeringForMenu()
+    {
+        if (!driving) return;
+        CenterSteering();
+        FenceDrivingContact();
+    }
+
     private void CenterSteering()
     {
         steeringContact = null;
@@ -218,13 +228,13 @@ internal sealed partial class ModeSession
             return;
         }
         if (h.EventType == TouchEventType.Up) { FenceThrough(h.Sequence); CenterSteering(); return; }
-        var config = settings.Current.Driving;
+        var config = drivingConfiguration.Driving;
         double dx = ((double)packet.Samples[^1].X - c.Origin) / c.Density;
         double travel = Math.Abs(dx) - config.DeadZoneDp;
         short value = 0;
         if (travel > 0)
         {
-            if (config.Output == DrivingOutput.KeyboardAD) value = (short)Math.Sign(dx);
+            if (!ownsSteeringAxis) value = (short)Math.Sign(dx);
             else
             {
                 double fraction = Math.Min(1, travel / (config.FullTravelDp - config.DeadZoneDp));

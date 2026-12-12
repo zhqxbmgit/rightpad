@@ -6,6 +6,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
+using Size = System.Windows.Size;
 
 namespace Rightpad.Receiver;
 
@@ -30,10 +31,15 @@ public sealed class RemoteLayoutView : UserControl
     private readonly Button tryButton, keepButton, revertButton, discardButton;
     private readonly TextBlock stepText = new() { Width = 76, FontSize = 12, TextAlignment = TextAlignment.Center };
     private int step = 1;
-    private long lastAt;
+    private LayoutMessage? displayed;
     private bool refreshRequested;
     private string notice = "";
-    private string selectionKey = "", previewKey = "";
+    private string selectionKey = "";
+    private LayoutMessage? previewSnapshot;
+    private bool previewInitialized;
+    private LayoutItem[] previewDraft = [];
+    private string? previewSelection;
+    private Size previewSize;
     private byte pendingKind;
     private RemoteLayoutClient? Client => getClient();
 
@@ -126,8 +132,8 @@ public sealed class RemoteLayoutView : UserControl
     }
     private void Begin(byte kind)
     {
-        var basis = kind == RemoteLayoutProtocol.Try ? draft.Basis : Client?.Capture(timestamp()).Snapshot;
-        if (basis is null || Client?.Begin(kind, basis, draft.Items, timestamp()) != true)
+        var basis = kind == RemoteLayoutProtocol.Try ? draft.Basis : displayed;
+        if (basis is null || draft.Conflict || Client?.Begin(kind, basis, draft.Items, timestamp()) != true)
         { notice = Client?.ValidationError ?? "操作未开始：请刷新手机现状后重试"; Render(); return; }
         pendingKind = kind;
         notice = kind == RemoteLayoutProtocol.Try ? "等待手机实际应用" : kind == RemoteLayoutProtocol.Keep ? "正在保存：等待手机写盘结果" : "等待手机恢复原布局";
@@ -136,24 +142,24 @@ public sealed class RemoteLayoutView : UserControl
     private void Tick()
     {
         Client?.Poll(timestamp());
-        var captured = Client?.Capture(timestamp());
-        if (captured is { Snapshot: { } s } && captured.Value.At != lastAt)
-        {
-            lastAt = captured.Value.At;
-            if (refreshRequested) { draft.Load(s); refreshRequested = false; notice = "已读取手机实际布局"; }
-            else draft.Observe(s);
-            if (!captured.Value.Uncertain) { pendingKind = 0; notice = ""; }
-        }
         Render();
     }
     private void Render()
     {
-        var captured = Client?.Capture(timestamp()); var s = captured?.Snapshot;
+        var captured = Client?.Capture(timestamp());
+        var s = captured?.Snapshot;
+        if (s is not null && !ReferenceEquals(s, displayed))
+        {
+            if (captured?.Uncertain == false) { pendingKind = 0; notice = ""; }
+            if (refreshRequested) { draft.Load(s); refreshRequested = false; notice = "已读取手机实际布局"; }
+            else draft.Observe(s);
+        }
+        displayed = s;
         bool active = s?.State is 1 or 2;
         bool editable = s is not null && !active && pendingKind == 0 && !draft.Conflict;
         tryButton.IsEnabled = editable && draft.Dirty && draft.Basis is not null;
-        keepButton.IsEnabled = s?.State == 2 && captured?.Remaining > 0 && pendingKind == 0;
-        revertButton.IsEnabled = active && pendingKind != RemoteLayoutProtocol.Revert;
+        keepButton.IsEnabled = !draft.Conflict && s?.State == 2 && captured?.Remaining > 0 && pendingKind == 0;
+        revertButton.IsEnabled = !draft.Conflict && active && pendingKind != RemoteLayoutProtocol.Revert;
         discardButton.IsEnabled = !active && pendingKind == 0;
         foreach (var b in editors) b.IsEnabled = editable;
         string state = pendingKind switch {
@@ -168,7 +174,7 @@ public sealed class RemoteLayoutView : UserControl
         if (editable && draft.Dirty) state = "草稿未应用";
         string error = s?.Error switch { 1 => "版本过期，请刷新并放弃旧草稿", 2 => "整份布局校验失败（边界、完整性或鼠标区域）", 3 => "手机布局编辑忙，请稍后刷新", 4 => "手机写盘失败，已恢复原正式布局", 5 => "试用已到期", 6 => "试用已取消", _ => "" };
         status.Text = (captured?.Connected == true ? "已连接 · " : "") + state + (captured?.Uncertain == true ? " · 结果待确认" : "") +
-            (draft.Conflict ? "\n手机版本或几何已改变：请刷新现状，旧草稿禁止应用" : "") +
+            (draft.Conflict ? "\n手机会话、版本或布局尺寸已改变。请刷新手机现状后重新编辑。" : "") +
             (error.Length > 0 ? "\n" + error : "");
         if(notice.Length>0) status.Text+="\n"+notice;
         status.ToolTip = notice;
@@ -194,9 +200,17 @@ public sealed class RemoteLayoutView : UserControl
         double availableWidth = Math.Max(0, body.ActualWidth);
         double idealWidth = s is null ? availableWidth : Math.Max(0, body.ActualHeight - 6) * s.Width / s.Height + 86 + 284;
         editingGroup.Width = Math.Min(availableWidth, idealWidth);
-        string nextPreviewKey = s is null ? "offline" : $"{previewViewport.ActualWidth}:{previewViewport.ActualHeight}:{s.Epoch}:{s.Geometry}:{s.Revision}:{s.Width}:{s.Height}:" + draft.Selected + string.Join(";", draft.Items.Concat(s.Items.Where(i => i.Flags == 1)).Select(i => i.ToString()));
-        if (nextPreviewKey == previewKey) return;
-        previewKey = nextPreviewKey;
+        var size = new Size(previewViewport.ActualWidth, previewViewport.ActualHeight);
+        if (s is null && previewInitialized && previewSnapshot is null) return;
+        if (s is not null && previewSnapshot is not null && size == previewSize &&
+            previewSelection == draft.Selected && s.SameLayoutBasis(previewSnapshot) &&
+            draft.Items.AsSpan().SequenceEqual(previewDraft) && s.Items.AsSpan().SequenceEqual(previewSnapshot.Items))
+            return;
+        previewInitialized = true;
+        previewSize = size;
+        previewSelection = draft.Selected;
+        previewDraft = draft.Items;
+        previewSnapshot = s;
         preview.Children.Clear();
         emptyPreview.Visibility = s is null ? Visibility.Visible : Visibility.Collapsed;
         if (s is null) { geometry.Text = "尺寸未知；预览不代表实时布局"; return; }

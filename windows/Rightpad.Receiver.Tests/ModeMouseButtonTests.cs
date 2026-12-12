@@ -56,8 +56,6 @@ internal static class ModeMouseButtonTests
         public MouseOutputStats Stats => default;
         public bool FailAll; public ModeMouseButton? FailButton; public bool FailOnlyDown;
         public void Move(int dx, int dy) => Events.Add($"move {dx} {dy}");
-        public void LeftDown() => SetButton(ModeMouseButton.Left, true);
-        public void LeftUp() => SetButton(ModeMouseButton.Left, false);
         public void SetButton(ModeMouseButton button, bool down)
         {
             Events.Add($"{button} {(down ? "down" : "up")}");

@@ -110,11 +110,12 @@ final class LeftHandScreen {
 
     private void setReceiver(InetSocketAddress next, String id) {
         if (Objects.equals(target, next) && Objects.equals(receiverId, id)) return;
-        pointer = -1; // setTarget retires the old route, including locked MOVE.
-        sender.setTarget(null);
+        pointer = -1;
+        // An unchanged endpoint can now belong to a different receiver.
+        if (next != null && next.equals(target)) sender.resetContactRoute();
+        else sender.setTarget(next);
         target = next;
         receiverId = id;
-        sender.setTarget(next);
         surface.setConnected(next != null);
     }
 

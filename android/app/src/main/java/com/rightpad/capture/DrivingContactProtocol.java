@@ -11,7 +11,7 @@ final class DrivingContactProtocol {
     static final Edge EMPTY = new Edge(0, 0, 0);
 
     static boolean matches(byte[] data, int length) {
-        return length >= 4 && data[0] == 'R' && data[1] == 'P' && data[2] == 'D' && data[3] == 'Q';
+        return length >= 4 && length <= data.length && data[0] == 'R' && data[1] == 'P' && data[2] == 'D' && data[3] == 'Q';
     }
 
     static Query decode(byte[] data, int length) {

@@ -6,6 +6,7 @@ namespace Rightpad.Receiver;
 /** One bounded operation, three attempts within three seconds, then reconciliation. */
 internal sealed class RemoteLayoutClient(Func<SenderPresence> presence, Action<IPAddress, byte[]> send)
 {
+    internal const string ModeId = "rightpad.input.mode";
     private readonly object gate = new();
     private LayoutMessage? latest, operation;
     private LayoutMessage? reconciliation;
@@ -13,13 +14,13 @@ internal sealed class RemoteLayoutClient(Func<SenderPresence> presence, Action<I
     private ulong? run;
     private ulong request;
     internal static readonly long OperationLifetime = 3 * Stopwatch.Frequency;
-    private long nextSend, receivedAt, deadline, operationStartedAt, operationExpiresAt, operationSentAt;
+    private long nextSend, receivedAt, deadline, operationExpiresAt, operationSentAt;
     private int attempts;
     private bool uncertain;
     internal Func<LayoutRect,string?> ValidateModeLayout { get; set; } = _ => null;
     internal string? ValidationError { get; private set; }
     private readonly Dictionary<ulong, long> queries = new();
-    public (LayoutMessage? Snapshot, bool Connected, bool Uncertain, int Remaining, long At) Capture(long now)
+    public (LayoutMessage? Snapshot, bool Connected, bool Uncertain, int Remaining) Capture(long now)
     {
         lock (gate)
         {
@@ -28,7 +29,7 @@ internal sealed class RemoteLayoutClient(Func<SenderPresence> presence, Action<I
             bool connected = p.Connected && p.RunId == run && p.RemoteIp == address;
             bool fresh = connected && latest is not null && Stopwatch.GetElapsedTime(receivedAt, now).TotalSeconds < 4;
             return (fresh ? latest : null, connected, uncertain,
-                latest?.State == 2 ? (int)Math.Max(0, (deadline - now) * 1000.0 / Stopwatch.Frequency) : 0, receivedAt);
+                latest?.State == 2 ? (int)Math.Max(0, (deadline - now) * 1000.0 / Stopwatch.Frequency) : 0);
         }
     }
     public void Poll(long now, bool force = false)
@@ -50,9 +51,9 @@ internal sealed class RemoteLayoutClient(Func<SenderPresence> presence, Action<I
             }
             ExpireOperation(now); // force and a stopped UI timer cannot renew the lifetime.
             if (now < nextSend && (!force || operation is not null)) return;
-            nextSend = now + Stopwatch.Frequency;
             if (operation is not null && attempts < 3)
             {
+                nextSend = now + Stopwatch.Frequency;
                 operationSentAt = now;
                 send(IPAddress.Parse(address!), RemoteLayoutProtocol.Encode(operation)); attempts++;
             }
@@ -94,24 +95,32 @@ internal sealed class RemoteLayoutClient(Func<SenderPresence> presence, Action<I
     public bool Begin(byte kind, LayoutMessage basis, LayoutItem[]? draft, long now)
     {
         ValidationError=null;
-        if(kind==RemoteLayoutProtocol.Try && draft?.FirstOrDefault(i=>i.Id=="rightpad.input.mode") is { } mode &&
+        if(kind==RemoteLayoutProtocol.Try && draft?.FirstOrDefault(i=>i.Id==ModeId) is { } mode &&
             ValidateModeLayout(mode.Rect) is { } error) {ValidationError=error;return false;}
         lock (gate)
         {
             ExpireOperation(now);
             var p = presence();
-            if (!p.Connected || p.RunId != basis.Run || p.RemoteIp != address || latest is null ||
-                latest.Epoch != basis.Epoch || latest.Revision != basis.Revision || latest.Geometry != basis.Geometry ||
+            if (!p.Connected || p.RunId != run || p.RemoteIp != address || latest is null ||
+                !latest.SameLayoutBasis(basis) ||
                 operation is not null || reconciliation is not null ||
                 Stopwatch.GetElapsedTime(receivedAt, now).TotalSeconds >= 4) return false;
-            if (kind == RemoteLayoutProtocol.Try && latest.State is 1 or 2) return false;
-            if (kind == RemoteLayoutProtocol.Keep && (latest.State != 2 || now >= deadline)) return false;
-            ulong txn = kind == RemoteLayoutProtocol.Try ? latest.Next : latest.Transaction;
+            // Keep and Revert refer to the trial shown at click time, never a replacement.
+            bool valid = kind switch
+            {
+                RemoteLayoutProtocol.Try => draft is not null && latest.State is not (1 or 2),
+                RemoteLayoutProtocol.Keep => basis.Transaction == latest.Transaction &&
+                    basis.State == 2 && latest.State == 2 && now < deadline,
+                RemoteLayoutProtocol.Revert => basis.Transaction == latest.Transaction &&
+                    basis.State is 1 or 2 && latest.State is 1 or 2,
+                _ => false
+            };
+            if (!valid) return false;
+            ulong txn = kind == RemoteLayoutProtocol.Try ? latest.Next : basis.Transaction;
             operation = basis with { Kind = kind, State = 0, Error = 0, Transaction = txn, Request = ++request,
                 Remaining = 0, Serial = 0, Items = kind == RemoteLayoutProtocol.Try ? draft! : [] };
             attempts = 0; uncertain = true; nextSend = 0;
-            operationStartedAt = now;
-            operationExpiresAt = operationStartedAt + OperationLifetime;
+            operationExpiresAt = now + OperationLifetime;
             queries.Clear();
         }
         Poll(now); return true;

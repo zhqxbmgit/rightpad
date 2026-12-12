@@ -6,11 +6,10 @@ final class ScreenControlDefinition {
     final String id, label;
     final int protocolId;
     final SlideControlGesture.Config slide;
-    final SlideControlLRDefinition lr;
     final ScreenControlFeedback.Style feedbackStyle;
     private final int defaultSize;
     private final float defaultXRatio, defaultYRatio;
-    private final int baseButtons, upButtons, downButtons, leftButtons, rightButtons;
+    private final int baseButtons, upButtons, downButtons;
 
     static List<ScreenControlDefinition> rightHand(float density) {
         int size = Math.round(64 * density);
@@ -37,23 +36,10 @@ final class ScreenControlDefinition {
     ScreenControlDefinition(int protocolId, String id, String label, SlideControlGesture.Config slide,
             int defaultSize, float defaultXRatio, float defaultYRatio, int baseButtons, int upButtons, int downButtons,
             ScreenControlFeedback.Style feedbackStyle) {
-        this(protocolId, id, label, slide, null, defaultSize, defaultXRatio, defaultYRatio,
-                baseButtons, upButtons, downButtons, 0, 0, feedbackStyle);
-    }
-    static ScreenControlDefinition lr(SlideControlLRDefinition lr, int size, float xRatio, float yRatio,
-            int base, int left, int right, int up) {
-        return new ScreenControlDefinition(ControlConfigProtocol.X_ID, lr.id(), lr.label(), null, lr, size, xRatio, yRatio,
-                base, up, 0, left, right, lr.feedbackStyle());
-    }
-    private ScreenControlDefinition(int protocolId, String id, String label, SlideControlGesture.Config slide,
-            SlideControlLRDefinition lr, int defaultSize, float defaultXRatio, float defaultYRatio,
-            int baseButtons, int upButtons, int downButtons, int leftButtons, int rightButtons,
-            ScreenControlFeedback.Style feedbackStyle) {
         this.protocolId = protocolId;
         this.id = id;
         this.label = label;
         this.slide = slide;
-        this.lr = lr;
         this.feedbackStyle = java.util.Objects.requireNonNull(feedbackStyle);
         this.defaultSize = defaultSize;
         this.defaultXRatio = defaultXRatio;
@@ -61,17 +47,6 @@ final class ScreenControlDefinition {
         this.baseButtons = new GamepadState(baseButtons).buttons();
         this.upButtons = new GamepadState(upButtons).buttons();
         this.downButtons = new GamepadState(downButtons).buttons();
-        this.leftButtons = new GamepadState(leftButtons).buttons();
-        this.rightButtons = new GamepadState(rightButtons).buttons();
-    }
-    int buttonsFor(SlideControlLRGesture.Action action) {
-        return switch (action) {
-            case BASE -> baseButtons;
-            case SLIDE_LEFT -> leftButtons;
-            case SLIDE_RIGHT -> rightButtons;
-            case SLIDE_UP -> upButtons;
-            case NEUTRAL -> 0;
-        };
     }
     int buttonsFor(SlideControlGesture.Action action) {
         return switch (action) {

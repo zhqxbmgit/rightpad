@@ -1,5 +1,7 @@
 # Receiver Status v1 — Phase 8A
 
+[协议速查](README.md#协议速查) · [发现与角色](DISCOVERY_PROTOCOL.md) · [区分连接、输入和设备输出](OPERATIONS.md#按现象定位)
+
 RPST supplements Android's existing Discovery connection title/address with a
 passive `INPUT ●   XBOX ●   CONFIG ●` row. Discovery presence is not proof of
 backend health. The row is drawn at 9 sp, 17 dp below the address baseline, with

@@ -31,6 +31,43 @@ internal static class PresenceTests
         public void Advance(int ms) { Now += (long)(ms * (double)Stopwatch.Frequency / 1000); R.CheckTimeouts(Now); }
         public void Dispose() => R.Dispose();
     }
+    public static void MoveDispatch()
+    {
+        foreach (bool withMode in new[] { false, true })
+        {
+            var store = new RuntimeSettingsStore();
+            var remote = new IPEndPoint(IPAddress.Loopback, 1234);
+            var motion = new TouchSessionProcessor((_, _) => { });
+            int clicks = 0;
+            long now = Stopwatch.Frequency * 10;
+            using var receiver = new UdpReceiver(new(IPAddress.Loopback, 0), TextWriter.Null,
+                motion: motion, detailedLogging: false, settings: store,
+                gesture: new GestureProcessor(() => clicks++, () => { }, () => { }),
+                mode: withMode ? new ModeSession(store, _ => true, (_, _) => { }, clock: () => now) : null);
+            receiver.ProcessDatagram(Touch(1, TouchEventType.Down, 0), remote, now);
+            byte[] move = Touch(1, TouchEventType.Move, 1);
+            void SendMove(uint seq)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(move.AsSpan(16), seq);
+                BinaryPrimitives.WriteUInt64LittleEndian(move.AsSpan(20), seq * 1_000_000UL);
+                BinaryPrimitives.WriteSingleLittleEndian(move.AsSpan(28), seq);
+                now += Stopwatch.Frequency / 1000;
+                receiver.ProcessDatagram(move, remote, now);
+            }
+            const uint warmup = 128, count = 10_000;
+            for (uint seq = 1; seq <= warmup; seq++) SendMove(seq);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (uint seq = warmup + 1; seq <= warmup + count; seq++) SendMove(seq);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Console.WriteLine($"udp_move_dispatch: mode={withMode} count={count} threadBytes={bytes}");
+            Equal((long)(warmup + count), motion.ProcessedMotionSamples, "one motion sample per MOVE");
+            receiver.ProcessDatagram(Touch(1, TouchEventType.Up, warmup + count + 1, warmup + count,
+                (warmup + count + 1) * 1_000_000UL), remote, now + Stopwatch.Frequency / 1000);
+            Equal(-1L, receiver.ActiveTouchSessionId, "UP closes motion");
+            Equal(0, clicks, "long movement cannot click");
+            Equal(0L, receiver.PresenceTimeouts, "accepted movement keeps presence alive");
+        }
+    }
     public static void HeartbeatBytes() {
         byte[] b = Convert.FromHexString("02040807060504030281");
         Check(PacketDecoder.TryDecode(b, out var p, out _), "heartbeat fixed bytes");

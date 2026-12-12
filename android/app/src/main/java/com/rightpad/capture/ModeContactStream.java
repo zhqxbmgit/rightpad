@@ -8,6 +8,7 @@ import java.util.ArrayDeque;
 final class ModeContactStream {
     static final int IDLE=0, DOWN=1, UP=2, CANCEL=3, CAPACITY=32;
     static final int FIRE_AND_AIM = 3, AIM_TYPE = 12, AIM_HEADER = 34;
+    static final long LEASE_NS = 600_000_000L;
     enum Admission { REJECTED, CONTROL, AIM }
     record Event(long sequence,long contact,int phase,long revision,int selection,ModeFixedRegions.Geometry geometry,byte[] aim) {
         Event(long sequence,long contact,int phase,long revision,int selection,ModeFixedRegions.Geometry geometry) {
@@ -28,7 +29,7 @@ final class ModeContactStream {
     private Reply config;
     private ModeFixedRegions.Geometry geometry;
     private ModeFixedRegions regions;
-    static boolean matches(byte[] b,int n) { return n>=4 && b[0]=='R' && b[1]=='P' && b[2]=='M' && b[3]=='D'; }
+    static boolean matches(byte[] b,int n) { return n>=4 && n<=b.length && b[0]=='R' && b[1]=='P' && b[2]=='M' && b[3]=='D'; }
     static Reply decode(byte[] b,int n) {
         if(!matches(b,n) || (n!=32 && n!=56) || b[5]!=1 || b[6]!=0 || b[7]!=0 || b[28]<0 || b[28]>1) return null;
         var v=ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
@@ -67,10 +68,11 @@ final class ModeContactStream {
         geometry=next;
     }
     boolean layoutAllowed(ModeFixedRegions.Geometry next) {
-        return config==null || config.purpose()!=2 || next!=null && next.fits(config.firstDp(),config.secondDp());
+        return layoutError(next) == null;
     }
     String layoutError(ModeFixedRegions.Geometry next) {
-        return config==null || config.purpose()!=2 ? null : next==null ? "Mode 输入坐标空间未就绪" : next.error(config.firstDp(),config.secondDp());
+        if (config == null || config.purpose() != 2) return null;
+        return next == null ? "Mode 输入坐标空间未就绪" : next.error(config.firstDp(), config.secondDp());
     }
     boolean down(long now,float x,float y) {
         if(extended && (geometry==null || !geometry.valid() || config==null || config.geometry()!=geometry.identity() ||
@@ -110,7 +112,7 @@ final class ModeContactStream {
                 .putLong(activeRevision).putLong(geometry.identity());
     }
     private boolean beginDown(long now,byte[] aim) {
-        if(!ready || cancelling || touching || now-lastReplyAt>=600_000_000L) return false;
+        if(!ready || cancelling || touching || now-lastReplyAt>=LEASE_NS) return false;
         if(extended && (config==null || geometry==null || config.geometry()!=geometry.identity() || !layoutAllowed(geometry))) return false;
         activeRevision=extended?config.revision():0;
         touching=true;contact++;return add(DOWN,aim);
@@ -134,7 +136,7 @@ final class ModeContactStream {
     }
     byte[] claim(long run,long now) {
         if(generation==0 || now<sendAt) return null;
-        if(now-lastReplyAt>=600_000_000L && !cancelling) cancel();
+        if(now-lastReplyAt>=LEASE_NS && !cancelling) cancel();
         Event e=queue.isEmpty()?latest:queue.peekFirst();
         sendAt=now+(queue.isEmpty()?100_000_000L:20_000_000L);
         if(e.aim()!=null) return e.aim();

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('NewTask','BuildWindows','TestWindows','BuildNative','TestAndroidJvm','Backup')][string]$Action = 'NewTask',
+    [ValidateSet('NewTask','BuildWindows','TestWindows','BuildNative','TestAndroidJvm','TestRemoteLayoutJava','TestProtocolsJava','Backup')][string]$Action = 'NewTask',
     [string]$Task = ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-development'),
     [string]$ArtifactRoot = '',
     [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
@@ -41,14 +41,36 @@ switch ($Action) {
         Copy-Item -LiteralPath $output -Destination $candidate -Recurse
         Get-ChildItem -LiteralPath $candidate -File -Recurse | ForEach-Object { [ordered]@{path=$_.FullName.Substring($candidate.Length+1);bytes=$_.Length;writtenUtc=$_.LastWriteTimeUtc.ToString('o');sha256=(Get-FileHash -LiteralPath $_.FullName).Hash} } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'candidate.json') -Encoding UTF8
     }
-    'TestWindows' {
+    { $_ -in 'TestWindows','TestRemoteLayoutJava','TestProtocolsJava' } {
         $test = Join-Path $root "builds\windows\$Task\Rightpad.Receiver.Tests\bin\$Configuration\net10.0-windows\Rightpad.Receiver.Tests.dll"
         if (!(Test-Path -LiteralPath $test)) { throw "Build this task first: $test" }
+        $logName = 'windows-tests.log'
+        if ($Action -in 'TestRemoteLayoutJava','TestProtocolsJava') {
+            $classes = Join-Path $root "builds\android\$Task\jvm-tests"
+            $peers = @('LayoutPeer')
+            if ($Action -eq 'TestProtocolsJava') { $peers += 'ProtocolPeer','SharedPhoneLoopback' }
+            foreach ($peer in $peers) {
+                if (!(Test-Path -LiteralPath (Join-Path $classes "com\rightpad\capture\$peer.class"))) {
+                    throw "Run TestAndroidJvm with task $Task first to compile $peer."
+                }
+            }
+            $java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { (Get-Command java.exe -CommandType Application).Source }
+            $TestArguments = @('--remote-layout-java', $java, $classes)
+            $logName = 'remote-layout-java.log'
+        } elseif ($TestArguments.Count -eq 1 -and $TestArguments[0] -eq '--remote-layout') {
+            $logName = 'remote-layout-tests.log'
+        }
         $previousTemp=$env:TEMP; $previousTmp=$env:TMP
         try {
             $env:TEMP=New-RightpadDirectory (Join-Path $evidence 'temporary-fixtures')
             $env:TMP=$env:TEMP
-            Invoke-Recorded 'dotnet' (@($test) + $TestArguments) 'windows-tests.log'
+            if ($Action -eq 'TestProtocolsJava') {
+                Invoke-Recorded 'dotnet' @($test, '--protocols-java', $java, $classes) 'protocols-java.log'
+            }
+            Invoke-Recorded 'dotnet' (@($test) + $TestArguments) $logName
+            if ($Action -eq 'TestProtocolsJava') {
+                Invoke-Recorded 'dotnet' @($test, '--shared-phone-loopback', $java, $classes) 'shared-phone-loopback.log'
+            }
         } finally { $env:TEMP=$previousTemp; $env:TMP=$previousTmp }
     }
     'BuildNative' { & (Join-Path $repo 'windows\tools\BuildVirtualHid.ps1') -Configuration $Configuration -ArtifactRoot $root -Scope $Task }

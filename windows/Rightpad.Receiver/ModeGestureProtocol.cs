@@ -3,11 +3,12 @@ namespace Rightpad.Receiver;
 
 internal static class ModeGestureProtocol
 {
+    public const byte Type = 10;
     public const int ContactSize = 96, ReplySize = 56;
     public static bool TryDecode(ReadOnlySpan<byte> b, out ModeContact contact)
     {
         contact=default;
-        if (b.Length!=ContactSize || b[0]!=2 || b[1]!=10 || b[26]>3 || b[27]!=2 || b[28]>3 ||
+        if (b.Length!=ContactSize || b[0]!=2 || b[1]!=Type || b[26]>3 || b[27]!=2 || b[28]>3 ||
             b[29..32].IndexOfAnyExcept((byte)0)>=0 || b[76..80].IndexOfAnyExcept((byte)0)>=0 ||
             b[26]!=(byte)ModeContactPhase.Up && b[28]!=0) return false;
         return DecodeFields(b, out contact);

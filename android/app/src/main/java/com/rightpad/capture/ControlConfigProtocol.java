@@ -8,30 +8,30 @@ import java.util.Map;
 final class ControlConfigProtocol {
     static final int HEADER = 36, RECORD = 12, LR_RECORD = 14, MAX_RECORDS = 16, MAX_SIZE = HEADER + 255 * MAX_RECORDS;
     static final int B_ID = 1, X_ID = 2;
+    private static boolean thresholdValid(int tenthsDp) { return tenthsDp >= 1 && tenthsDp <= 500; }
+    private static boolean timingValid(int tapHoldMs, int longPressMs) {
+        return tapHoldMs >= 1 && tapHoldMs <= 200 && longPressMs >= 50 && longPressMs <= 2000;
+    }
     record Slide(int upTenthsDp, int downTenthsDp, int tapHoldMs, int longPressMs) {
-        boolean valid() { return upTenthsDp >= 1 && upTenthsDp <= 500 && downTenthsDp >= 1 && downTenthsDp <= 500
-                && tapHoldMs >= 1 && tapHoldMs <= 200 && longPressMs >= 50 && longPressMs <= 2000; }
+        boolean valid() { return thresholdValid(upTenthsDp) && thresholdValid(downTenthsDp)
+                && timingValid(tapHoldMs, longPressMs); }
         SlideControlGesture.Config gesture(float density) {
             return new SlideControlGesture.Config(upTenthsDp / 10f * density, downTenthsDp / 10f * density, tapHoldMs, longPressMs);
         }
     }
     record SlideLR(int leftTenthsDp, int rightTenthsDp, int upTenthsDp, int tapHoldMs, int longPressMs) {
-        boolean valid() { return leftTenthsDp >= 1 && leftTenthsDp <= 500 && rightTenthsDp >= 1 && rightTenthsDp <= 500
-                && upTenthsDp >= 1 && upTenthsDp <= 500 && tapHoldMs >= 1 && tapHoldMs <= 200
-                && longPressMs >= 50 && longPressMs <= 2000; }
-        SlideControlLRGesture.Config gesture() {
-            return new SlideControlLRGesture.Config(leftTenthsDp / 10f, rightTenthsDp / 10f, upTenthsDp / 10f, tapHoldMs, longPressMs);
-        }
+        boolean valid() { return thresholdValid(leftTenthsDp) && thresholdValid(rightTenthsDp)
+                && thresholdValid(upTenthsDp) && timingValid(tapHoldMs, longPressMs); }
     }
     record Snapshot(long runId, long epoch, long revision, Map<Integer, Slide> records,
             Map<Integer, SlideLR> lrRecords, int version) {
         Snapshot { records = Map.copyOf(records); lrRecords = Map.copyOf(lrRecords); }
     }
     static boolean isConfig(byte[] bytes, int length) {
-        return length >= 4 && bytes[0] == 'R' && bytes[1] == 'P' && bytes[2] == 'C' && bytes[3] == 'T';
+        return length >= 4 && length <= bytes.length && bytes[0] == 'R' && bytes[1] == 'P' && bytes[2] == 'C' && bytes[3] == 'T';
     }
     static Snapshot decode(byte[] bytes, int length) {
-        if (length > bytes.length || length < HEADER || length > MAX_SIZE || !isConfig(bytes, length)) return null;
+        if (length < HEADER || length > MAX_SIZE || !isConfig(bytes, length)) return null;
         ByteBuffer b = ByteBuffer.wrap(bytes, 0, length).order(ByteOrder.LITTLE_ENDIAN);
         int version = bytes[4];
         if ((version != 1 && version != 2) || bytes[5] != 1 || b.getShort(6) != 0 || b.getShort(34) != 0) return null;

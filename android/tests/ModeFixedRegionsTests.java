@@ -80,6 +80,12 @@ public final class ModeFixedRegionsTests {
     }
     static void transport() {
         long now=1_000_000_000L;var s=stream();
+        check(new ModeContactStream().layoutAllowed(null), "no fixed-region constraints before configuration");
+        check(!s.layoutAllowed(null) && s.layoutError(null)!=null, "fixed regions require geometry");
+        var valid=geometry(3,new ControlRect(600,772,264,1881));
+        var overflow=geometry(3,new ControlRect(1150,100,20,20));
+        check(s.layoutAllowed(valid) && s.layoutError(valid)==null, "valid layout admitted");
+        check(!s.layoutAllowed(overflow) && s.layoutError(overflow)!=null, "invalid layout rejected with reason");
         check(!s.down(now,870,900),"first area not a DOWN button");check(!s.down(now,900,900),"second not a DOWN button");
         check(s.down(now,610,900),"original Mode admits");byte[] down=s.claim(7,now);check(down.length==96 && down[1]==10 && down[28]==0,"v2 down no selection/output");
         s.beginEvent();s.sample(870,900,true);s.sample(900,900,true);s.sample(870,900,true);

@@ -14,16 +14,28 @@ public final class SlideControlLRTransportTests {
     private static boolean same(ControlRect a, ControlRect b) {
         return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
     }
-    private static final ScreenControlDefinition X = ScreenControlDefinition.lr(SlideControlLRDefinition.phaseSix(),
-            192, .15f, .55f, GamepadState.X, GamepadState.DPAD_LEFT, GamepadState.DPAD_RIGHT, GamepadState.DPAD_UP);
-    private static final ScreenControlDefinition B = new ScreenControlDefinition(1, "xbox.b.slide", "B",
-            SlideControlGesture.Config.phaseOne(1), 192, .65f, .55f, GamepadState.B, GamepadState.Y, GamepadState.A);
+    // X is a historical layout fixture only. Active controls come from the real registry.
+    private static final SlideControlLRDefinition LEGACY = SlideControlLRDefinition.phaseSix();
+    private static final ScreenControlDefinition X = new ScreenControlDefinition(
+            LEGACY.id(), LEGACY.label(), null, 192, .15f, .55f);
+    private static final ScreenControlDefinition B = ScreenControlDefinition.rightHand(1).get(0);
     private static final class Fixture {
         final List<GamepadStateSubmission> sent = new ArrayList<>();
         final GamepadAggregator aggregator = new GamepadAggregator(sent::add);
-        final ScreenControlInstance x = new ScreenControlInstance(X, (buttons, hold) -> aggregator.contribute(X.id, buttons, hold));
-        final ScreenControlInstance b = new ScreenControlInstance(B, (buttons, hold) -> aggregator.contribute(B.id, buttons, hold));
-        void down() { aggregator.batch(() -> x.down(100, 100, 0, null, 1)); }
+        final SlideControlLRGesture x = new SlideControlLRGesture(this::legacyAction);
+        final SlideControlGesture b = new ScreenControlInstance(B,
+                (buttons, hold) -> aggregator.contribute(B.id, buttons, hold)).gesture;
+        private void legacyAction(SlideControlLRGesture.Action action) {
+            int buttons = switch (action) {
+                case BASE -> GamepadState.X;
+                case SLIDE_LEFT -> GamepadState.DPAD_LEFT;
+                case SLIDE_RIGHT -> GamepadState.DPAD_RIGHT;
+                case SLIDE_UP -> GamepadState.DPAD_UP;
+                case NEUTRAL -> 0;
+            };
+            aggregator.contribute(X.id, buttons, x.minimumHoldMs());
+        }
+        void down() { aggregator.batch(() -> x.down(100, 100, 0, LEGACY.config(), 1)); }
         void move(int dx, int dy, long now) { aggregator.batch(() -> x.move(100 + dx, 100 + dy, now)); }
         GamepadStateSubmission last() { return sent.get(sent.size() - 1); }
     }
@@ -38,7 +50,7 @@ public final class SlideControlLRTransportTests {
             for (int n = 16; n < 30; n++) check(bytes[n] == 0, "button-only analog/dwell/flags zero");
         }
         Fixture f = new Fixture(); f.down(); check(f.sent.isEmpty() && f.x.active(), "DOWN no Xbox X yet");
-        f.aggregator.batch(() -> f.x.up(100, 100, 50, 50));
+        f.aggregator.batch(() -> f.x.up(50, 50));
         check(f.last().state().buttons() == GamepadState.X && f.last().minimumWireHoldMs() == 25, "X tap requests existing minimum dwell");
         var pulse = GamepadProtocol.encode(7, 0, f.last());
         check(pulse[26] == 25 && pulse[27] == 0 && pulse[28] == 0, "X dwell encoded at unchanged offset");
@@ -55,13 +67,13 @@ public final class SlideControlLRTransportTests {
             check(g.sent.size() == before + 1 && g.last().state().buttons() == move[2], "one full X-to-Dpad replacement, no intermediate Neutral/combined");
             check(g.last().minimumWireHoldMs() == 0 && g.x.active(), "direction held with no artificial dwell");
             g.move(500, 500, 500); check(g.sent.size() == before + 1, "direction lock no new report");
-            if (cancel) g.aggregator.batch(g.x::cancel); else g.aggregator.batch(() -> g.x.up(600, 600, 600, 600));
-            check(g.last().state().neutral() && g.x.neutral() && !g.x.active(), "direction release or CANCEL");
+            if (cancel) g.aggregator.batch(g.x::cancel); else g.aggregator.batch(() -> g.x.up(600, 600));
+            check(g.last().state().neutral() && g.x.action() == SlideControlLRGesture.Action.NEUTRAL && !g.x.active(), "direction release or CANCEL");
         }
         Fixture pending = new Fixture(); pending.down(); pending.aggregator.batch(pending.x::cancel);
         check(pending.sent.isEmpty(), "pending CANCEL no tap");
         Fixture combined = new Fixture();
-        combined.aggregator.batch(() -> { combined.b.down(0, 0, 0, B.slide, 1); combined.b.advance(400); });
+        combined.aggregator.batch(() -> { combined.b.down(0, 0, B.slide); combined.b.advance(400); });
         combined.down(); combined.aggregator.batch(() -> combined.x.advance(400));
         check(combined.last().state().buttons() == (GamepadState.B | GamepadState.X), "stable-ID contributors merge B + X");
         combined.move(3, 0, 450);
@@ -94,7 +106,7 @@ public final class SlideControlLRTransportTests {
             var editor = new ScreenControlLayoutEditor(List.of(B, X), both, 1200, 2670);
             editor.begin(); editor.startDrag(xr.x + 40, xr.y + 40, 7); editor.drag(xr.x + 60, xr.y + 80); editor.endDrag();
             check(editor.selectedId().equals(X.id), "generic editor selects X");
-            editor.save(store); var loaded = store.load(List.of(B, X), 1200, 2670);
+            editor.save(store, List.of()); var loaded = store.load(List.of(B, X), 1200, 2670);
             check(same(loaded.get(B.id), savedB), "X editor Save does not alter B geometry");
             check(same(loaded.get(X.id), new ControlRect(200, 1509, 192, 192)), "X independent normalized persistence");
             var router = new ScreenControlRouter();

@@ -77,8 +77,6 @@ internal sealed class WindowsMouseOutput : IMouseOutput
     public long LeftUpSuccess => Interlocked.Read(ref leftUpSuccess);
     public long LeftButtonFailures => Interlocked.Read(ref leftButtonFailures);
 
-    public void LeftDown() => Button(MouseLeftDown);
-    public void LeftUp() => Button(MouseLeftUp);
     public string ButtonSupport => "left,right,middle,x1,x2";
     public void SetButton(ModeMouseButton button, bool down) => Button(button switch
     {

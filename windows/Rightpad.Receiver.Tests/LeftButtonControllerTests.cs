@@ -24,16 +24,16 @@ internal static class LeftButtonControllerTests
             flags.Add(m.Flags);
             return 1;
         }, () => 0);
-        mouse.LeftDown(); mouse.LeftUp();
+        mouse.SetButton(ModeMouseButton.Left, true); mouse.SetButton(ModeMouseButton.Left, false);
         Check(flags.SequenceEqual(new uint[] { 2, 4 }), "LEFTDOWN then LEFTUP only");
         Equal(1L, mouse.LeftDownSuccess, "down stats"); Equal(1L, mouse.LeftUpSuccess, "up stats");
         Equal(0L, mouse.SuccessfulEvents, "movement counters unchanged");
         foreach (uint result in new uint[] { 0, 2 })
         {
             var fail = new WindowsMouseOutput((uint n, ref WindowsMouseOutput.NativeInput i, int s) => result, () => 5);
-            foreach (Action call in new Action[] { fail.LeftDown, fail.LeftUp })
+            foreach (bool down in new[] { true, false })
             {
-                try { call(); throw new InvalidOperationException("missing failure"); }
+                try { fail.SetButton(ModeMouseButton.Left, down); throw new InvalidOperationException("missing failure"); }
                 catch (Win32Exception e) { Equal(5, e.NativeErrorCode, "button last error"); }
             }
             Equal(2L, fail.LeftButtonFailures, "button failure stats");

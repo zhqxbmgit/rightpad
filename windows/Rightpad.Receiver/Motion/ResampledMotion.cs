@@ -97,10 +97,6 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                 requestedCz1Cadence, cinematic.Cadence, ActivePeriodMsLocked);
         }
     }
-    public (MotionProfile Profile, double TauMs, int SupportMs) ActiveKernel
-    {
-        get { lock (gate) return IsC ? (activeProfile, cinematic.Parameters.TauMs, 0) : (activeProfile, KernelTauMs, KernelSupportMs); }
-    }
     public string NativeOutputCadence => $"{1000 / PeriodMs} Hz";
     public (MotionProfile Profile, double TauMs, int SupportMs, string Algorithm) ActiveAlgorithm
     {

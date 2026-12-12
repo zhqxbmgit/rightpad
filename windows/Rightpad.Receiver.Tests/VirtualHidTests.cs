@@ -24,8 +24,6 @@ internal static class VirtualHidTests
             if (button == ModeMouseButton.Left && (down ? FailDown : FailUp)) throw new IOException(down ? "DOWN failed" : "UP failed");
             if (button != ModeMouseButton.Left && FailRight) throw new IOException("RIGHT failed");
         }
-        public void LeftDown() => SetButton(ModeMouseButton.Left, true);
-        public void LeftUp() => SetButton(ModeMouseButton.Left, false);
         public void Dispose() { Events.Enqueue(("dispose", 0, 0)); if (FailDispose) throw new IOException("destroy failed"); }
     }
     public static void Arguments()
@@ -48,7 +46,7 @@ internal static class VirtualHidTests
         mouse.Move(0, 0);
         mouse.Move(int.MinValue, int.MaxValue);
         mouse.Move(65536, -65537);
-        mouse.LeftDown(); mouse.LeftUp();
+        mouse.SetButton(ModeMouseButton.Left, true); mouse.SetButton(ModeMouseButton.Left, false);
         Check(native.Events.ToArray().SequenceEqual(new[] { ("move", int.MinValue, int.MaxValue), ("move", 65536, -65537),
             ("down", 0, 0), ("up", 0, 0) }), "int32 unchanged, no clamp, exact left mapping");
         Equal("libvirtualhid", mouse.BackendName, "backend identity");
@@ -60,14 +58,15 @@ internal static class VirtualHidTests
     public static void Cleanup()
     {
         var native = new FakeNative(); var mouse = new LibVirtualHidMouseOutput(native);
-        mouse.LeftDown(); mouse.Dispose(); mouse.Dispose();
+        mouse.SetButton(ModeMouseButton.Left, true); mouse.Dispose(); mouse.Dispose();
         Check(native.Events.Select(e => e.Kind).SequenceEqual(new[] { "down", "up", "dispose" }), "release before destroy, idempotent");
         Throws<ObjectDisposedException>(() => mouse.Move(1, 0));
         foreach (bool downFailure in new[] { false, true })
         {
             native = new() { FailDown = downFailure, FailUp = true };
             mouse = new(native);
-            if (downFailure) Throws<IOException>(mouse.LeftDown); else mouse.LeftDown();
+            if (downFailure) Throws<IOException>(() => mouse.SetButton(ModeMouseButton.Left, true));
+            else mouse.SetButton(ModeMouseButton.Left, true);
             Throws<IOException>(mouse.Dispose);
             Equal("dispose", native.Events.Last().Kind, "destroy despite release failure");
             Check(mouse.Stats.Failures > 0, "failures counted");

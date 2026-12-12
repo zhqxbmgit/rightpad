@@ -1,6 +1,19 @@
-# C-Z1 Receiver parameters — source implementation, 2026-10-10
+# C-Z1 参数与手动频率
 
-Current status (2026-10-16 source audit): the Receiver-local mode selector and
+[文档目录](README.md) · [运动引擎](MOTION_ENGINE.md) · [设置发布](ARCHITECTURE.md#设置与持久化)
+
+参数草稿、临时应用、正式保存与活动值分别记录。C 参数可以保存，**频率只在当前进程有效**，重新打开接收器默认 250 Hz。切换要等当前接触、待释放与滑行结束，期间保留正在使用的档位。
+
+| 手动档 | 输出周期 | 维护依据 |
+|---|---|---|
+| 250 Hz | 4 ms | 保留原 0.004 秒步长，旧报告的固定周期描述针对这一档 |
+| 500 Hz | 2 ms | 使用专门步长与低速停点处理，不按系统负载自动切换 |
+
+[档位定义](../windows/Rightpad.Receiver/Settings/Cz1Cadence.cs) · [切换测试](../windows/Rightpad.Receiver.Tests/Cz1CadenceSwitchTests.cs)
+
+## 参数设计与历史验证
+
+Delivery status at the 2026-10-16 audit: the Receiver-local mode selector and
 C parameter panel were deployed on 2026-10-10. The 2026-10-15 remote-layout
 delivery also deployed the cleaned source without FIR or Tau10. Current Tau
 remains 20–100 ms. The source-only cleanup and original validation stages below

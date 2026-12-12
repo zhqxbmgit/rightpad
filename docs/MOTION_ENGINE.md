@@ -1,6 +1,19 @@
-# rightpad Motion Engine Design
+# 鼠标运动引擎
 
-Current delivery status (2026-10-16 audit): Receiver-local M/C and C parameters
+[文档目录](README.md) · [Motion 在输入链路中的位置](ARCHITECTURE.md#共享输出与手感) · [模式选择](RECEIVER_TOUCH_MODE.md)
+
+## 日常路径
+
+- 新设置默认 M-R1。固定 M8、直接重建位置、Q0-C、1 ms 输出机会。UP 完成已产生的位移后释放。旧 Tau / Support 字段不参与 M-R1 位置计算。
+- C-Z1 使用 C12、已批准的 true glide 和手动 250／500 Hz 档。参数与档位的生效时机见 [C-Z1 参数](C_Z1_RECEIVER_PARAMETERS.md)。
+- 实际模式来自接收器已保存的选择。手机 M 是单独的触控区。普通触摸取消见 [type 9](TOUCH_CANCELLATION_PROTOCOL.md)。
+- [ResampledMotion](../windows/Rightpad.Receiver/Motion/ResampledMotion.cs) 管理重建和切换，[时钟](../windows/Rightpad.Receiver/Motion/MotionClock.cs) 提供输出机会，[C 动力学](../windows/Rightpad.Receiver/Motion/ZhqTrackpadDynamics.cs) 处理 C-Z1。
+
+## 算法细节和演进记录
+
+下文按原开发阶段保留实验约束和数学定义。文中固定 4 ms 仅适用于 250 Hz 档，M-F1 和 M12 为历史对照。旧的 Android 模式开关、占位控件及阶段部署命令按原日期理解。
+
+Delivery status at the 2026-10-16 audit: Receiver-local M/C and C parameters
 were deployed on 2026-10-10; the 2026-10-15 remote-layout delivery also deployed
 the Android reserved no-op control and source cleanup without FIR/Tau10. This
 Git delivery changes no Motion code or running configuration and establishes no
@@ -22,7 +35,7 @@ quantization, glide or completion rules. See
 [RECEIVER_TOUCH_MODE.md](RECEIVER_TOUCH_MODE.md). Deployed/historical notes below
 remain evidence of their original stages.
 
-Current selected baseline (2026-10-03): Touchpad R&D is paused. The deployed
+Baseline selected on 2026-10-03: Touchpad R&D is paused. The deployed
 Receiver is explicitly launched as `M_R1`, paired with the normal Android App's
 fixed unbuffered acquisition and M/C control. M uses M8, direct P(t)=R(t), Q0-C,
 1 ms opportunities, reconstruction-completion release and no glide; C retains
@@ -165,7 +178,7 @@ absent. Tau, Support, kernel coefficients, cadence and playout remain fixed for
 the run regardless of velocity, noise, sampling, jitter, CPU/GPU load, FPS or game.
 Correctness/lifecycle faults can invalidate input without changing normal feel.
 
-## Current pipeline
+## Pipeline at the original design stage
 
 ```text
 Android raw historical/current Touch samples and timestamps

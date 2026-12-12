@@ -1,5 +1,7 @@
 # Receiver Discovery Protocol v1
 
+[协议速查](README.md#协议速查) · [两端与端口](ARCHITECTURE.md) · [找不到电脑时](OPERATIONS.md#按现象定位)
+
 rightpad automatically selects the local Windows Receiver on a trusted Wi-Fi LAN.
 The left and right phones can select the same receiver concurrently. Each phone
 may find either of two PCs at different locations. Opening the Android app requires no
@@ -143,10 +145,15 @@ send one destination does not discard successful probes to others.
 - Pause suspends discovery sockets/probes and disables Touch/heartbeat. Resume
   immediately probes and enables input only after a fresh valid OFFER. On the
   same Wi-Fi, a 2500 ms confirmation window preserves the old selection while
-  input remains disabled; a confirmed identical identity/address retains runId
-  and sequence even after a long pause. Failed confirmation or changed network/
-  identity/address clears selection and rotates the run. UI shows Searching
-  during confirmation. A pause itself never generates a new sender run.
+  input remains disabled. The right hand normally retains its runId and sequence
+  when the same identity/address is confirmed, even after a long pause. A Touch
+  cancellation timeout may independently rotate the run. Until confirmation,
+  the UI stays in Searching, feedback reception stays off, and input health
+  stays offline even if that rotation completes on the UI thread. Repeated
+  matching offers renew discovery without reconfiguring the connected UI.
+  A failed confirmation or a changed network, identity or address retires the
+  old route. The left hand retires its route on pause and starts a fresh run
+  after confirmation.
 - Power exit closes discovery and sender, then exits the Activity normally. No
   background service, WakeLock or process-wide routing change is used.
 

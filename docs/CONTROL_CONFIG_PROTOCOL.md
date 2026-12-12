@@ -1,5 +1,11 @@
 # Virtual Controls Config v2 (Phase 6C)
 
+[协议速查](README.md#协议速查) · [当前手机控件](SCREEN_CONTROLS.md)
+
+[Windows 注册表](../windows/Rightpad.Receiver/Settings/VirtualControlsSettings.cs) 仍提供 B 和旧 X 两条兼容记录。[Android 右手界面](../android/app/src/main/java/com/rightpad/capture/ScreenControlDefinition.java) 实际注册 B 与 M。协议中出现 X 不代表屏幕有独立 X 区。
+
+Android [解码器](../android/app/src/main/java/com/rightpad/capture/ControlConfigProtocol.java)继续校验旧 X 记录，任一必需记录无效时拒绝整份 v2 快照，B 参数和版本号都不更新。[缓存](../android/app/src/main/java/com/rightpad/capture/ControlConfigCache.java)保留协议原值。将旧 X 记录转换为左右滑动手势参数的代码仅在[兼容测试](../android/tests/ControlConfigTests.java)中使用。
+
 2026-10-29：Mode 固定区域宽度通过独立 RPMD v2 同步，不加入 RPCT。Mode-only Save
 不推进本协议 B/X epoch/revision，不重定时在途 B/X。见 [Mode 固定区域契约](MODE_FIXED_REGIONS.md)。
 

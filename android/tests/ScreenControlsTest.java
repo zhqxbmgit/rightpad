@@ -44,10 +44,14 @@ public final class ScreenControlsTest {
         test("Switch hand consumes its own contact and respects existing control layouts", () -> {
             var r = new ScreenControlRouter();
             var areas = Map.of(ScreenControlRouter.MODE_ID, new ControlRect(100, 100, 100, 200));
-            check(r.down(10, 10, 7, false, false, true, true, areas) == ScreenControlRouter.Owner.SWITCH_HAND);
+            String outside = ScreenControlRouter.controlAt(10, 10, areas);
+            String inside = ScreenControlRouter.controlAt(120, 120, areas);
+            check(r.down(7, false, false, true, true, outside) == ScreenControlRouter.Owner.SWITCH_HAND);
             check(!r.accepts(2, 7, true) && r.owner() == ScreenControlRouter.Owner.NONE);
-            check(r.down(10, 10, 8, false, false, true, false, areas) == ScreenControlRouter.Owner.SWITCH_HAND);
-            check(r.down(120, 120, 9, false, false, true, true, areas) == ScreenControlRouter.Owner.MODE);
+            check(r.down(8, false, false, true, false, outside) == ScreenControlRouter.Owner.SWITCH_HAND);
+            check(r.down(9, false, false, true, true, inside) == ScreenControlRouter.Owner.MODE);
+            check(r.down(10, true, false, true, true, inside) == ScreenControlRouter.Owner.SETTINGS);
+            check(r.controlId() == null && r.owner().isTool());
         });
         test("Reserved M identity, MODE ownership, no-op release, cancellation and Mouse parity", () -> {
             var r = new ScreenControlRouter();
@@ -213,6 +217,19 @@ public final class ScreenControlsTest {
             ControlRect r = DEFINITION.defaultRect(1000, 2000);
             check(r.width == r.height && r.valid(1000, 2000));
         });
+        test("Eight painted resize centers remain hittable at minimum size and View edges", () -> {
+            var e = editor();
+            for (String offset : List.of("0", "980")) {
+                check(e.numeric(offset, offset, "20", "20"));
+                var r = e.selectedRect();
+                float size = ScreenControlLayoutEditor.Handle.size(r, 21);
+                check(size == 20 / 3f && ScreenControlLayoutEditor.Handle.RESIZE.size() == 8);
+                for (var handle : ScreenControlLayoutEditor.Handle.RESIZE) {
+                    float x = handle.centerX(r, size), y = handle.centerY(r, size);
+                    check(r.contains(x, y) && e.hitHandle(x, y, 21) == handle);
+                }
+            }
+        });
         test("Body move", () -> { ScreenControlLayoutEditor e = editor(); drag(e, 250, 350, 50, -50); rect(e.selectedRect(), 250, 250, 100, 100); });
         test("All four edge resizes", () -> {
             ScreenControlLayoutEditor e = editor(); drag(e, 204, 350, -50, 0); rect(e.selectedRect(), 150, 300, 150, 100);
@@ -238,7 +255,7 @@ public final class ScreenControlsTest {
         });
         test("Valid integer numeric update accepts rectangles", () -> {
             ScreenControlLayoutEditor e = editor(); check(e.numeric("100", "150", "200", "70"));
-            rect(e.selectedRect(), 100, 150, 200, 70); check(e.canSave());
+            rect(e.selectedRect(), 100, 150, 200, 70); check(e.canSave(List.of()));
         });
         test("Invalid numeric preserves last valid preview and disables Save", () -> {
             ScreenControlLayoutEditor e = editor();
@@ -246,16 +263,23 @@ public final class ScreenControlsTest {
                     {"1.5", "300", "100", "100"}, {"-1", "300", "100", "100"}, {"200", "300", "19", "100"},
                     {"2147483647", "300", "100", "100"}}) {
                 check(!e.numeric(fields[0], fields[1], fields[2], fields[3]));
-                rect(e.selectedRect(), 200, 300, 100, 100); check(!e.canSave());
+                rect(e.selectedRect(), 200, 300, 100, 100); check(!e.canSave(List.of()));
             }
+        });
+        test("Local draft cannot take the whole mouse area", () -> {
+            var e = editor();
+            check(e.numeric("0","0","1000","1000"));
+            System.out.println("full-screen draft canSave=" + e.canSave(List.of()));
+            check(!e.canSave(List.of()));
+            check(e.numeric("0","0","999","1000") && e.canSave(List.of()));
         });
         test("Dragging resolves invalid text with one draft", () -> {
             ScreenControlLayoutEditor e = editor(); e.numeric("bad", "0", "100", "100");
-            drag(e, 250, 350, 10, 20); check(e.canSave()); rect(e.selectedRect(), 210, 320, 100, 100);
+            drag(e, 250, 350, 10, 20); check(e.canSave(List.of())); rect(e.selectedRect(), 210, 320, 100, 100);
         });
         test("Blank editor DOWN does not clear invalid numeric state", () -> {
             ScreenControlLayoutEditor e = editor(); e.numeric("bad", "0", "100", "100");
-            check(!e.startDrag(600, 600, 8)); check(!e.canSave());
+            check(!e.startDrag(600, 600, 8)); check(!e.canSave(List.of()));
             rect(e.selectedRect(), 200, 300, 100, 100);
         });
         test("Cancel restores committed", () -> {
@@ -266,7 +290,7 @@ public final class ScreenControlsTest {
         File file = new File(directory, "layout.properties");
         ScreenControlLayoutStore store = new ScreenControlLayoutStore(file);
         test("Save commits only after persistence; generic ID", () -> {
-            ScreenControlLayoutEditor e = editor(); e.numeric("11", "22", "150", "90"); e.save(store);
+            ScreenControlLayoutEditor e = editor(); e.numeric("11", "22", "150", "90"); e.save(store, List.of());
             check(!e.editing()); rect(e.layout().get(DEFINITION.id), 11, 22, 150, 90);
             String saved = Files.readString(file.toPath()); check(saved.contains("controls.test.secondary.slide.xRatio"));
             check(saved.contains("version=1") && !saved.contains("bWidth"));
@@ -310,7 +334,7 @@ public final class ScreenControlsTest {
             File modeFile = new File(directory, "registered-mode-layout.properties");
             try {
                 ScreenControlLayoutStore modeStore = new ScreenControlLayoutStore(modeFile);
-                e.save(modeStore);
+                e.save(modeStore, List.of());
                 rect(modeStore.load(defs, 2000, 3000).get(mode.id), 1020, 810, 600, 1800);
                 String saved = Files.readString(modeFile.toPath());
                 for (String field : new String[] {"xRatio", "yRatio", "widthRatio", "heightRatio"})
@@ -326,8 +350,23 @@ public final class ScreenControlsTest {
         test("Invalid draft cannot Save", () -> {
             ScreenControlLayoutEditor e = editor(); e.numeric("950", "0", "200", "100");
             boolean rejected = false;
-            try { e.save(store); } catch (IllegalStateException expected) { rejected = true; }
+            try { e.save(store, List.of()); } catch (IllegalStateException expected) { rejected = true; }
             check(rejected); rect(store.load(DEFINITIONS, 1000, 1000).get(DEFINITION.id), 11, 22, 150, 90);
+        });
+        test("Full coverage by overlapping controls and fixed tools never overwrites the file", () -> {
+            var defs = ScreenControlDefinition.rightHand(1);
+            var layout = Map.of(defs.get(0).id, new ControlRect(0,0,600,1000),
+                    defs.get(1).id, new ControlRect(500,0,500,980));
+            var e = new ScreenControlLayoutEditor(defs, layout, 1000, 1000);
+            var tool = new RemoteLayoutProtocol.Item("tool","Tool",1,new ControlRect(600,980,400,20));
+            e.begin();
+            check(e.canSave(List.of()) && !e.canSave(List.of(tool)));
+            byte[] original = Files.readAllBytes(file.toPath());
+            try {
+                e.save(store, List.of(tool));
+                throw new AssertionError("full-screen draft saved");
+            } catch (IllegalStateException expected) { }
+            check(e.editing() && java.util.Arrays.equals(original, Files.readAllBytes(file.toPath())));
         });
         test("Store independently rejects out-of-bounds", () -> {
             boolean rejected = false;
@@ -338,7 +377,7 @@ public final class ScreenControlsTest {
         test("Disk failure retains draft and committed", () -> {
             ScreenControlLayoutEditor e = editor(); e.numeric("11", "22", "150", "90");
             boolean failed = false;
-            try { e.save(new ScreenControlLayoutStore(new File(directory, "missing/layout"))); }
+            try { e.save(new ScreenControlLayoutStore(new File(directory, "missing/layout")), List.of()); }
             catch (java.io.IOException expected) { failed = true; }
             check(failed && e.editing()); e.cancel(); rect(e.layout().get(DEFINITION.id), 200, 300, 100, 100);
         });
@@ -359,7 +398,7 @@ public final class ScreenControlsTest {
             initial.put(other.id, other.defaultRect(1000, 1000));
             ScreenControlLayoutEditor e = new ScreenControlLayoutEditor(defs, initial, 1000, 1000);
             e.begin(); drag(e, 630, 730, 10, 20); check(e.selectedId().equals("other"));
-            e.save(store); rect(store.load(defs, 1000, 1000).get("other"), 610, 720, 60, 60);
+            e.save(store, List.of()); rect(store.load(defs, 1000, 1000).get("other"), 610, 720, 60, 60);
         });
         Files.deleteIfExists(file.toPath()); Files.deleteIfExists(new File(file.getPath() + ".tmp").toPath()); Files.delete(directory.toPath());
         System.out.println("ScreenControlsTest: " + passed + " tests passed");

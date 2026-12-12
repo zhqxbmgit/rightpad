@@ -14,20 +14,20 @@ internal static class StatusTests
         byte[] golden = Convert.FromHexString("525053540101000001020304050607081112131415161718212223242526272802030000");
         Equal(36, golden.Length, "fixed packet size");
         Check(StatusProtocol.Encode(value).SequenceEqual(golden), "shared Java/C# golden");
-        Check(StatusProtocol.TryDecode(golden, out var decoded), "decode golden");
+        Check(PhonePackets.TryStatus(golden, out var decoded), "decode golden");
         Equal(value, decoded, "golden fields");
         for (int length = 0; length < 36; length++)
-            Check(!StatusProtocol.TryDecode(golden.AsSpan(0, length), out _), "truncation");
-        Check(!StatusProtocol.TryDecode([.. golden, 0], out _), "trailing bytes");
+            Check(!PhonePackets.TryStatus(golden.AsSpan(0, length), out _), "truncation");
+        Check(!PhonePackets.TryStatus([.. golden, 0], out _), "trailing bytes");
         foreach (int offset in new[] {0,1,2,3,4,5,6,7,32,33,34,35})
         {
             byte[] bad = (byte[])golden.Clone(); bad[offset] = 255;
-            Check(!StatusProtocol.TryDecode(bad, out _), $"strict field {offset}");
+            Check(!PhonePackets.TryStatus(bad, out _), $"strict field {offset}");
         }
         foreach (ulong run in new[] {0UL, ulong.MaxValue})
         {
             var max = value with { SenderRunId = run, ConfigEpoch = ulong.MaxValue, ConfigRevision = ulong.MaxValue };
-            Check(StatusProtocol.TryDecode(StatusProtocol.Encode(max), out decoded), "unsigned max");
+            Check(PhonePackets.TryStatus(StatusProtocol.Encode(max), out decoded), "unsigned max");
             Equal(max, decoded, "unsigned bit preservation");
         }
     }
@@ -80,7 +80,7 @@ internal static class StatusTests
             await Task.Delay(100);
             Equal(first, messages.Count, "not per-frame refresh");
             current = new(IPAddress.Loopback, new(8, 1, 2, ReceiverState.Running, (StatusFlags)3));
-            await RuntimeTests.Until(() => messages.Any(b => StatusProtocol.TryDecode(b, out var s) && s.SenderRunId == 8 && s.ConfigRevision == 2));
+            await RuntimeTests.Until(() => messages.Any(b => PhonePackets.TryStatus(b, out var s) && s.SenderRunId == 8 && s.ConfigRevision == 2));
             current = null;
             int stopped = messages.Count;
             await Task.Delay(550);

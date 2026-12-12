@@ -24,7 +24,7 @@ internal sealed class Cz1SettingsViewModel : ObservableModel
     public bool CanSave => !isBusy() && ValidDraft &&
         (draft != store.Current.Cz1 || draft != store.RequestedCz1);
     public bool CanEdit => !isBusy();
-    public bool CanSelectCadence => !isBusy();
+    public bool CanSelectCadence => CanEdit;
     public Cz1Cadence ActiveCadence => cadenceRuntime?.Active ?? store.RequestedCz1Cadence;
     public Cz1Cadence? PendingCadence => cadenceRuntime is { Pending: true } state ? state.Selected : null;
     public bool IsActive250Hz => ActiveCadence == Cz1Cadence.Hz250;
@@ -63,9 +63,9 @@ internal sealed class Cz1SettingsViewModel : ObservableModel
         this.store = store; this.file = file; this.isBusy = isBusy;
         this.setSaving = setSaving; this.saved = saved;
         draft = store.Current.Cz1;
-        NumericField Field(string label, string unit, double value, (double Min, double Max) range,
+        NumericField Field(string label, string unit, double value, SettingRange range,
             double step, Func<Cz1Parameters, double, Cz1Parameters> update) =>
-            new(label, unit, value, range.Min, range.Max, step, "G", false,
+            new(label, unit, value, range, step, "G", false,
                 v => { draft = update(draft, v); Refresh(); }, Refresh);
         Amax = Field("C 最大加速度 Amax", "counts/s²", draft.MaxAcceleration, Cz1Parameters.AccelerationRange,
             1000, (p, v) => p with { MaxAcceleration = v });
@@ -86,13 +86,14 @@ internal sealed class Cz1SettingsViewModel : ObservableModel
     public void Refresh((Cz1Parameters Selected, Cz1Parameters Active, bool Pending)? state,
         (Cz1Cadence Selected, Cz1Cadence Active, bool Pending)? cadenceState = null)
     {
+        // Draft, save and editability changes refresh directly. The timer only supplies runtime changes.
+        if (runtime == state && cadenceRuntime == cadenceState) return;
         runtime = state;
         cadenceRuntime = cadenceState;
         Refresh();
     }
     public void Refresh()
     {
-        if (Fields is null) return;
         foreach (var field in Fields) field.SetEnabled(CanEdit);
         foreach (var name in new[] { nameof(CanApply), nameof(CanSave), nameof(CanEdit),
             nameof(CanSelectCadence), nameof(ActiveCadence), nameof(PendingCadence),
@@ -125,23 +126,24 @@ internal sealed class Cz1SettingsViewModel : ObservableModel
             if (!await file.SaveNowAsync(snapshot))
             { Notice = file.SaveError ?? "C 参数保存失败，应用值保持不变。"; return false; }
             store.Publish(snapshot);
-            // Also request when saving the disk baseline after a memory-only Apply.
-            store.ApplyCz1(parameters);
+            // Publish already requested changed parameters. Reapply an unchanged disk baseline
+            // only when it replaces a temporary in-memory selection.
+            if (store.RequestedCz1 != parameters) store.ApplyCz1(parameters);
             saved(parameters);
-            foreach (var (field, value) in Fields.Zip(new[] { parameters.MaxAcceleration, parameters.MaxVelocity,
-                parameters.TauMs, parameters.DampingRatio, parameters.GlideDeceleration,
-                parameters.PositionThreshold, parameters.VelocityThreshold })) field.SetCommitted(value);
+            foreach (var (field, value) in Values(parameters)) field.SetCommitted(value);
             Notice = "C 参数已保存并提交；运行中等待安全边界，无需重新编译或重启。";
             return true;
         }
-        finally { setSaving(false); Refresh(); }
+        finally { setSaving(false); }
     }
     public void RestoreDefaults()
     {
         if (!CanEdit) return;
-        foreach (var (field, value) in Fields.Zip(new[] { 80000d, 15000, 35, 1, 120000, .5, 2 }))
+        foreach (var (field, value) in Values(Cz1Parameters.Default))
             field.Text = value.ToString("G", System.Globalization.CultureInfo.InvariantCulture);
         Notice = "仅恢复 C 候选值；请应用或保存。";
-        Refresh();
     }
+    private IEnumerable<(NumericField, double)> Values(Cz1Parameters p) =>
+        [(Amax, p.MaxAcceleration), (Vmax, p.MaxVelocity), (Tau, p.TauMs), (Damping, p.DampingRatio),
+         (Glide, p.GlideDeceleration), (PositionStop, p.PositionThreshold), (VelocityStop, p.VelocityThreshold)];
 }

@@ -23,9 +23,8 @@ final class ControlConfigCache {
         current = next;
         return true;
     }
-    SlideControlLRGesture.Config lrGesture(int protocolId, SlideControlLRGesture.Config defaults) {
-        ControlConfigProtocol.SlideLR value = current == null ? null : current.lrRecords().get(protocolId);
-        return value == null ? defaults : value.gesture();
+    ControlConfigProtocol.SlideLR lrRecord(int protocolId) {
+        return current == null ? null : current.lrRecords().get(protocolId);
     }
     SlideControlGesture.Config gesture(int protocolId, float density, SlideControlGesture.Config defaults) {
         ControlConfigProtocol.Slide value = current == null ? null : current.records().get(protocolId);

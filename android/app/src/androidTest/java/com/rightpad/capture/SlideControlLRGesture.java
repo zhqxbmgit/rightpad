@@ -1,5 +1,7 @@
 package com.rightpad.capture;
 
+// Legacy X behavior shared by device and host compatibility tests only.
+
 /** Logical LR/Up state machine. No Android, Xbox mapping, transport or haptic dependency. */
 final class SlideControlLRGesture {
     enum Action { NEUTRAL, BASE, SLIDE_LEFT, SLIDE_RIGHT, SLIDE_UP }

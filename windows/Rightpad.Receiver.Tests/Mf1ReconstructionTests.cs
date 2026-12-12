@@ -198,7 +198,7 @@ internal static class Mf1ReconstructionTests
     private static void Trace()
     {
         string dir=Path.Combine(Path.GetTempPath(),"rightpad-mf1-"+Guid.NewGuid());
-        using(var trace=new MotionTrace(dir,MotionModes.ProductionMode,64)){trace.BeginRuntimeRun(1,MotionModes.ProductionMode);trace.Profile(MotionProfile.Cinematic);trace.Profile(MotionProfile.Normal);}
+        using(var trace=new MotionTrace(dir,MotionModes.ProductionMode,64)){trace.BeginRuntimeRun(1,MotionModes.FixedConfiguration(MotionModes.ProductionMode));trace.Profile(MotionProfile.Cinematic);trace.Profile(MotionProfile.Normal);}
         using var json=JsonDocument.Parse(File.ReadAllText(Path.Combine(dir,"metadata.json")));var root=json.RootElement;
         Check(root.GetProperty("Mode").GetString()!.StartsWith("M-F1"),"M trace experiment identity");Equal(8,root.GetProperty("PlayoutDelayMs").GetInt32(),"M trace delay");
         Equal(new[]{8,12,8}.Length,root.GetProperty("ProfileSegments").GetArrayLength(),"all mixed transitions");

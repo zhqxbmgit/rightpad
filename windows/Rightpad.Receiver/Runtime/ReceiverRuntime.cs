@@ -43,7 +43,6 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     private Run? current;
     private long nextRunId;
     private int restarting;
-    public bool IsRestarting => Volatile.Read(ref restarting) != 0;
     public SensitivitySnapshot ActiveSensitivity => settings.Sensitivity.Current;
     public ActiveRuntimeSnapshot? CaptureActiveRuntimeSnapshot()
     {
@@ -60,7 +59,6 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     public MotionMode ActiveMotionMode => motionMode;
     public MotionConfiguration ActiveMotionConfiguration => Volatile.Read(ref current)?.MotionConfiguration ??
         ResolveMotionConfiguration(settings.Current);
-    public bool MotionTraceEnabled => motionTrace is not null;
     public bool UsesLocalTouchMode => useProductMotionSettings && motionMode == MotionMode.M_R1;
     public (Cz1Parameters Selected, Cz1Parameters Active, bool Pending)? CaptureCz1State()
     {
@@ -106,9 +104,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         public IMouseOutput? Mouse;
         public readonly object GamepadGate = new();
         public IVirtualGamepad? Gamepad;
-        public XboxGamepadState ScreenGamepad, ModeGamepad, LeftGamepad, LeftBindingGamepad;
-        public short? DrivingAxis;
-        public ModeSession? Mode;
+        public readonly GamepadStateMerger GamepadStates = new();
         public GamepadSessionProcessor? GamepadSession;
         public bool GamepadClosed;
         public string? GamepadError;
@@ -117,10 +113,6 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         public long GamepadStartupFailures, GamepadStartupStartedAt;
         public Task GamepadStartupRetry = Task.CompletedTask;
         public ITouchMotion? Motion;
-        public readonly object TouchModeGate = new();
-        public Action? TouchModeChanged;
-        public Action? Cz1Changed;
-        public Action? Cz1CadenceChanged;
         public int State = (int)ReceiverState.Starting;
         public string? Error;
         public SensitivitySnapshot? ReportedSensitivity;
@@ -128,31 +120,18 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
 
     // The session processor submits each accepted full state through the independent gamepad backend.
     public bool SetGamepadState(XboxGamepadState state)
-        => SetMergedGamepadState(state, GamepadSource.Right);
+        => SetMergedGamepadState(Volatile.Read(ref current), state, GamepadSource.Right);
     public bool LeftHandConnected => Volatile.Read(ref current)?.Receiver?.LeftHandConnected == true;
     public LeftMoveView? LeftMoveView => Volatile.Read(ref current)?.Receiver?.LeftMoveView;
-    private enum GamepadSource { Right, Mode, Left, LeftBinding, Driving }
-    private bool SetMergedGamepadState(XboxGamepadState state, GamepadSource source, short? drivingAxis = null)
+    private bool SetMergedGamepadState(Run? run, XboxGamepadState state, GamepadSource source, short? drivingAxis = null)
     {
-        var run = Volatile.Read(ref current);
-        if (run is null) return false;
+        if (run is null || Volatile.Read(ref current) != run) return false;
         lock (run.GamepadGate)
         {
             var runtimeState = (ReceiverState)Volatile.Read(ref run.State);
             if ((runtimeState != ReceiverState.Running && !(runtimeState == ReceiverState.Stopping && state == XboxGamepadState.Neutral))
                 || run.Gamepad is null || run.GamepadClosed || run.GamepadError is not null) return false;
-            switch (source)
-            {
-                case GamepadSource.Right: run.ScreenGamepad = state; break;
-                case GamepadSource.Mode: run.ModeGamepad = state; break;
-                case GamepadSource.Left: run.LeftGamepad = state; break;
-                case GamepadSource.LeftBinding: run.LeftBindingGamepad = state; break;
-                case GamepadSource.Driving: run.DrivingAxis = drivingAxis; break;
-            }
-            var merged = ModeKeys.Merge(run.ScreenGamepad, run.LeftGamepad);
-            merged = ModeKeys.Merge(merged, run.LeftBindingGamepad);
-            merged = ModeKeys.Merge(merged, run.ModeGamepad);
-            if (run.DrivingAxis is short x) merged = merged with { LeftThumbX = x };
+            var merged = run.GamepadStates.Update(source, state, drivingAxis);
             try { return run.Gamepad.SetState(merged); }
             catch (Exception e)
             {
@@ -359,6 +338,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         {
             if (run.Gamepad is null || run.GamepadClosed) return;
             run.GamepadClosed = true;
+            run.GamepadStates.Clear();
             try { run.Gamepad.SetState(XboxGamepadState.Neutral); }
             catch (Exception e) { GamepadFailed(run, "neutralize", e); }
             try { run.Gamepad.Dispose(); }
@@ -407,13 +387,14 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 {
                     await StartLockedAsync(recovery ? previous.Settings : target,
                         recovery ? previous.Motion : ResolveMotionConfiguration(target), allowMouseStartupRecovery: false).ConfigureAwait(false);
-                    if (CaptureSnapshot().RuntimeState == ReceiverState.Running)
+                    var result = CaptureSnapshot();
+                    if (result.RuntimeState == ReceiverState.Running)
                     {
                         if (!recovery) return new(true, false, null);
                         return new(false, true,
                             "Restart failed. Previous receiver configuration was restored. " + string.Join(" | ", errors));
                     }
-                    errors.Add($"{(recovery ? "Recovery" : $"Target attempt {attempt}")}: {CaptureSnapshot().LastError}");
+                    errors.Add($"{(recovery ? "Recovery" : $"Target attempt {attempt}")}: {result.LastError}");
                 }
                 catch (Exception e) { errors.Add($"Attempt {attempt}: {e}"); }
                 // Join failed initialization and release its socket/device before the next attempt.
@@ -460,6 +441,44 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         if (run.Error is null) Volatile.Write(ref run.State, (int)ReceiverState.Stopped);
     }
 
+    private sealed class MotionSettingsSubscription(RuntimeSettingsStore store, ResampledMotion motion, bool localMode) : IDisposable
+    {
+        private readonly object gate = new();
+        private bool disposed;
+
+        public void Attach()
+        {
+            store.Cz1Published += ParametersChanged;
+            store.Cz1CadencePublished += CadenceChanged;
+            if (localMode) store.Published += ProfileChanged;
+            ParametersChanged();
+            CadenceChanged();
+            if (localMode) ProfileChanged();
+        }
+
+        private void ParametersChanged()
+        {
+            lock (gate) if (!disposed) motion.RequestCz1(store.RequestedCz1);
+        }
+        private void CadenceChanged()
+        {
+            lock (gate) if (!disposed) motion.RequestCz1Cadence(store.RequestedCz1Cadence);
+        }
+        private void ProfileChanged()
+        {
+            lock (gate) if (!disposed) motion.RequestProfile(TouchModes.Profile(store.Current.TouchMode));
+        }
+
+        public void Dispose()
+        {
+            if (localMode) store.Published -= ProfileChanged;
+            store.Cz1Published -= ParametersChanged;
+            store.Cz1CadencePublished -= CadenceChanged;
+            // Join callbacks in progress and fence delegates already captured by a publisher.
+            lock (gate) disposed = true;
+        }
+    }
+
     private async Task RunAsync(Run run)
     {
         MotionMode motionMode = run.MotionMode;
@@ -469,9 +488,11 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         ITouchMotion? motion = null;
         MotionClock? motionClock = null;
         CancellationTokenRegistration motionCancellation = default;
+        MotionSettingsSubscription? motionSettings = null;
         GestureProcessor? gesture = null;
         HapticFeedbackSender? haptics = null;
         UdpReceiver? receiver = null;
+        ModeSession? mode = null;
         try
         {
             motionTrace?.BeginRuntimeRun(run.Id, motionConfiguration);
@@ -489,48 +510,23 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             {
                 Action<int, int> nativeMove = mouse.Move;
                 Action<int, int> move = motionTrace is null ? nativeMove : (x, y) => motionTrace.Move(nativeMove, x, y);
+                bool canonical = MotionModes.UsesCanonicalQuantizer(motionMode);
                 motion = motionMode switch
                 {
                     MotionMode.RAW => new TouchSessionProcessor(move, initial.SensitivityX, initial.SensitivityY),
-                    MotionMode.RESAMPLED_250HZ or MotionMode.RESAMPLED_250HZ_BOXCAR_4MS or MotionMode.RESAMPLED_250HZ_BOXCAR_8MS or
-                    MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5 or MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K35_R4 or
-                    MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5_SETTLE or
-                    MotionMode.RESAMPLED_500HZ_FINITE_CRITICAL_K24_R5_SETTLE or
-                    MotionMode.RESAMPLED_1000HZ_FINITE_CRITICAL_K24_R5_SETTLE or MotionMode.M_R1 =>
+                    _ when canonical || motionMode is MotionMode.RESAMPLED_250HZ or
+                        MotionMode.RESAMPLED_250HZ_BOXCAR_4MS or MotionMode.RESAMPLED_250HZ_BOXCAR_8MS =>
                         new ResampledMotion(move, initial.SensitivityX, initial.SensitivityY, trace: motionTrace,
                             boxcarWindowMs: MotionModes.BoxcarWindowMs(motionMode),
-                            finiteCriticalMode: MotionModes.UsesCanonicalQuantizer(motionMode) ? motionMode : MotionMode.RESAMPLED_250HZ,
-                            configuration: MotionModes.UsesCanonicalQuantizer(motionMode) ? motionConfiguration : null,
+                            finiteCriticalMode: canonical ? motionMode : MotionMode.RESAMPLED_250HZ,
+                            configuration: canonical ? motionConfiguration : null,
                             liveSensitivity: settings.Sensitivity, hitchTrace: HitchTrace, runtimeRun: run.Id),
                     _ => throw new ArgumentOutOfRangeException(nameof(motionMode))
                 };
                 if (motion is ResampledMotion resampled)
                 {
-                    run.Cz1Changed = () =>
-                    {
-                        lock (run.TouchModeGate)
-                            if (run.Cz1Changed is not null) resampled.RequestCz1(settings.RequestedCz1);
-                    };
-                    settings.Cz1Published += run.Cz1Changed;
-                    run.Cz1Changed();
-                    run.Cz1CadenceChanged = () =>
-                    {
-                        lock (run.TouchModeGate)
-                            if (run.Cz1CadenceChanged is not null) resampled.RequestCz1Cadence(settings.RequestedCz1Cadence);
-                    };
-                    settings.Cz1CadencePublished += run.Cz1CadenceChanged;
-                    run.Cz1CadenceChanged();
-                    if (UsesLocalTouchMode)
-                    {
-                        run.TouchModeChanged = () =>
-                        {
-                            lock (run.TouchModeGate)
-                                if (run.TouchModeChanged is not null)
-                                    resampled.RequestProfile(TouchModes.Profile(settings.Current.TouchMode));
-                        };
-                        settings.Published += run.TouchModeChanged;
-                        run.TouchModeChanged();
-                    }
+                    motionSettings = new(settings, resampled, UsesLocalTouchMode);
+                    motionSettings.Attach();
                     motionCancellation = run.Cancellation.Token.Register(resampled.Reset);
                     motionClock = new(resampled, run.Cancellation.Cancel);
                 }
@@ -572,22 +568,28 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             output.WriteLine(FormattableString.Invariant($"startup: runId={run.Id} mode={(rawMouse ? "raw_mouse" : "diagnostic")} sensitivityX={initial.SensitivityX} sensitivityY={initial.SensitivityY} timeoutAction=diagnostic_only"));
             if (gesture is not null)
                 output.WriteLine(FormattableString.Invariant($"gesture: singleTap=enabled doubleTapDrag=enabled tapMaxDurationMs={initial.TapMaxDurationMs} tapMovementThresholdPx={initial.TapMovementThresholdPx} clickHoldMs={initial.ClickHoldMs} doubleTapIntervalMs={initial.DoubleTapIntervalMs}"));
-            if(motion is not null && (mouseFactory is null || modeKeyboardFactory is not null)) run.Mode=new ModeSession(settings,
-                state=>SetMergedGamepadState(state,GamepadSource.Mode),haptics.TryEnqueueConfig,modeKeyboardFactory,log:output.WriteLine,
+            bool GamepadStartupPending()
+            {
+                lock (run.GamepadGate)
+                    return !run.GamepadStartupRetry.IsCompleted && CanCreateGamepad(run);
+            }
+            if(motion is not null && (mouseFactory is null || modeKeyboardFactory is not null)) mode=new ModeSession(settings,
+                state=>SetMergedGamepadState(run,state,GamepadSource.Mode),haptics.TryEnqueueConfig,modeKeyboardFactory,log:output.WriteLine,
+                gamepadStartupPending: recoverGamepad ? GamepadStartupPending : null,
                 gamepadReady:()=> {lock(run.GamepadGate) return run.Gamepad?.Available==true && !run.GamepadClosed && run.GamepadError is null;},
-                menuCursor:leftMoveCursor,haptic:haptics.TryEnqueue,leftGamepad:state=>SetMergedGamepadState(state, GamepadSource.LeftBinding),
+                menuCursor:leftMoveCursor,haptic:haptics.TryEnqueue,leftGamepad:state=>SetMergedGamepadState(run, state, GamepadSource.LeftBinding),
                 mouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Mode,button,down),
                 leftMouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Left,button,down),
                 submitMouseClick:submitMouseClick,submittedDisplacement:motion.SubmittedDisplacement,fnSound:fnSoundFactory?.Invoke(),
-                steeringAxis:x=>SetMergedGamepadState(default,GamepadSource.Driving,x));
+                steeringAxis:x=>SetMergedGamepadState(run, default,GamepadSource.Driving,x));
             receiver = new UdpReceiver(endpoint ?? new(IPAddress.Any, UdpReceiver.Port), output,
                 motion: motion, detailedLogging: !rawMouse, gesture: gesture, settings: settings,
                 controlSend: haptics.TryEnqueueConfig,
                 leftHand: motion is null ? null : new LeftHandSession(() => settings.Current,
-                    state => SetMergedGamepadState(state, GamepadSource.Left), motion.SubmittedDisplacement, leftMoveCursor, output.WriteLine, run.Mode),
-                hitchTrace: HitchTrace, runtimeRun: run.Id, mode:run.Mode,
+                    state => SetMergedGamepadState(run, state, GamepadSource.Left), motion.SubmittedDisplacement, leftMoveCursor, output.WriteLine, mode),
+                hitchTrace: HitchTrace, runtimeRun: run.Id, mode:mode,
                 cancelButtons: buttons is null ? null : reason => buttons.CancelPendingAndRelease(reason), flightRecorder: flightRecorder, motionTrace: motionTrace,
-                gamepad: run.GamepadSession = rawMouse ? new GamepadSessionProcessor(SetGamepadState, message =>
+                gamepad: run.GamepadSession = rawMouse ? new GamepadSessionProcessor(state => SetMergedGamepadState(run, state, GamepadSource.Right), message =>
                 {
                     output.WriteLine(message);
                     flightRecorder?.Event(message.StartsWith("gamepad_lease_expired", StringComparison.Ordinal)
@@ -649,23 +651,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             run.Cancellation.Cancel();
             await run.GamepadStartupRetry.ConfigureAwait(false);
             // Join the motion writer before releasing buttons or disposing the shared native device.
-            if (run.TouchModeChanged is { } modeChanged)
-            {
-                settings.Published -= modeChanged;
-                // Join any publication that already captured this run's handler before disposal.
-                lock (run.TouchModeGate) run.TouchModeChanged = null;
-            }
+            motionSettings?.Dispose();
             motionCancellation.Dispose();
-            if (run.Cz1Changed is { } cz1Changed)
-            {
-                settings.Cz1Published -= cz1Changed;
-                lock (run.TouchModeGate) run.Cz1Changed = null;
-            }
-            if (run.Cz1CadenceChanged is { } cz1CadenceChanged)
-            {
-                settings.Cz1CadencePublished -= cz1CadenceChanged;
-                lock (run.TouchModeGate) run.Cz1CadenceChanged = null;
-            }
             motionClock?.Dispose();
             if (motionClock?.Failure is { } clockFailure)
             {
@@ -674,14 +661,22 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 Volatile.Write(ref run.Error, clockFailure.Message);
                 output.WriteLine($"motion_clock_error: {clockFailure.Message}");
             }
+            // The receiver owns Mode and the input reset once its constructor succeeds.
+            try
+            {
+                if (receiver is not null) receiver.Dispose();
+                else mode?.Dispose();
+            }
+            catch (Exception e)
+            {
+                Volatile.Write(ref run.Error, e.Message);
+                RuntimeFailureDiagnostics.Report(flightRecorder, output, run.Id,
+                    "input_cleanup", e, run.Cancellation.IsCancellationRequested);
+            }
             (motion as IDisposable)?.Dispose();
             run.Discovery?.Dispose();
             buttons?.Dispose();
             if (buttons?.Failure is { } failure) Volatile.Write(ref run.Error, failure.Message);
-            gesture?.Reset();
-            motion?.Reset();
-            run.Receiver?.Dispose();
-            run.Mode?.Dispose();
             if (haptics is not null) await haptics.DisposeAsync().ConfigureAwait(false);
             CloseGamepad(run); // Independent cleanup must finish before disposing the mouse, including failed starts.
             try { mouse?.Dispose(); }

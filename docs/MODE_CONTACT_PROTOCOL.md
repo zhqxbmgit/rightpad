@@ -1,4 +1,8 @@
-# Mode Contact v1 / Touch v2 type8
+# M 接触同步、原始采样与 RPMD
+
+[协议速查](README.md#协议速查) · [固定区域与 type 10](MODE_FIXED_REGIONS.md) · [模式切换](INPUT_STATE_TRANSITIONS.md)
+
+type 8 是早期兼容接触。扩展同步用 type 10 和 RPMD v2，原始 M 使用 type 12。攀爬在接收器内部有独立用途，发送给手机时仍使用原始 M 用途值 3。Windows 按当前用途和 FN 层分流，不能仅凭值 3 判定已按下鼠标左键。[编码](../windows/Rightpad.Receiver/ModeGestureProtocol.cs) · [分流](../windows/Rightpad.Receiver/ModeSession.FireAndAim.cs)
 
 ## 按住开火，滑动瞄准（2026-11-29 日常版）
 
@@ -26,8 +30,9 @@ DOWN、MOVE、UP 首发按采样顺序排队。DOWN 和 UP 同时保留在 Mode 
 同步和过渡见 [MODE_FIXED_REGIONS.md](MODE_FIXED_REGIONS.md)。
 
 2026-10-24：Mode 新增 Android 本地、接纳后的一次 PRESS 振动，复用 B 的
-10 ms／255 策略；不代表 Receiver 执行成功。触发点仅为 View 中 `modeDown()`
-返回 true 后，既有 type8/RPMD 字节、序号、接触代次、ACK、租约和重传均不变。
+10 ms／255 策略。当前 [View](../android/app/src/main/java/com/rightpad/capture/TouchCaptureView.java) 在
+`modeDown(down, finger)` 返回 `CONTROL` 或 `AIM` 后尝试振动。振动只表示手机接纳接触。
+此反馈保留既有 type8/RPMD 字节、序号、接触代次、ACK、租约和重传。
 RPMD 接收、重同步与维护不触发振动；正常 UP、CANCEL 和失败接纳也不触发。
 反馈失败隔离且不补发，不以反馈结果控制接触发送。见
 [Mode 契约](MODE_CONTROL.md) 与[交付证据](MODE_LOCAL_PRESS_DELIVERY_20261024.md)。
@@ -141,14 +146,19 @@ CANCEL，等待新代次，不进行回绕重放。
 无法保证任意长断网期间的每个短按都被执行：超时以安全释放、丢弃旧工作为准，
 不在恢复后补做游戏动作。
 
-CANCEL 是安全转换：Android 丢弃未确认普通队列，优先发送并重试 CANCEL；
+CANCEL 是安全转换。Android 丢弃未确认普通队列，在前台优先发送并重试 CANCEL。
 Receiver 在当前 run/source/generation 有效时允许其跨越普通转换序号间隙，直接
 释放并更换 generation。因此丢失的旧 DOWN/UP 不阻挡取消，迟到的旧 DOWN 也不能
 在取消或超时后复活。旧代次 CANCEL 同样不能取消新代次状态。
 
-Android pause/close/目标切换在既有 worker 上尽力发送最终 CANCEL；即使它丢失，
-Mode lease 或 Receiver presence 变化仍负责释放。目标切换创建新的 ModeContactStream
-并更换 Sender run；旧路由只允许最终安全消息。Receiver Stop/Dispose 在本地直接释放。
+Android 暂停时停止接听确认。[发送线程](../android/app/src/main/java/com/rightpad/capture/UdpTouchSender.java)
+对当前路由最多尝试一次 Mode CANCEL，随后不再为 Mode 定时唤醒。若报文丢失，
+接收器仍通过 600 ms 租约或在线状态变化释放。恢复到同一目标后，未完成的取消
+恢复前台重试。旧代次的 Ready 不能重新允许按下，必须等新代次就绪并重新落指。
+普通 [Touch 取消](TOUCH_CANCELLATION_PROTOCOL.md) 仍按自己的确认和重试规则处理。
+
+关闭和切换目标时，发送线程仍会尽力向旧路由发出最终安全消息。目标切换创建新的
+ModeContactStream 并更换 Sender run。Receiver Stop/Dispose 在本地直接释放。
 
 ## 绑定变更与输出确认
 

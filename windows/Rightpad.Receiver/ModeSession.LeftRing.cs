@@ -30,7 +30,7 @@ internal sealed partial class ModeSession
     {
         var binding = current.LeftPurpose == LeftPurpose.Custom ? current.LeftCustomBinding : null;
         bool entranceChanged = leftPurpose != current.LeftPurpose || binding != leftBinding || doubleTapAction != current.LeftDoubleTapAction;
-        if (climbMode && (entranceChanged || leftSlots != current.LeftRing.Slots)) Reset("left_binding_changed");
+        if (climbMode && (entranceChanged || leftSlots != current.LeftRing.Slots)) Reset(ResetReason.LeftBindingChanged);
         leftSlots = current.LeftRing.Slots;
         if (entranceChanged)
         {
@@ -156,7 +156,7 @@ internal sealed partial class ModeSession
     internal void LeftDisconnected()
     {
         lock (gate) {
-            if (climbMode || climbing) Reset("left_disconnected");
+            if (climbMode || climbing) Reset(ResetReason.LeftDisconnected);
             delayedLeftSwitch = null; EndDriving("left_disconnected"); ResetFnLayer();
         }
     }
@@ -198,14 +198,14 @@ internal sealed partial class ModeSession
         if (menu.Open || leftMenu.Open || leftHeld != null) return false;
         try
         {
-            if (driving) { CenterSteering(); FenceDrivingContact(); }
+            PauseSteeringForMenu();
             leftMenu.Show(configuration.MenuBinding);
-            if (aimOwnsMotion || climbing) Reset("left_ring_enter", keepClimbMode: true);
+            if (aimOwnsMotion || climbing) Reset(ResetReason.LeftRingEnter);
             freshTouch = true;
             LeftMenuBoundary?.Invoke(true);
             // Snapshot the source and any relative baseline after fencing old mouse output.
             leftRingCursor.BeginNavigation(configuration.NavigationMode);
-            presentationUntil = clock() + 2 * Stopwatch.Frequency;
+            RenewMenuPresentation();
             log?.Invoke("left_ring_open");
             return true;
         }
@@ -223,7 +223,13 @@ internal sealed partial class ModeSession
 
     internal bool LeftButtonUp()
     {
-        lock (gate) return leftBinding?.Selected?.IsModeSwitch == true || ReleaseLeftOutput(LeftOutputOwner.Button);
+        lock (gate)
+        {
+            // A Save can turn a held key into a switch. Always release the key
+            // captured on DOWN before considering a switch with no device output.
+            if (leftHeld is { Owner: LeftOutputOwner.Button }) return ReleaseLeftOutput(LeftOutputOwner.Button);
+            return leftTapContact is { Purpose: LeftPurpose.Custom } && leftBinding?.Selected?.IsModeSwitch == true;
+        }
     }
 
     private bool ReleaseLeftOutput(LeftOutputOwner owner) => leftHeld is { } held &&

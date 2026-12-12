@@ -178,13 +178,4 @@ internal static class ModeKeys
         kind is ModeBindingKind.Unbound or ModeBindingKind.Keyboard or ModeBindingKind.Gamepad or ModeBindingKind.Driving or ModeBindingKind.Climb;
     internal static bool IsClimbKind(ModeBindingKind kind) =>
         kind is ModeBindingKind.Unbound or ModeBindingKind.Keyboard or ModeBindingKind.Gamepad or ModeBindingKind.Climb;
-    // Each stick has its own owner. A higher-priority active vector overrides
-    // both coordinates, so an older direction cannot skew a cardinal press.
-    public static XboxGamepadState Merge(XboxGamepadState a, XboxGamepadState b)
-    {
-        var left = b.LeftThumbX != 0 || b.LeftThumbY != 0 ? b : a;
-        var right = b.RightThumbX != 0 || b.RightThumbY != 0 ? b : a;
-        return new(a.Buttons | b.Buttons, Math.Max(a.LeftTrigger, b.LeftTrigger), Math.Max(a.RightTrigger, b.RightTrigger),
-            left.LeftThumbX, left.LeftThumbY, right.RightThumbX, right.RightThumbY);
-    }
 }

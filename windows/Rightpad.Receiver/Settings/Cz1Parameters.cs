@@ -17,15 +17,13 @@ internal sealed record Cz1Parameters(double MaxAcceleration = 80000,
     double VelocityThreshold = 2)
 {
     public static Cz1Parameters Default { get; } = new();
-    public static readonly (double Min, double Max) AccelerationRange = (20000, 320000),
-        VelocityRange = (100, 30000), TauRange = (20, 100), DampingRange = (.25, 2),
-        GlideRange = (10000, 240000), PositionRange = (.01, 2), StopVelocityRange = (.1, 10);
+    public static readonly SettingRange AccelerationRange = new(20000, 320000),
+        VelocityRange = new(100, 30000), TauRange = new(20, 100), DampingRange = new(.25, 2),
+        GlideRange = new(10000, 240000), PositionRange = new(.01, 2), StopVelocityRange = new(.1, 10);
     public double TauSeconds => TauMs / 1000.0;
-    public bool IsValid => Valid(MaxAcceleration, AccelerationRange) && Valid(MaxVelocity, VelocityRange) &&
-        Valid(TauMs, TauRange) && Valid(DampingRatio, DampingRange) && Valid(GlideDeceleration, GlideRange) &&
-        Valid(PositionThreshold, PositionRange) && Valid(VelocityThreshold, StopVelocityRange);
-    internal static bool Valid(double value, (double Min, double Max) range) =>
-        RuntimeSettings.InRange(value, range.Min, range.Max);
+    public bool IsValid => AccelerationRange.Contains(MaxAcceleration) && VelocityRange.Contains(MaxVelocity) &&
+        TauRange.Contains(TauMs) && DampingRange.Contains(DampingRatio) && GlideRange.Contains(GlideDeceleration) &&
+        PositionRange.Contains(PositionThreshold) && StopVelocityRange.Contains(VelocityThreshold);
     public void Validate()
     {
         if (!IsValid) throw new ArgumentOutOfRangeException(nameof(Cz1Parameters), "Invalid C-Z1 parameter snapshot.");

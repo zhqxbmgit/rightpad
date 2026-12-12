@@ -1,5 +1,7 @@
 # Manual Touchpad Hitch Flight Recorder H1
 
+[日常滚动日志](OPERATIONS.md#日志怎么看) · [导出到独立任务](DEVELOPMENT_ARTIFACTS.md) · [运动引擎](MOTION_ENGINE.md)
+
 H1 is always-on, bounded, in-memory instrumentation in the Windows Receiver.
 It does not tune Motion, change admission, schedule output, modify protocols,
 change B/X, or save settings/layout. There is no automatic hitch trigger.

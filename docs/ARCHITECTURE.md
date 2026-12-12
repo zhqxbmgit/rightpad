@@ -1,744 +1,148 @@
-# rightpad System Architecture
+# rightpad 系统架构
 
-2026-10-29 Mode fixed-region extension: a third purpose uses Android fixed View-space origin/first/second selection and Receiver-owned UP-only pulses, with bounded config/contact/layout snapshots. Limited type10/RPMD v2 on existing workers preserves old uses and all other paths. See [MODE_FIXED_REGIONS.md](MODE_FIXED_REGIONS.md).
+[文档目录](README.md) · [操作说明](RECEIVER_UI.md) · [输入状态与释放](INPUT_STATE_TRANSITIONS.md) · [故障排查](OPERATIONS.md)
 
-Development storage contract (2026-10-22): source, development output and deployed
-runtime are separate roots. `artifact-root.txt` selects `C:\rightpad-artifacts`
-for future builds, intermediates, task evidence/candidates/recovery and new launcher
-logs. The formal Receiver Release location and user configuration stay unchanged.
-Existing logs and historical artifacts remain at their original paths. See
-[DEVELOPMENT_ARTIFACTS.md](DEVELOPMENT_ARTIFACTS.md) for current entry points,
-override precedence, legacy Status lookup and authorization boundaries. This
-tooling change does not change input, Motion, protocols or application behavior.
+本文描述 2026-12-12 仓库中的实现。版本验收见[交接首页](NEW_CHAT_HANDOFF.md)。代码链接指向实际文件，图中的节点表示职责，多个节点可以在同一类、线程或进程中。
 
-Current Mode shortcut-menu extension (2026-10-20 second round; slot completion
-2026-10-21; unbound confirmation and cursor availability 2026-10-22): Receiver now
-selects either the preserved single binding below or a six-slot pulse menu using
-only the fixed complete Ring. Old appearance value 1 loads as Ring while all
-other mode fields and settings are retained. ModeSession owns the menu, pulse
-queue and lifecycle under its existing gate. Accepted Touch packets still enter
-UdpReceiver's single original Motion/HID movement path exactly once while the menu
-is open; ordinary Gesture single-click/double-tap-drag output is withheld before
-a mouse button can be generated. A tap on a bound slot executes exactly one
-keyboard/gamepad press and release; only after both edges completed does
-ModeSession submit one confirmation through the existing Haptic Feedback v1
-channel (same RPHF bytes, sender run, raw UP identity, Android CONFIRM and dedupe)
-and then close the menu automatically. A tap on an unbound direction submits that
-same single confirmation (same qualified UP identity) with no key, gamepad or
-mouse output, then closes immediately. One open cycle accepts at most one valid
-slot selection, bound or unbound, so repeated or late taps cannot enqueue more
-work; the former serial pulse queue is gone and a second Mode DOWN still closes
-the menu manually. Center taps emit nothing and keep the menu open. The WPF
-non-activating transparent host renders a small white arrow with a black outline
-at the same ModeMenuSnapshot CursorX/CursorY used by the Ring (2026-10-22 visible
-marker extension). Its silhouette tip is the observed position; DIP geometry uses
-the Ring's monitor-origin/DPI transform, renders last, and clips naturally at the
-existing overlay bounds. It has no private movement state or cursor read, and is
-omitted from the static settings preview. Hiding/closing the menu also removes the
-marker. While open, the presenter consumes the latest shared snapshot at WPF
-CompositionTarget.Rendering opportunities; its original idle timer is stopped
-until the menu closes. The retained arrow changes only its transform, leaving
-unchanged Ring labels and decoration intact. Close/fault/Dispose detach the frame
-handler; the existing fault/release lifecycle and 2 s presentation timeout remain. The
-menu never submits SetCursorPos. A separate read-only system-cursor adapter uses GetCursorPos
-to capture the opening anchor and observe the actual Windows position for
-highlight and tap authority, so asynchronous Motion output is observed rather
-than predicted. Cursor visibility and ClipCursor are not availability vetoes: a
-hidden/suppressed cursor still has a real position and a clip constraint does not
-invalidate a readable coordinate. A 12 DIP inclusive neutral radius and six
-nearest directions select slots independently of the Ring's transparent center.
-The selected sector highlights even when the cursor remains inside the opening.
-The overlay clips the Ring and slot labels at screen edges and keeps the anchor fixed.
-Real GetCursorPos/GetMonitorInfo/GetDpiForMonitor failures or a
-changed monitor/DPI exit with a fresh-DOWN fence; an explicit new synchronized
-Mode contact can retry environmental faults, while output-device failures retain
-their latch. Entry releases old drag/pending clicks and records that safety release
-separately from slot pulses; exit discards old taps, UP and queued work. Healthy
-idle and normal lifts do not time out the menu. Motion parameters, sensitivity, devices and wire
-formats are unchanged. Common Save remains disk-first. See
-[MODE_SHORTCUT_MENU.md](MODE_SHORTCUT_MENU.md),
-[HAPTIC_FEEDBACK_PROTOCOL.md](HAPTIC_FEEDBACK_PROTOCOL.md) and
-[the current delivery report](MODE_MENU_COMPAT_DELIVERY_20261022.md). The
-2026-10-21 action-delivery report remains as history for its bound-slot behavior;
-its unbound and cursor-availability rules are superseded.
+## 一张图读懂输入路径
 
-Current Mode button contract (2026-10-17): `rightpad.input.mode` now reports
-contact facts for a Receiver-owned single keyboard/gamepad binding, with
-Momentary or Toggle behavior. It retains its saved geometry and no Mode haptic.
-The same settings Save transaction persists `modeControl`; a separate bounded
-type8/RPMD contact stream on existing workers/ports handles acknowledgements,
-lease and lifecycle generations. An additive driver-backed keyboard extension
-preserves mouse/gamepad ABI2, and Mode contributes independently to the existing
-single Xbox360 output. Receiver-local M/C and all Motion behavior remain unchanged.
-See [MODE_CONTROL.md](MODE_CONTROL.md), [MODE_CONTACT_PROTOCOL.md](MODE_CONTACT_PROTOCOL.md)
-and [the delivery report](MODE_CONTROL_DELIVERY_20261017.md). This current contract
-supersedes the historical reserved-no-op and Android M/C descriptions below.
+两部手机安装同一款 App。手机按本机角色采集输入，Windows 11 接收器把各来源的动作合并到同一组虚拟设备。普通鼠标移动和点击在 Windows 处理。B 的手势识别、M 的接触上报和三星整屏接触各有独立规则。
 
-Current delivery status (2026-10-16 source audit): Receiver-local M/C and the
-C-Z1 panel were deployed on 2026-10-10. The 2026-10-15 delivery deployed the
-Android reserved no-op control and remote layout transactions, followed by the
-dedicated maximized editor and black, aspect-preserving preview. The user has
-accepted the current layout editor appearance. This does not establish new
-human game-feel acceptance. See [GIT_DELIVERY_20261016.md](GIT_DELIVERY_20261016.md)
-for source/evidence correspondence and the Git-only delivery scope.
-
-Receiver Controls can remotely edit the Android-owned screen layout through
-independent RPLY transactions on the existing workers and ports. Drafts remain
-Windows-local; Android owns trial expiry, atomic persistence and recovery.
-See [REMOTE_LAYOUT_PROTOCOL.md](REMOTE_LAYOUT_PROTOCOL.md). Motion, gesture
-behavior settings and all existing packet formats remain independent.
-
-Implemented C-Z1 contract (2026-10-10): Windows owns independently persisted C-Z1
-parameter snapshots and a Motion-page panel. Validated full snapshots apply only
-under the existing motion gate at completely idle chains; busy input/output is
-preserved. No new motion thread, device lifetime, adaptive parameter or Android
-change. Exact defaults and all M-R1 behavior remain. See
-[C_Z1_RECEIVER_PARAMETERS.md](C_Z1_RECEIVER_PARAMETERS.md).
-
-Implemented mode contract (original source stage 2026-10-08): normal GUI
-mode authority is now Receiver-local `RuntimeSettings.TouchMode` (`M_R1`/`C_Z1`).
-Motion-page clicks save through SettingsFileStore before publication. Existing
-ResampledMotion applies the request only at its safe idle boundary; Selected,
-Pending and Active are displayed separately. Android's `rightpad.input.mode`
-remains visible, editable and persisted with its existing geometry, but is a
-reserved no-op with a static M label. Type7 stays validated legacy telemetry and
-cannot select an engine on connection, new run, reconnection or retransmission.
-Fixed unbuffered capture, M-R1/C-Z1 dynamics and all other wire formats remain
-unchanged. See [RECEIVER_TOUCH_MODE.md](RECEIVER_TOUCH_MODE.md) for the source
-contract and validation. Historical stage descriptions below retain their
-original dates; the current delivery status above supersedes old authority notes.
-
-Current selected baseline (2026-10-03): Touchpad R&D is paused. The normal
-Android App uses fixed unbuffered Mouse DOWN acquisition and the restored M/C
-profile control. The selected deployed Receiver runs the existing explicit
-`M_R1` identity: M8 reconstruction -> direct P(t)=R(t) -> Q0-C -> immediate
-libvirtualhid, with 1 ms opportunities and reconstruction-completion release.
-C remains the fixed C-Z1 servo/glide profile with C12 reconstruction. Saved
-Tau/Support remain available for filtered baselines and do not shape M-R1.
-FIX-2 (2026-10-04) makes normal GUI startup default to M-R1, including bare HKCU
-startup and ordinary launcher Start; explicit development arguments still override
-that choice. `ProductionMode` remains the historical M-F1 configuration identity.
-Historical implementation
-scope notes below refer to their original stages. See
-[MOTION_ENGINE.md](MOTION_ENGINE.md) and
-[MOTION_PROFILE_PROTOCOL.md](MOTION_PROFILE_PROTOCOL.md) for the current contracts.
-
-## 1. Overview
-
-rightpad is a dedicated Android-to-Windows gaming input system.
-
-The system converts an Android phone touchscreen into a high-quality relative
-mouse input device with approved single-finger Xbox360 screen controls.
-
-Main goals:
-
-- Low latency
-- Stable movement
-- Predictable behavior
-- Minimal unnecessary complexity
-
-The system consists of two major components:
-
-Production endpoint selection uses independent Receiver Discovery v1 (UDP 50001).
-The Android Wi-Fi-bound discovery worker selects the OFFER source IPv4; the
-Windows responder advertises only after Touch UDP 50000 is bound. No fixed PC IP,
-manual host UI, first-interface heuristic or cloud is used. Two PCs at separate
-locations are supported by first-valid selection and current-receiver liveness.
-See [DISCOVERY_PROTOCOL.md](DISCOVERY_PROTOCOL.md) for lifecycle and validation.
-
-```text
-Android Client
-
-    Touch Capture
-
-        ↓
-
-    UDP Transport
-
-
-        ↓
-
-
-Windows Receiver
-
-    Input Processing
-
-    Motion Engine
-
-    Gesture Engine
-
-    Mouse Backend
+```mermaid
+flowchart TB
+  subgraph Phones["Android · 同一 App"]
+    R["小米 · TouchCaptureView"] --> T["普通触控板 · 原始样本"]
+    R --> B["B · 手势和按钮状态"]
+    R --> M["M · 接触、区域或原始样本"]
+    T --> S["UdpTouchSender"]
+    B --> S
+    M --> S
+    L["三星 · LeftHandScreen"] --> LS["LeftHandSender"]
+  end
+  subgraph PC["Windows · 一个 ReceiverRuntime"]
+    U["UdpReceiver · 验证和分发"]
+    U --> G["GamepadSessionProcessor · B 与 FN"]
+    U --> MS["ModeSession · M、菜单、驾驶、攀爬"]
+    U --> LH["LeftHandSession · 三星接触和 MOVE"]
+    LH --> MS
+    MS --> GE["GestureProcessor · 单击和拖动"]
+    MS --> MO["Motion · M-R1 或 C-Z1"]
+    GE --> MB["MouseButtonMerge"]
+    MS --> MB
+    G --> MX["GamepadStateMerger · 合并 Xbox 状态"]
+    MS --> MX
+    LH --> MX
+    MS --> KB["共享键盘按键"]
+    MB --> VM["虚拟鼠标"]
+    MO --> VM
+    MX --> VX["一只 Xbox 360"]
+    KB --> VK["虚拟键盘"]
+  end
+  S -->|UDP 50000| U
+  LS -->|UDP 50000| U
 ```
 
----
-
-# 2. System Components
-
-## Android Client
-
-Approved Screen Controls exception (Phases 1–4): registered on-screen controls
-produce logical gamepad actions using their local state machines. A generic
-aggregator publishes full gamepad snapshots through the existing Sender socket
-and worker. This does not move mouse Motion/Gesture decisions to Android.
-Windows owns gamepad authority, serial ordering, lease and the independent
-Xbox360 backend. See [GAMEPAD_PROTOCOL.md](GAMEPAD_PROTOCOL.md).
-Receiver Controls settings participate in the explicit disk-first Save transaction.
-Committed immutable snapshots synchronize over the existing UDP 50002 channel;
-Android type6 requests on UDP 50000 recover lost snapshots. Behavior changes apply
-on the next control ACTION_DOWN, with layout storage remaining independent.
-See [CONTROL_CONFIG_PROTOCOL.md](CONTROL_CONFIG_PROTOCOL.md).
-
-Phase 5A.2 retains independent local Screen Control feedback: the UI adapter emits
-PRESS on control DOWN and DIRECTION_COMMIT on first MOVE direction commitment.
-ScreenControlFeedback contains best-effort API selection; ScreenControlHapticFeedback
-uses fixed Android 10 ms / amplitude 255 one-shot on API 26+, or legacy 10 ms.
-The prior HEAVY_CLICK selection has been removed following failed human strength
-acceptance. No automatic duration increase or alternate effect is used.
-No feedback is emitted for LongPress/UP/CANCEL/Tap pulse or editing. Logical
-SlideControlGesture, full-state transport and Windows click confirmation semantics
-remain unchanged. Phase 5A.4 restores only the accepted mouse CLICK's final effect
-through TouchpadClickFeedback / TouchpadClickHapticFeedback to
-View.performHapticFeedback(HapticFeedbackConstants.CONFIRM). There is no Touchpad
-one-shot, legacy vibration or fallback. RPHF bytes, validation and dedupe are
-unchanged; local Touchpad DOWN/MOVE never trigger vibration. Failures cannot stop
-input. VIBRATE remains for Screen Controls without a runtime prompt. Actual blind
-distinguishability is a human acceptance criterion, not an API-success assertion.
-
-Phase 6A adds an isolated SlideControlLRGesture with BASE/LEFT/RIGHT/UP logical
-states and a small deadline adapter. It does not generalize or modify the existing
-B gesture engine. Definitions select STRONG_ONE_SHOT (existing B 10 ms / 255) or
-SYSTEM_CLICK (LR EFFECT_CLICK on API 29+, 20 ms / 120 on API 26–28, legacy 20 ms).
-Phase 6B registers LR in the existing UI, layout and single-finger router. Its
-ScreenControlDefinition maps BASE=X and LEFT/RIGHT/UP to real D-pad button bits.
-ScreenControlInstance bridges the two independent logical engines to the existing
-UI deadline scheduler. GamepadAggregator unions contributions by stable ID and
-batches Design A into one full replacement. The 30-byte type5 packet and existing
-C#/native Xbox360 path already support these bits and remain unchanged.
-Phase 6C adds separate LR Receiver settings and field editors to the existing
-disk-first Save transaction. RPCT v2 carries complete B+X snapshots in 62 bytes,
-with length-prefixed 12-byte Slide and 14-byte SlideLR records. Android validates
-the whole packet before committing and captures LR configuration at DOWN.
-Receiver owns behavior; Android-local layout and all input/haptic contracts stay unchanged.
-See [SCREEN_CONTROLS.md](SCREEN_CONTROLS.md) for horizontal priority and timing.
-
-The production layout registry contains the stable ID `rightpad.input.mode`.
-The manual M/C profile shell uses it as the manually selected Phase Z1 experiment slot, with
-unchanged normalized X/Y/W/H persistence and generic editor operations.
-The Activity's TouchCaptureView owns a ScreenControlRouter whose in-memory profile
-starts NORMAL (M); matching MODE UP toggles CINEMATIC (C), while cancellation or
-pointer loss never toggles. The profile selects its runtime label and transported state; both modes
-use the production Touchpad Mouse capture/Sender/Receiver path. No persisted
-profile, gamepad contribution or Mode haptic is implemented. The Sender publishes that
-same authoritative value as independent
-16-byte v2 type7 MOTION_PROFILE_STATE through the existing Sender worker/socket.
-Windows validates current-run/source and independent serial ordering and exposes
-read-only requested M/C in Diagnostics. New admitted runs start M; ordinary presence timeout
-retains the run's profile. See
-[MOTION_PROFILE_PROTOCOL.md](MOTION_PROFILE_PROTOCOL.md).
-M retains the production path: live committed sensitivity -> fixed M-F1 8 ms
-reconstruction -> Saved Finite-Critical -> Q0-C -> immediate libvirtualhid,
-at 1000 Hz with Earned-Settle. Phase Z1 C shares the same input, authority,
-Sensitivity front end, retains C-only fixed 12 ms reconstruction, then runs fixed zhq servo dynamics
-(tau 35 ms, 4 ms / 250 Hz nominal), Java-compatible rounding and true glide.
-ZhqTrackpadDynamics owns only math/state; ResampledMotion owns release markers,
-profile boundaries and lifecycle fences. The existing MotionClock schedules both
-profiles, without a second thread or native batching. C release waits for its
-final UP playout marker, then stops attracting the target and glides. Requested
-changes defer through the whole active chain; M waits for earned settlement,
-C waits for natural glide stop. New DOWN during C release/glide restarts its
-phase from the last natural carry and invalidates old targets/markers/wakes.
-Phase Z2 human validation is complete: the user preferred Z1 Amax 80000 for its
-stronger gimbal character. C source is precisely recovered to that Z1 baseline.
-Phase M-F1 changes only M's reconstruction delay from 12 to 8 ms. The idle Active
-profile boundary chooses delay; touching/settling/release/glide and joining or
-interrupting DOWN never follow Requested early. C remains Z1 with 12 ms delay.
-Saved Tau/Support, Q0-C, native output, clock period and lifecycle are unchanged.
-This stage builds into isolated evidence directories and does not deploy/restart
-the current live Receiver. Historical M12 goldens remain independent references.
-Diagnostics identifies the actual Active algorithm, caps and cadence. H1's passive
-record schema remains unchanged. See [MOTION_ENGINE.md](MOTION_ENGINE.md).
-Research conclusions are consolidated in
-[MOTION_RND_CONCLUSIONS.md](MOTION_RND_CONCLUSIONS.md).
-
-Phase M-R1 adds the explicit `--dev-motion-mode M_R1` development identity;
-normal production selection remains M-F1. Within this container M follows live
-Sensitivity -> fixed 8 ms causal reconstruction -> direct R(t) -> Q0-C -> immediate
-libvirtualhid, with the existing 1 ms MotionClock. Position convolution and filter
-settlement are bypassed; the existing bounded history recorder, causal watermark,
-late admission and queue safeguards remain. UP waits only for its mapped final
-reconstruction boundary and Q0-C evaluation. A pending-release joining DOWN keeps
-the target, ledger, M8 and phase. Requested changes apply only at idle completion.
-C-Z1 retains its exact dynamics, C12, release/glide/carry, rounding and cadence.
-Saved Tau/Support remain available to M-F1; M-R1 displays them as inactive.
-M12 and M-F1 fingerprints remain independent, and M-R1 has separate oracle-reviewed
-fingerprints. This stage uses isolated test outputs and does not deploy or restart
-the live Receiver. See MOTION_ENGINE.md for evidence and the history-only boundary.
+图中省略了发现、配置、反馈和设置发布。游戏可以继续通过已启用的 Steam Input 映射手柄。新功能在 rightpad 内实现，旧 LeftPad 只作行为参考。
 
-Responsibilities:
+## 跟踪一次输入
 
-- Capture touchscreen input
-- Collect historical touch samples
-- Attach timestamps
-- Create input packets
-- Send packets through local network
+### 小米普通触控板
 
-For the mouse path, Android is only an input sensor.
+1. [TouchCaptureView](../android/app/src/main/java/com/rightpad/capture/TouchCaptureView.java) 在 DOWN 时交给 [ScreenControlRouter](../android/app/src/main/java/com/rightpad/capture/ScreenControlRouter.java) 命中测试。普通区域单指落下后，划过 B 或 M 仍由原接触处理。Android 采集 View 坐标、原始纳秒时间戳和 MOVE 历史样本。
+2. [ProtocolV2Encoder](../android/app/src/main/java/com/rightpad/capture/ProtocolV2Encoder.java) 编码，[UdpTouchSender](../android/app/src/main/java/com/rightpad/capture/UdpTouchSender.java) 在当前路由发送。Windows 的 [PacketDecoder](../windows/Rightpad.Receiver/PacketDecoder.cs) 和 [PacketStatistics](../windows/Rightpad.Receiver/PacketStatistics.cs) 处理格式、序号和重复。新发送会话接管时清理旧接触。
+3. [UdpReceiver.ProcessValid](../windows/Rightpad.Receiver/UdpReceiver.cs) 对每个接纳的普通触摸包读取一次设置，把报文、接收时刻和设置快照一起交给 [ModeSession.RouteTouch](../windows/Rightpad.Receiver/ModeSession.cs)。Mode 在锁内同步调用可复用的回调。普通状态先移动再处理手势。右 Ring 保留移动，点按由菜单处理。驾驶时普通触摸用于转向。
+4. [ResampledMotion](../windows/Rightpad.Receiver/Motion/ResampledMotion.cs) 按相邻样本差累计相对位移。[MotionClock](../windows/Rightpad.Receiver/Motion/MotionClock.cs) 提供输出时机。[GestureProcessor](../windows/Rightpad.Receiver/GestureProcessor.cs) 独立判断点按和拖动，[LeftButtonController](../windows/Rightpad.Receiver/LeftButtonController.cs) 负责实际按住和释放。
+5. 位移和合并后的鼠标按键共用 [LibVirtualHidMouseOutput](../windows/Rightpad.Receiver/LibVirtualHidMouseOutput.cs)。所有鼠标按键通过 [IMouseOutput.SetButton](../windows/Rightpad.Receiver/IMouseOutput.cs) 输出。左键沿用原生桥原有的按下和释放入口。
 
-Android does NOT:
+普通 UP 入队即结束采样。发送器单独保留待释放身份，防止暂停清队列时丢失释放。若本地三次发送全部失败且该 UP 仍是最新输入，走[明确取消和确认](TOUCH_CANCELLATION_PROTOCOL.md#android-入口重试和失败收尾)。取消不产生普通点击。静止按住期间没有 MOVE 仍属正常。
 
-- Calculate mouse movement
-- Apply sensitivity
-- Apply smoothing
-- Detect mouse gestures (registered SlideControl gestures are the approved exception)
-- Generate mouse events
+### 小米 B 与 M
 
----
+| 起点 | 手机上的决定 | 接收器的决定 |
+|---|---|---|
+| B | [ScreenControls](../android/app/src/main/java/com/rightpad/capture/ScreenControls.java) 在 DOWN 读取参数快照。[SlideControlGesture](../android/app/src/main/java/com/rightpad/capture/SlideControlGesture.java) 识别点按、长按、上滑、下滑。[GamepadAggregator](../android/app/src/main/java/com/rightpad/capture/GamepadAggregator.java) 按控件 ID 保存按键和最短保持时间，合并按键并取仍有效的最长保持时间 | [GamepadSessionProcessor](../windows/Rightpad.Receiver/GamepadSessionProcessor.cs) 校验来源、序列、保持时间与租约，在第一次有效动作时锁定 FN 层 |
+| M 单键、固定区域、右 Ring | [ModeContactStream](../android/app/src/main/java/com/rightpad/capture/ModeContactStream.java) 同步代次、矩形、接触边沿和区域选择 | [ModeSession](../windows/Rightpad.Receiver/ModeSession.cs) 在接触开始时确定层及绑定。固定区域在正常 UP 提交，菜单由 [ModeMenu](../windows/Rightpad.Receiver/ModeMenu.cs) 选槽 |
+| M 开火跟瞄、攀爬 | 使用带原始采样的 type 12，原 M 矩形内落指，滑出后沿用原接触 | [原始 M 分流](../windows/Rightpad.Receiver/ModeSession.FireAndAim.cs) 将跟瞄送入同一 Motion 路径，或由[攀爬逻辑](../windows/Rightpad.Receiver/ModeSession.Climb.cs) 处理左移和上滑退出。两者共用线上用途值 3 |
 
-## Windows Receiver
+[攀爬层候选](RECEIVER_UI.md#攀爬层)沿用手机协议。切入时接收器撤销旧 MOVE 和 FN，M 的同步代次更新。B 仍由手机识别，Windows 把 type 5 的 B、Y、A 映射为左摇杆右、上、下，切层时阻止旧动作续报。三星新接触独立持有跳跃键，普通 M 抬手不释放它。退出时同时撤销三个来源的攀爬输出，保留保存的普通绑定。
 
-Responsibilities:
+手机上的 **M 键**与接收器「运动」页的 **M/C 选择**互相独立。原独立 X 区归普通触控板，Xbox X 仍可绑定。具体动作见[屏幕控件](SCREEN_CONTROLS.md)。
 
-- Receive input packets
-- Validate packet order
-- Reconstruct touch stream
-- Process motion
-- Process gestures
-- Apply configuration
-- Generate Windows mouse input
-- Submit generic full Xbox360 state through the independent libvirtualhid ABI2 backend
-- Own committed Controls behavior, config epoch/revision, gamepad lease and minimum dwell
+### 三星整屏与双手协作
 
-The receiver is the main control center.
+[LeftHandScreen](../android/app/src/main/java/com/rightpad/capture/LeftHandScreen.java) 和 [LeftHandSender](../android/app/src/main/java/com/rightpad/capture/LeftHandSender.java) 只报告接触事实。[LeftHandSession](../windows/Rightpad.Receiver/LeftHandSession.cs) 独立维护左手身份、接触编号和超时，决定本次接触属于攀爬键、菜单确认、MOVE、面键或自定义键。
 
-### Screen Controls integration contract
+以 MOVE 为例，三星按下时 [LeftMove](../windows/Rightpad.Receiver/LeftMove.cs) 记录起点。小米仍照常控制鼠标。接收器按已保存选项读取系统光标位置或累计提交的相对位移，按住时采样，确认 UP 时再取一次。选出方向后松手锁向，原地点按停车。左手不需要滑动。
 
-`xbox.b.slide` is a registered SlideControl: Tap B, LongPress held B, Slide Up Y,
-Slide Down A. Design A changes held B directly to Y/A as one complete state.
-Only one finger/owner is active; crossing a control boundary never reassigns it.
-The Android layout editor shares one rectangle for drawing and hit testing,
-supports move/edge/corner/numeric X/Y/W/H, and persists only validated layout.
-Default square and edited rectangles are both valid; Save commits, Cancel discards,
-and Reset changes only the draft. Mode uses the same editor and stable geometry;
-its manual profile switch produces no input. See [SCREEN_CONTROLS.md](SCREEN_CONTROLS.md).
+[左手双击与 Ring](../windows/Rightpad.Receiver/ModeSession.LeftRing.cs)、[驾驶](../windows/Rightpad.Receiver/ModeSession.Driving.cs)、[攀爬](../windows/Rightpad.Receiver/ModeSession.Climb.cs)、[键盘共享](../windows/Rightpad.Receiver/ModeSession.Keyboard.cs) 与主文件同属一个 `partial class ModeSession`，共用状态与锁。[ModeSession.Reset](../windows/Rightpad.Receiver/ModeSession.Reset.cs) 按 `ResetReason` 的明确策略决定是否保留驾驶和攀爬模式。日志名仅供诊断。排查切换时要连同 `TickLocked`、`RouteTouch` 及 UdpReceiver 注册的清理回调一起看。
 
-Receiver disk-first Save publishes Controls defaults 0.7 dp / 3.0 dp / 25 ms /
-400 ms and subsequent committed changes. Android's behavior cache is volatile;
-each DOWN snapshots it. A failed Save cannot publish or change Android. Config
-epoch/revision rejects stale updates, and type6 requests recover dropped pushes
-on existing ports/workers. Layout persistence never stores behavior.
+## 会话与通信
 
-Type5 is 30-byte v2 full GAMEPAD_STATE with generic minimumDwellMs/flags/reserved;
-Touch types 1–4 are unchanged. Non-Neutral refresh is 100 ms and Receiver lease is
-300 ms. Ordinary Neutral waits until the local minimum dwell; safety release and
-new non-Neutral replacement are immediate. The independent deadline task does not
-use MotionClock or adapt to jitter. Xbox360 errors remain isolated from mouse.
+| 目的端口 | 方向 | 职责 |
+|---|---|---|
+| UDP 50001 | 两部手机向 Windows 发现服务请求，服务向请求端回复 | [发现和接收器身份](DISCOVERY_PROTOCOL.md)、电量与左手标签。发现成功只说明找到接收器 |
+| UDP 50000 | 两部手机 → Windows | 普通 Touch、心跳、手柄、Mode、左手接触、配置请求、布局快照、驾驶报告 |
+| UDP 50002 | Windows → 右手手机 | [共享反馈监听](../android/app/src/main/java/com/rightpad/capture/HapticFeedbackListener.java) 接收点击确认、状态、配置、布局命令、Mode 同步、取消确认和驾驶查询 |
 
----
+[协议速查](README.md#协议速查)列出各报文、方向和专题。使用范围为个人可信局域网。来源、序号、代次和长度校验用于输入一致性，不能据此推断存在身份认证或加密。
 
-# 3. Data Flow
+| 标识 | 作用域 | 调试时注意 |
+|---|---|---|
+| PID、创建时间、EXE 路径、已加载 DLL | Windows 进程 | apphost 文件相同也可能加载不同受管代码 |
+| Runtime RunId | 进程内某一次接收器运行 | 不同进程可以都从 1 开始 |
+| Sender RunId、来源地址 | 每部手机自己的发送路由 | 左右手独立。新路由可能仍使用原 IP |
+| 触摸 sessionId、sequence | 右手接触及顺序 | 普通触摸和原始 M 共用原始序号空间，手柄另有序号 |
+| Mode generation、revision、geometry | M 同步 | 旧代次或旧几何的操作不能套用到新接触 |
+| 布局 epoch、revision、geometry、transaction | 手机布局事务 | 与按键配置的版本分开，确认、超时和重连见[布局协议](REMOTE_LAYOUT_PROTOCOL.md) |
 
-Phase 8A adds a passive Android INPUT/XBOX/CONFIG health row. RPST v1 snapshots
-reuse the existing reverse UDP 50002 worker/socket and listener every 500 ms.
-Runtime backend state and committed config identities are the source of truth;
-Android rejects stale target/run data and expires status after 1500 ms. No input
-route, lease, Motion parameter or extra transport worker is introduced. See
-[STATUS_PROTOCOL.md](STATUS_PROTOCOL.md).
+## 共享输出与手感
 
-Normal-click confirmation adds an independent Windows → Android Haptic Feedback
-v1 side channel on UDP 50002. Windows alone recognizes a normal click; after its
-successful LEFT DOWN and release scheduling, a bounded nonblocking enqueue feeds
-an independent UDP worker. Android validates the current target/run and recent
-raw UP identity, deduplicates and requests CONFIRM on the UI thread only while
-foreground/connected. Feedback loss/failure never controls input correctness.
-Touch v2, Discovery v1, RAW motion and gesture tuning remain unchanged. See
-[HAPTIC_FEEDBACK_PROTOCOL.md](HAPTIC_FEEDBACK_PROTOCOL.md) for the wire, stale
-event, queue and lifecycle contracts.
+- **鼠标**由 [MouseButtonMerge](../windows/Rightpad.Receiver/MouseButtonMerge.cs) 合并不同按键来源。普通拖动结束只撤回其自身贡献。生产设备使用 libvirtualhid，SendInput 只供显式开发或诊断覆盖。
+- **键盘**按键记录持有来源。最后一个来源释放才发送松开。[NativeModeKeyboard](../windows/Rightpad.Receiver/NativeModeKeyboard.cs) 按需创建，共享设备出错时还要检查设备代次。
+- **Xbox** 每轮运行各有一个 [GamepadStateMerger](../windows/Rightpad.Receiver/GamepadStateMerger.cs)，保留四路完整状态并叠加驾驶横轴。[ReceiverRuntime.SetMergedGamepadState](../windows/Rightpad.Receiver/Runtime/ReceiverRuntime.cs) 在同一把 `GamepadGate` 锁内检查设备、更新合并状态并提交。设备关闭时清空各来源。[优先级和例子](INPUT_STATE_TRANSITIONS.md#共享输出)
+- **原生边界**由 [C++ 桥接](../windows/native/Rightpad.VirtualHid/bridge.cpp) 连接虚拟设备。驱动、Broker 和机器许可属于运行依赖，见[安装说明](WINDOWS_INSTALLER.md)。
 
-Complete path:
+| 运动模式 | 核心行为 | 生效边界 |
+|---|---|---|
+| M-R1，新设置默认 | 固定 8 ms 重建、直接重建位置、Q0-C、1 ms 输出机会 | UP 后完成已产生的位移并释放 |
+| C-Z1 | 固定 12 ms 重建、[既有动力学](../windows/Rightpad.Receiver/Motion/ZhqTrackpadDynamics.cs) 和已批准的 true glide | 250 Hz 对应 4 ms，500 Hz 对应 2 ms。当前接触、待释放和滑行结束后切档 |
 
-```text
-Finger
+灵敏度按已提交的 X/Y 对读取，影响后续样本，已累计位移不重算。网络、报点率、游戏帧率、移动速度和系统负载都不能自动改变参数或模式。详见[运动契约](MOTION_ENGINE.md)。
 
- ↓
+## 设置与持久化
 
-Android Touch Digitizer
+| 数据 | 维护者和位置 | 发布规则 |
+|---|---|---|
+| 点击、绑定、MOVE、菜单、驾驶、M/C、C 参数等 | Windows `%LOCALAPPDATA%\rightpad\settings.json` | [SettingsViewModel](../windows/Rightpad.Receiver/ViewModels/SettingsViewModel.cs) 维护草稿，[SettingsFileStore](../windows/Rightpad.Receiver/Settings/SettingsFileStore.cs) 先替换文件，再由 [RuntimeSettingsStore](../windows/Rightpad.Receiver/Settings/RuntimeSettingsStore.cs) 发布。写入失败保留原正式值 |
+| M/C 选择 | 接收器「运动」页 | 单独保存此字段，保持其他草稿。区分已选、待切换和实际生效 |
+| C-Z1 参数与频率 | [C 参数面板](../windows/Rightpad.Receiver/ViewModels/Cz1SettingsViewModel.cs) | 参数可临时应用或保存。频率只在当前进程有效，重开默认 250 Hz |
+| 手机角色及 B、M 矩形 | 手机本地。矩形存于 `files/screen-controls.properties` | [布局存储](../android/app/src/main/java/com/rightpad/capture/ScreenControlLayoutStore.java) 按稳定 ID 保留比例和旧字段。电脑编辑草稿，手机负责试用期限和最终写盘 |
+| 发现身份 | Windows `%LOCALAPPDATA%\rightpad\receiver-id` | [ReceiverIdentityStore](../windows/Rightpad.Receiver/Discovery/ReceiverIdentityStore.cs) 维护，独立于虚拟设备许可 |
 
- ↓
+[设置模型](../windows/Rightpad.Receiver/Settings/RuntimeSettings.cs)定义默认值与数值范围。文件读取、编辑器和正式设置校验共用 `SettingRange`，各入口保留自己的输入规则。例如旧文件中的灵敏度 6.95 可原样读取，编辑器直接输入限一位小数。读取时缺少可选字段沿用默认值，非法字段单独回退并提示，读取过程不改写文件。开发命令行的取值范围与日常编辑器有区别。
 
-MotionEvent
+保存正式值和改变在途接触是两个时间点。C 参数保存时，运行时设置仓库负责发布变化的参数。如果临时应用过其他值，保存与磁盘相同的参数仍会恢复运行时选择。具体快照规则、已知边界与回归场景见[输入状态](INPUT_STATE_TRANSITIONS.md)。
 
- ↓
+## 线程与生命周期
 
-Historical Sample Extraction
+[MainActivity](../android/app/src/main/java/com/rightpad/capture/MainActivity.java) 按 [HandRole](../android/app/src/main/java/com/rightpad/capture/HandRole.java) 选择界面。选择页没有发送器。两手在恢复时注册电量监听，在暂停时注销。三个界面都只在恢复期间请求屏幕常亮。
 
- ↓
+右手在 UI 线程区分暂停、搜索中、已连接和已关闭。暂停保留接收器身份，关闭输入和反馈。恢复后由[发现客户端](../android/app/src/main/java/com/rightpad/capture/ReceiverDiscoveryClient.java)在当前网络和前台周期内确认 OFFER。只有已连接状态允许开启反馈监听和输入健康显示。即使触摸取消超时更新了发送会话，也要遵守这一条件。左手暂停时结束旧路由，恢复后重新发现。详见[发现协议](DISCOVERY_PROTOCOL.md)。
 
-Input Packet Encoding
+[设置发布](../windows/Rightpad.Receiver/Settings/RuntimeSettingsStore.cs)先替换 `Current`，再通知订阅方。
+[驾驶](../windows/Rightpad.Receiver/ModeSession.Driving.cs)在 Mode 锁内统一接收输出方式、直行区和满舵距离，避免旧 Xbox 会话按新 A/D 规则解释最后一帧位移。[发布边界测试](../windows/Rightpad.Receiver.Tests/DrivingTests.cs)在替换与通知 Mode 之间插入一帧 MOVE。
 
- ↓
+| 执行位置 | 主要工作 | 修改时保留的边界 |
+|---|---|---|
+| Android UI、发现和发送线程 | UI 采样与命中，发现线程选择目标，发送线程处理队列、心跳和重试 | 不用网络确认阻塞普通移动。暂停、重连、角色切换需隔离旧路由 |
+| Windows WPF | 「引力船坞」编辑、显示运行快照、呈现菜单和 MOVE | 页面导航与输入处理分离，普通关闭收至托盘 |
+| UDP 接收循环 | 串行分发、检查接触和超时，调用 Mode 与 Gesture | 留意设置发布也能触发清理。不能靠无 MOVE 判断抬手 |
+| Motion 时钟、点击计时器、手柄维护任务 | 分别负责位移输出、点击松开、最短保持与租约 | 停机先结束相关写入者，释放持有状态后再关闭设备 |
+| 诊断与反馈 | [飞行记录](../windows/Rightpad.Receiver/Diagnostics/FlightRecorder.cs) 通过有界队列交给后台写入，[反馈发送器](../windows/Rightpad.Receiver/Haptics/HapticFeedbackSender.cs) 处理回传 | 记录器工作期间，事件调用方仍负责序列化。队列满时不等待，停用或关闭后跳过记录构造 |
+| 日常守护进程 | [DailyReceiverRecovery](../windows/Rightpad.Receiver/DailyReceiverRecovery.cs) 监视日常进程退出 | 进程存活不能证明输入可用。正式切换仍需独立保护 |
 
-UDP
+[Program](../windows/Rightpad.Receiver/Program.cs) 区分日常、守护和开发入口。[ReceiverRuntime](../windows/Rightpad.Receiver/Runtime/ReceiverRuntime.cs) 建立设备、Motion、输入和发现服务。触摸或发现任务退出时会协调停止同一轮运行。排查时先区分进程、运行任务和实际设备输出。
 
- ↓
+手柄输出回调绑定创建它的运行实例。每轮运行集中订阅 C 参数、档位和适用的本地触摸模式，释放运动对象前取消订阅并等待已进入的回调完成。[UdpReceiver](../windows/Rightpad.Receiver/UdpReceiver.cs) 构造成功后接管 Mode 与输入清理。接收循环退出和外部释放共用一次清理，未进入接收循环也会释放端口。若构造接收器前已经创建 Mode，绑定端口失败时由运行实例释放它。
 
-Windows Receiver
-
- ↓
-
-Packet Validation
-
- ↓
-
-Touch Session Processing
-
- ↓
-
-Motion Engine
-
- ↓
-
-Gesture Engine
-
- ↓
-
-Mouse Output Backend
-
- ↓
-
-Windows Input System
-
- ↓
-
-Game
-```
-
----
-
-# 4. Android Architecture
-
-Current touch diagnostic policy (2026-10-22): ordinary launches create no raw
-touch CSV and emit no per-sample or per-packet success logs. A developer launch
-with `--ez rightpad.diagnostic.touch true` enables one session, capped at 60 seconds
-or 10,000 diagnostic events (samples plus send-success records, full-queue attempts
-included), whichever comes first. Only this session creates a dedicated diagnostic
-worker and a 256-entry queue. Capture submits unchanged real Touch input before
-offering immutable sample references. The worker alone creates/writes/flushes/closes
-the CSV and formats detailed logs; no diagnostic disk I/O runs on UI or UDP Sender.
-Full buffers drop diagnostics and count losses, never modifying real input. File
-errors stop diagnostics only. Pause, target loss/replacement, modal input changes,
-detach, close and destroy fence the session and discard queued diagnostic work;
-callers never join or drain it. A file operation already in progress can complete
-before worker-owned close. Resume and Activity state restoration do not rearm it.
-Old files are neither overwritten nor removed. Low-frequency lifecycle, connection
-and failure logs remain. Protocol, acquisition, normal Touch queue/copies and
-Receiver behavior stay unchanged. See [Android README](../android/README.md) and
-[delivery evidence](ANDROID_TOUCH_DIAGNOSTICS_DELIVERY_20261022.md).
-
-Recommended structure:
-
-```text
-Android App
-
-├── Touch Capture
-│
-├── Sample Collector
-│
-├── Packet Encoder
-│
-└── Network Sender
-```
-
-Avoid:
-
-- Complex UI framework dependency
-- Game logic
-- Mouse logic
-- Gesture logic
-
-The Android application should remain lightweight.
-
----
-
-# 5. Windows Receiver Architecture
-
-Recommended structure:
-
-```text
-Receiver
-
-├── Network Layer
-│
-├── Input Decoder
-│
-├── Touch Session Manager
-│
-├── Motion Engine
-│
-├── Gesture Engine
-│
-├── Configuration Manager
-│
-├── Diagnostics
-│
-└── Mouse Backend
-```
-
----
-
-# 6. Module Responsibilities
-
-## Network Layer
-
-Only responsible for:
-
-- UDP receiving
-- Packet parsing
-- Basic validation
-- Protocol v2 sender-run admission, retired-run rejection and presence deadlines
-
-It should not contain:
-
-- Motion calculations
-- Gesture logic
-
----
-
-## Touch Session Manager
-
-Responsible for:
-
-- DOWN handling
-- MOVE tracking
-- UP handling
-- Session IDs
-- Timeout diagnostics and statistics
-
-The current Prototype uses a 2-second input timeout for diagnostics only. A
-timeout does not clear the active touch session, previous X/Y position, or
-fractional residual. A stationary held finger may produce no new MotionEvent,
-so Touch absence alone cannot distinguish stationary touch from a disconnected
-sender. Protocol v2 independently uses heartbeat or accepted Touch presence with
-a local monotonic 2000 ms deadline. Presence expiry clears session, previous
-position, residual, gesture and pending/held button input but keeps the run's
-sequence baseline. A new senderRunId admitted by HEARTBEAT/DOWN also clears that
-baseline. Runtime, socket, cumulative counters and settings remain alive.
-
-Android retains one Sender thread, one socket and one Touch queue. It generates
-one random 64-bit runId per Sender creation and rotates it on discovery target
-transitions, which clear capture/queue and reset Touch sequence. Confirmed
-same-target pause/resume preserves identity. A timed poll services 500 ms heartbeat
-deadlines outside the Touch queue. Discovery has its own socket/thread/schedule;
-it never enters the input hot path. See INPUT_PROTOCOL.md: Protocol v2 CURRENT;
-v1 remains historical. No service or new user setting is added.
-
-Receiver owns this processing on its existing sequential background input path.
-An immutable presence snapshot and atomic counters are read by WPF at 5 Hz;
-packet/heartbeat handling never calls Dispatcher. Expiry also runs while the
-socket is idle, without relying on UI polling. Practicality First: this extension
-serves explicit connection state and Sender restart recovery only; transport
-optimization remains out of scope.
-
-Example:
-
-```text
-Session 100
-
-DOWN
-
-MOVE
-
-MOVE
-
-UP
-
-
-Session 101
-
-DOWN
-
-MOVE
-```
-
-A new touch session must never inherit previous coordinates.
-
----
-
-## Motion Engine
-
-Responsible for:
-
-Input:
-
-```text
-Touch position samples
-```
-
-Output:
-
-```text
-Relative mouse movement
-```
-
-Responsibilities:
-
-- Calculate delta movement
-- Apply selected motion processing
-- Apply sensitivity
-- Preserve fractional movement
-
-Does NOT handle:
-
-- Clicks
-- Drag
-- Buttons
-
----
-
-## Gesture Engine
-
-Responsible for:
-
-- Tap detection
-- Double tap drag
-
-Does NOT modify:
-
-- Mouse movement algorithm
-- Sensitivity
-- Motion smoothing
-
----
-
-## Mouse Backend
-
-Responsible for:
-
-- Sending mouse movement
-- Sending left button events
-
-Production backend: **libvirtualhid Virtual HID Mouse**. The sole product default
-is `MouseBackendDefaults.Production`; Program passes the selected backend explicitly
-to ReceiverRuntime. No backend is implicit in the Runtime constructor. Tests inject
-fake output; backend-specific tests select their backend explicitly.
-
-Normal GUI, quoted-EXE HKCU login startup and the development launcher without an
-override inherit that one default. SendInput remains available through the explicit
-`--dev-mouse-backend sendinput` development/diagnostic compatibility override;
-`virtualhid` is also accepted. There is no automatic fallback or user backend setting.
-Initialization failure enters Runtime Error with LastError and diagnostics.
-
-The adoption decision follows human A/B with no obvious subjective degradation,
-Raw Input visibility, working Medium Receiver input into High-integrity foreground,
-the measured SendInput limitation there, and validated POC/build/runtime plus
-Driver/Broker/Lifetime license prerequisites. It establishes no lower-latency or
-higher-polling-rate claim; objective latency benchmarking is still outstanding.
-See [VIRTUAL_HID_MOUSE_POC.md](VIRTUAL_HID_MOUSE_POC.md) for the existing bridge,
-ownership, dependency and error contracts.
-
----
-
-# 7. Thread Model
-
-Initial design:
-
-```text
-Network Thread
-
-        ↓
-
-Input Processing
-
-        ↓
-
-Motion / Gesture Processing
-
-        ↓
-
-Mouse Output
-```
-
-Do not add:
-
-- Multiple worker pools
-- Lock-free structures
-- Complex schedulers
-
-unless measurement proves they are required.
-
----
-
-# 8. Configuration Location
-
-All user tuning parameters belong to Windows Receiver.
-
-Examples:
-
-Motion:
-
-- Sensitivity
-- Smoothing parameters
-
-Gesture:
-
-- Tap duration
-- Double tap interval
-- Click hold time
-
-Reason:
-
-- Easier adjustment
-- No Android rebuild
-- Better testing workflow
-
----
-
-# 9. Design Principles
-
-## Deterministic Behavior
-
-Same input should produce:
-
-Same output.
-
-Avoid hidden dynamic behavior.
-
----
-
-## Measure Before Optimize
-
-Do not add:
-
-- New filters
-- New prediction systems
-- New protocol layers
-
-without measurement.
-
----
-
-## Game-First Engineering Rule
-
-rightpad is a game-first input system; necessary complexity is justified when it
-produces measurable gaming benefit. See `AGENTS.md` for the binding engineering rule.
-Monetary cost is not a primary architectural constraint; vendor dependency,
-activation reliability, deployment risk and maintainability still are.
-
----
-
-# 10. Current Non-Goals
-
-Not part of initial architecture:
-
-- Video streaming
-- Audio streaming
-- Cloud service
-- Accounts
-- Multi-device support
-- iOS client
-- Linux support
-- Multi-touch gestures
-- Gyroscope control
-- Automatic game profiles
-- AI optimization
-
-These may only be considered after the core input system is proven.
+[运行与恢复](OPERATIONS.md) · [验证入口](VERIFICATION.md) · [重整前架构文档](history/ARCHITECTURE_BEFORE_20261212.md)

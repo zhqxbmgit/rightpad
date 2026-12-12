@@ -60,10 +60,10 @@ internal static class ButtonSmokeTests
         using var button = new LeftButtonController(() =>
         {
             target.CheckPointer();
-            mouse.LeftDown(); downAt = Stopwatch.GetTimestamp();
+            mouse.SetButton(ModeMouseButton.Left, true); downAt = Stopwatch.GetTimestamp();
         }, () =>
         {
-            mouse.LeftUp(); upAt = Stopwatch.GetTimestamp(); released.TrySetResult();
+            mouse.SetButton(ModeMouseButton.Left, false); upAt = Stopwatch.GetTimestamp(); released.TrySetResult();
         }, Console.Error.WriteLine, cancel.Cancel);
         if (android)
         {

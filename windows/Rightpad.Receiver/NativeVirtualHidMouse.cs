@@ -76,8 +76,6 @@ internal sealed class NativeVirtualHidMouse : IVirtualHidMouse
         }
         Check(result, error);
     }
-    public void LeftDown() => SetButton(ModeMouseButton.Left, true);
-    public void LeftUp() => SetButton(ModeMouseButton.Left, false);
     public void SetButton(ModeMouseButton button, bool down)
     {
         var error = new StringBuilder(BufferSize);

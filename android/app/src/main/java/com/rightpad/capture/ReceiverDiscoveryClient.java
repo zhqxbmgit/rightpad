@@ -118,6 +118,7 @@ final class ReceiverDiscoveryClient implements Closeable {
         if (next == null ? wifi != null : !next.same(wifi)) wifi = next;
     }
     void setForeground(boolean value) {
+        if (closed || enabled == value) return;
         generation++;
         enabled = value;
         if (!value) {
@@ -296,6 +297,7 @@ final class ReceiverDiscoveryClient implements Closeable {
                 : "discovery_socket_error", exception);
     }
     @Override public void close() {
+        if (closed) return;
         closed = true;
         enabled = false;
         generation++;

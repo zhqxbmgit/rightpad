@@ -1,4 +1,8 @@
-# Screen Controls — current contract
+# 右手屏幕控件与 FN
+
+[文档目录](README.md) · [输入状态](INPUT_STATE_TRANSITIONS.md) · [控件配置协议](CONTROL_CONFIG_PROTOCOL.md)
+
+## 当前操作
 
 FN 切层由统一接收器处理。「左手 → 双击用途」将三星双击分配给环形菜单或 FN。面键和自定义键在第二次按下时切层。MOVE 在两次都未选出方向时，于第二次松手切层。FN 只改变右手 B 和 M 的手柄输出。
 
@@ -9,11 +13,19 @@ FN 切层由统一接收器处理。「左手 → 双击用途」将三星双击
 | B 上滑／下滑 | Y／A | 十字键 ↑／↓ |
 | 触控板（含原 X 区） | 移动、单击、双击按住拖动 | 同普通层 |
 
+**[攀爬层候选](RECEIVER_UI.md#攀爬层)（2026-12-12，未部署）** 独占 B、M 和三星整屏。M 按下左移，上滑退出。B 的 B／Y／A 动作在 Windows 映射为左摇杆右／上／下。三星跳跃独立，按住期间换方向不会释放跳跃。手动进入和退出分别播放两声高音和两声低音，沿用下文两段青轴声及幅度，两次之间静音 35 ms。断连复位不播放退出音。
+
 切层沿用两部手机现有协议。M 以此次按下时的层处理至抬手。B 以手机首次提交点按、长按或滑动动作时的层处理，后续长按转滑动仍沿用该层。普通层 M 的「切换按住」若已锁定，进入 FN 时释放。接收器保存双击用途，重新启动或任一手机断开后从普通层开始。
 
 三星双击成功切层时，Windows 接收器向默认音频输出播放一次青轴声。进入 FN 用原调的 135 毫秒录音，手动退回普通层用同一录音降低七个半音的 170 毫秒版本。两段均按 30% 幅度播放。单击、重复包、开关环形菜单、保存设置和断连复位均静音。接收器在后台提交声音，音频设备出错时游戏输入继续工作。选定录音来自 TypeLouder 的 Cherry MX Blue 素材，原作者为 Hai Nguyen。两段 WAV 及 MIT 许可随接收器嵌入分发。[录音来源](https://typelouder.app/cherry-mx-blue-sound/) · [原许可](../windows/Rightpad.Receiver/Resources/FnLayerSound/LICENSE-source.txt)
 
 2026-11-29 日常版的右手游戏输入只有 B、M 和普通触控板。B 点按输出 B，上滑 Y，下滑 A。B 和 M 按原稳定 ID 加载位置与尺寸。旧 `xbox.x.slide_lr` 区域并回触控板，从这里落指后划过 M 仍走普通鼠标移动。手机绘制、命中、本地编辑和电脑布局试用共用 B、M 两个定义。旧布局可直接打开。Xbox X 仍可用于左手、M 或环形菜单的手柄绑定。[日常版验收](NEW_CHAT_HANDOFF.md#2026-11-29-右手移除独立-x-键)
+
+当前源码中，旧 X 的[左右滑动识别](../android/app/src/androidTest/java/com/rightpad/capture/SlideControlLRGesture.java)、[定义](../android/app/src/androidTest/java/com/rightpad/capture/SlideControlLRDefinition.java)和[调度](../android/app/src/androidTest/java/com/rightpad/capture/SlideControlLRInstance.java)只供设备测试与主机兼容测试共用。应用仍按[控件配置协议](CONTROL_CONFIG_PROTOCOL.md)校验 B 与旧 X 的完整快照，保存个人布局时保留未启用控件的记录。旧 X 的手势测试通过只说明兼容用例正常，不能据此判断当前 App 显示 X。
+
+## 分阶段实现与验证
+
+后文保留原阶段的控件名称、设备和验收。独立 X 区和 LR 用例属于旧界面或兼容测试。应用支持 API 31 起的左手路径，右手需要 API 34。布局保存另见[试用与校验边界](INPUT_STATE_TRANSITIONS.md#待验证边界)。
 
 2026-10-30 Mode 限定反馈修正：固定三区域每个 MOVE 完整处理历史后，比较事件前与最终区域；最终进入不同的一档／二档时最多请求一次原 B STRONG_ONE_SHOT，包括二档退一档、再次切换、回原地后重入。同档／历史往返最终同档、最终原地、任何永久无效和 UP 不提示。原接纳 DOWN PRESS、B/X 自身的 first-commit 规则、Touchpad CONFIRM 和 Ring 确认保持。此条只替代 Mode 旧“整次接触每档一次”规则；详见 [固定区域契约](MODE_FIXED_REGIONS.md)。
 

@@ -88,10 +88,8 @@ final class RemoteLayoutSession {
                     (m.kind() == RemoteLayoutProtocol.TRY || m.kind() == RemoteLayoutProtocol.REVERT)) {
                 transaction = m.transaction();
                 if (m.kind() == RemoteLayoutProtocol.REVERT) { state = RESTORED; error = 6; }
-                else if (!valid(m)) { state = FAILED; error = 2; }
+                else if ((candidate = validatedLayout(m)) == null) { state = FAILED; error = 2; }
                 else {
-                    candidate = new LinkedHashMap<>();
-                    for (var item : m.items()) candidate.put(item.id(), item.rect());
                     state = WAITING; error = 0; pendingDeadline = now + 10000;
                     tick(now, idle);
                 }
@@ -99,34 +97,16 @@ final class RemoteLayoutSession {
         }
         return snapshot(m.run(), m.request(), now, responseError);
     }
-    private boolean valid(RemoteLayoutProtocol.Message m) {
-        if (m.width() != width || m.height() != height || m.items().size() != formal.size()) return false;
-        var rects = new ArrayList<ControlRect>();
+    private Map<String, ControlRect> validatedLayout(RemoteLayoutProtocol.Message m) {
+        if (m.width() != width || m.height() != height || m.items().size() != formal.size()) return null;
+        var proposed = new LinkedHashMap<String, ControlRect>();
         for (var item : m.items()) {
-            if (item.flags() != 0 || !formal.containsKey(item.id()) || !item.rect().valid(width, height)) return false;
-            rects.add(item.rect());
+            if (item.flags() != 0 || !formal.containsKey(item.id()) || !item.rect().valid(width, height)) return null;
+            if (proposed.put(item.id(), item.rect()) != null) return null;
         }
-        var proposed=new LinkedHashMap<String,ControlRect>();
-        for(var item:m.items()) proposed.put(item.id(),item.rect());
-        if(!geometryAllowed.test(proposed)) return false;
-        for (var tool : tools) rects.add(tool.rect());
-        // Exact union coverage, allowing overlaps and preserving existing priority.
-        var xs = new java.util.TreeSet<Integer>(); xs.add(0); xs.add(width);
-        for (var r : rects) { xs.add(r.x); xs.add(r.right()); }
-        Integer previous = null;
-        for (int x : xs) {
-            if (previous != null && x > previous) {
-                final int left = previous, right = x;
-                var spans = rects.stream().filter(r -> r.x <= left && r.right() >= right)
-                        .sorted(java.util.Comparator.comparingInt(r -> r.y))
-                        .collect(java.util.stream.Collectors.toList());
-                int covered = 0;
-                for (var r : spans) { if (r.y > covered) break; covered = Math.max(covered, r.bottom()); }
-                if (covered < height) return true;
-            }
-            previous = x;
-        }
-        return false;
+        if (!geometryAllowed.test(proposed) || !LayoutCoverage.leavesMouseArea(width, height, proposed.values(), tools))
+            return null;
+        return proposed;
     }
     RemoteLayoutProtocol.Message snapshot(long run, long request, long now, int responseError) {
         var items = new ArrayList<RemoteLayoutProtocol.Item>();

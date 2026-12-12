@@ -4,6 +4,7 @@ namespace Rightpad.Receiver;
 internal readonly record struct ControlConfigRequest(ulong SenderRunId, ulong Epoch, ulong Revision);
 internal static class ControlConfigProtocol
 {
+    public const byte RequestType = 6;
     public const int HeaderSize = 36, SlideRecordSize = 12, LRRecordSize = 14, MaxRecords = 16, RequestSize = 26;
     private static int RecordSize(ControlBehavior behavior) => behavior switch {
         ControlBehavior.Slide => SlideRecordSize, ControlBehavior.SlideLR => LRRecordSize,
@@ -46,7 +47,7 @@ internal static class ControlConfigProtocol
     public static bool TryDecodeRequest(ReadOnlySpan<byte> bytes, out ControlConfigRequest request)
     {
         request = default;
-        if (bytes.Length != RequestSize || bytes[0] != 2 || bytes[1] != 6) return false;
+        if (bytes.Length != RequestSize || bytes[0] != 2 || bytes[1] != RequestType) return false;
         request = new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[2..]),
             BinaryPrimitives.ReadUInt64LittleEndian(bytes[10..]), BinaryPrimitives.ReadUInt64LittleEndian(bytes[18..]));
         return (request.Epoch == 0) == (request.Revision == 0);

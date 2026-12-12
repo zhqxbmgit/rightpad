@@ -1,10 +1,14 @@
 # Mode 用途与单键绑定
 
+[文档目录](README.md) · [六个页面](RECEIVER_UI.md) · [双手切换规则](INPUT_STATE_TRANSITIONS.md)
+
+手机 M 单独配置，接收器运动 M/C 在另一页。普通层有单键、六向环形菜单、固定三区域和开火跟瞄。驾驶与攀爬是可绑定的模式开关。FN 层按 M 输出 LB。实际按键目录见 [ModeKeys](../windows/Rightpad.Receiver/ModeBinding.cs)。
+
 ## 按住开火，滑动瞄准（2026-11-29 日常版）
 
 在引力船坞的「右手 → Mode 键」选择「按住开火，滑动瞄准」并保存。使用小米 14 时，从现有 M 内落指即按住鼠标左键。轻点产生一次按下和松开。持续接触时，同一根手指在原地可保持开火，滑动可跟瞄，抬手立即松开左键。游戏中的连续射击行为取决于游戏对按住左键的处理。
 
-落点决定整次接触的用途。从 M 开始可以滑到普通触控板、B 或 X，移动始终使用当前运动引擎和已保存的横纵灵敏度。从普通触控板开始再滑过 M，整次仍按普通触控板处理。三星左手可以一直保持前进。接触取消、布局切换、用途切换或连接失效时，接收器释放这次开火所占的左键。恢复后重新落指即可开始下一次。协议细节见[接触协议](MODE_CONTACT_PROTOCOL.md)。
+落点决定整次接触的用途。从 M 开始可以滑到普通触控板（含原 X 区）或 B，移动始终使用当前运动引擎和已保存的横纵灵敏度。从普通触控板开始再滑过 M，整次仍按普通触控板处理。三星左手可以一直保持前进。接触取消、布局切换、用途切换或连接失效时，接收器释放这次开火所占的左键。恢复后重新落指即可开始下一次。协议细节见[接触协议](MODE_CONTACT_PROTOCOL.md)。
 
 ## 此前的 Mode 用途与反馈
 
@@ -15,9 +19,9 @@
 
 2026-10-24 本地 PRESS 例外：Mode 新增 Android 本地、接纳后的一次 PRESS 振动，
 复用 B 的 10 ms／255 策略；不代表 Receiver 执行成功。仅在
-`UdpTouchSender.modeDown()` 返回 true 后，View 复用原 `controls.feedback` 实例请求
+`UdpTouchSender.modeDown(...)` 接纳接触后，View 复用原 `controls.feedback` 实例请求
 `PRESS / STRONG_ONE_SHOT`。API 26+ 为 oneShot(10 ms,255)，旧策略分支为 legacy(10 ms)，
-minSdk 仍为 34。普通按下、Toggle 开／关、菜单打开／手动关闭和已同步的未绑定单键
+右手路径要求 API 34，整个 App 的 minSdk 为 31。普通按下、Toggle 开／关、菜单打开／手动关闭和已同步的未绑定单键
 均遵循相同本地接纳规则；Android 不镜像这些业务状态。
 MOVE、长按、UP、CANCEL、指针异常、编辑／Settings／Power、生命周期、安全释放、
 重传、ACK 和重同步不新增振动。失败被原策略隔离、不重试，接触发送及收尾照常。
@@ -30,8 +34,7 @@ MOVE、长按、UP、CANCEL、指针异常、编辑／Settings／Power、生命�
 [MODE_SOUND_REMOVAL_DELIVERY_20261024.md](MODE_SOUND_REMOVAL_DELIVERY_20261024.md)。
 
 2026-10-23 新增：单键绑定增加鼠标左键、右键、中键（滚轮按下）三种键。每次仍只绑定
-一个键，两种行为（普通按钮 / 切换按住）与原键盘、手柄一致。鼠标键只在“单键绑定”
-可用，**快捷菜单六个槽位继续只接受键盘、手柄或未绑定**。触摸板 Gesture 与 Mode 各自
+一个键，两种行为（普通按钮 / 切换按住）与原键盘、手柄一致。当时仅单键可选鼠标，后续固定三区域也支持鼠标，Ring 槽位仍排除鼠标。触摸板 Gesture 与 Mode 各自
 维护自己的鼠标按键贡献，通过同一个生产 Virtual HID Mouse 输出合并后的有效状态；
 任何一方释放只撤销自己的贡献。鼠标单键已经正式部署且用户已反馈通过。历史实施见
 [MODE_MOUSE_BUTTONS_DELIVERY_20261023.md](MODE_MOUSE_BUTTONS_DELIVERY_20261023.md)。
@@ -46,7 +49,7 @@ MOVE、长按、UP、CANCEL、指针异常、编辑／Settings／Power、生命�
 仅规范化为 0，其余 Mode 字段和其他设置保留。
 2026-10-21：菜单槽位点按在按下与释放都完成后，复用既有 Haptic Feedback v1 提交一次
 与原普通单击相同的手机确认，然后自动关闭菜单；一个打开周期只执行一次槽位动作，
-原串行队列删除。再次点 Mode 仍可手动关闭；中央、未绑定、导航与手动关闭不发确认。
+原串行队列删除。再次点 Mode 仍可手动关闭；此后 10 月 22 日增加未绑定槽位确认。中央、导航与手动关闭不发确认。
 见 [MODE_SHORTCUT_MENU.md](MODE_SHORTCUT_MENU.md)。
 旧文件的绑定及普通／切换行为完整保留，新菜单槽位默认未绑定，不预设游戏动作。
 使用与生命周期见 [MODE_SHORTCUT_MENU.md](MODE_SHORTCUT_MENU.md)。以下内容为当前
@@ -93,6 +96,8 @@ DOWN 一次确定接触归属，移出矩形也不转交。Mode 不调用 Touch 
 也没有按网络状况延长保持。维护检查约每 10 ms 及收包时执行，允许调度造成的正向超时，
 不承诺恰好 25.000 ms。前一次短按仍待释放时，下一次 DOWN 暂不确认，由原有重传重试。
 
+**2026-12-12 源码更新，未部署。** 当 Windows 正在重试创建 Xbox 手柄，且尚无设备可提交时，[ModeSession](../windows/Rightpad.Receiver/ModeSession.cs) 对 M 触发的 Xbox 按下仍按序确认接触，记录 `mode_output_skipped`，不保留按住状态。设备恢复后不会补发之前的按键，需抬手再按。实际尝试提交后发生的输出故障仍保留原有保护，不能借启动恢复自动重放。此规则不改变 M 的键盘或鼠标绑定。
+
 键盘提交真实 HID 按下/释放，不运行连点、宏或组合键定时器。Windows 仍可能对保持中的
 键产生常规键盘重复；这与应用自行生成多个按压周期不同。Caps/Num/Scroll Lock、
 Print Screen、Pause、Windows、Application 等键遵守 Windows 的特殊语义，不能将
@@ -101,7 +106,7 @@ Print Screen、Pause、Windows、Application 等键遵守 Windows 的特殊语�
 鼠标键使用同一套两种行为与 25 ms 最小可见时间。区分点只在输出侧：鼠标按键是
 “来源贡献”，不是一个独占设备状态（见下文“鼠标按键来源合并”）。
 
-## 完整可选清单
+## 右手 M 的按键目录
 
 键盘目录共 **117 项**：常规 104 键范围，加 F13–F24 和 ISO 额外符号键。
 
@@ -120,7 +125,7 @@ Shift。实际字符由当前 Windows 键盘布局、修饰键和锁定状态决
 VK；数字小键盘 Enter 使用 `VK_RETURN + scan 0xE01C`，与主键区 Enter 分开。
 其他数字小键盘键和导航键使用各自明确的 HID 映射，不按显示文字推断编码。
 
-手柄共 **16 项**，复用原有单个 Xbox360 输出设备：
+右手手柄目录共 **24 项**，共用一只 Xbox 360。摇杆方向和 L3、R3 按下分开选择。
 
 | 可选键 | bridge 逻辑状态 | XInput 状态 |
 |---|---|---|
@@ -130,14 +135,14 @@ VK；数字小键盘 Enter 使用 `VK_RETURN + scan 0xE01C`，与主键区 Enter
 | LB / RB | bits 9 / 10 | 0x0100 / 0x0200 |
 | 方向上/下/左/右 | bits 11 / 12 / 13 / 14 | 0x0001 / 0x0002 / 0x0004 / 0x0008 |
 | LT / RT | 对应 trigger 字节 | 按下 255，释放 0 |
+| 左、右摇杆各上、下、左、右 | 对应摇杆的 X 或 Y 轴 | 上、右为 32767，下、左为 −32768，正交轴为 0 |
 
-本轮不提供 Fn、媒体/消费控制键或厂商专用硬件键。键盘 bridge 白名单仅开放
+右手 M 不提供硬件 Fn、媒体键或厂商专用硬件键。三星切换的 FN 是接收器功能层。键盘 bridge 白名单仅开放
 已经核对固定版本 WindowsHidKeyboard 键盘页映射的键，不以库的 Win32 fallback 冒充 HID。
 Guide 的逻辑位原来就存在于 bridge，但不属于标准公开 XINPUT_GAMEPAD 的已定义按钮
-清单，本轮没有完成其 Windows/应用行为验证，因此明确不提供 Guide 选项；不声称
-底层完全不能编码它。参见 [Microsoft XINPUT_GAMEPAD 定义](https://learn.microsoft.com/en-us/windows/win32/api/xinput/ns-xinput-xinput_gamepad)。
+清单。右手 M 不列出 Guide，三星自定义的扩展目录另含 Guide。参见 [Microsoft XINPUT_GAMEPAD 定义](https://learn.microsoft.com/en-us/windows/win32/api/xinput/ns-xinput-xinput_gamepad)。
 
-鼠标共 **3 项**（2026-10-23 新增，仅单键绑定可用）：
+右手 M 单键和固定三区域可选以下 **3 项**鼠标键。
 
 | 稳定标识 | 显示名 | 用途 |
 |---|---|---|
@@ -147,7 +152,7 @@ Guide 的逻辑位原来就存在于 bridge，但不属于标准公开 XINPUT_GA
 
 没有侧键、滚轮上/下、连点、双击动作、宏、组合绑定或新手势。三种键都支持普通按钮
 和切换按住。**快捷菜单的六个槽位不接纳鼠标**：`ModeMenuAction` 的合法类型仍是
-未绑定/键盘/手柄，选择器也拒绝为槽位打开鼠标目录；手工把鼠标写进槽位会让整个
+未绑定、键盘、手柄、驾驶或攀爬切换，选择器也拒绝为槽位打开鼠标目录；手工把鼠标写进槽位会让整个
 `modeControl` 判为非法并回到未绑定/普通按钮，而不是让菜单输出鼠标。
 
 ## 配置、归属与保存

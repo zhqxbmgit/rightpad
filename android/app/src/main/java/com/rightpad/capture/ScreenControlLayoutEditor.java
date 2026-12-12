@@ -7,7 +7,28 @@ import java.util.Map;
 
 /** One draft model; invalid text is UI input, never a second rectangle model. */
 final class ScreenControlLayoutEditor {
-    enum Handle { NONE, MOVE, LEFT, RIGHT, TOP, BOTTOM, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
+    enum Handle {
+        NONE(0,0), MOVE(0,0), LEFT(-1,0), RIGHT(1,0), TOP(0,-1), BOTTOM(0,1),
+        TOP_LEFT(-1,-1), TOP_RIGHT(1,-1), BOTTOM_LEFT(-1,1), BOTTOM_RIGHT(1,1);
+
+        static final List<Handle> RESIZE = List.of(LEFT, RIGHT, TOP, BOTTOM,
+                TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT);
+        private final int horizontal, vertical;
+        Handle(int horizontal, int vertical) {
+            this.horizontal = horizontal;
+            this.vertical = vertical;
+        }
+        static float size(ControlRect r, float requested) {
+            return Math.min(requested, Math.min(r.width, r.height) / 3f);
+        }
+        // Inset centers keep all eight handles reachable at View boundaries.
+        float centerX(ControlRect r, float size) {
+            return horizontal < 0 ? r.x + size / 2 : horizontal > 0 ? r.right() - size / 2 : r.x + r.width / 2f;
+        }
+        float centerY(ControlRect r, float size) {
+            return vertical < 0 ? r.y + size / 2 : vertical > 0 ? r.bottom() - size / 2 : r.y + r.height / 2f;
+        }
+    }
     final int width, height;
     private final List<ScreenControlDefinition> definitions;
     private Map<String, ControlRect> committed;
@@ -37,7 +58,10 @@ final class ScreenControlLayoutEditor {
     }
     String selectedId() { return selected; }
     ControlRect selectedRect() { return draft.get(selected); }
-    boolean canSave() { return editing() && numericValid && draft.values().stream().allMatch(r -> r.valid(width, height)); }
+    boolean canSave(List<RemoteLayoutProtocol.Item> tools) {
+        return editing() && numericValid && draft.values().stream().allMatch(r -> r.valid(width, height))
+                && LayoutCoverage.leavesMouseArea(width, height, draft.values(), tools);
+    }
     boolean numeric(String x, String y, String w, String h) {
         try {
             ControlRect next = new ControlRect(Integer.parseInt(x), Integer.parseInt(y),
@@ -47,8 +71,8 @@ final class ScreenControlLayoutEditor {
         } catch (NumberFormatException error) { numericValid = false; }
         return numericValid;
     }
-    void save(ScreenControlLayoutStore store) throws IOException {
-        if (!canSave()) throw new IllegalStateException("Invalid draft layout");
+    void save(ScreenControlLayoutStore store, List<RemoteLayoutProtocol.Item> tools) throws IOException {
+        if (!canSave(tools)) throw new IllegalStateException("Invalid draft layout");
         store.save(draft, width, height);
         committed = new LinkedHashMap<>(draft);
         draft = null;
@@ -62,21 +86,12 @@ final class ScreenControlLayoutEditor {
     }
     Handle hitHandle(float x, float y, float size) {
         ControlRect r = selectedRect();
-        size = Math.min(size, Math.min(r.width, r.height) / 3f);
-        for (Handle h : Handle.values()) {
-            if (h == Handle.NONE || h == Handle.MOVE) continue;
-            float[] center = center(r, h);
-            // Handle centers sit inside the Rect, so handles remain reachable at screen edges.
-            float cx = Math.max(r.x + size / 2, Math.min(center[0], r.right() - size / 2));
-            float cy = Math.max(r.y + size / 2, Math.min(center[1], r.bottom() - size / 2));
-            if (Math.abs(x - cx) <= size / 2 && Math.abs(y - cy) <= size / 2) return h;
+        size = Handle.size(r, size);
+        for (Handle h : Handle.RESIZE) {
+            if (Math.abs(x - h.centerX(r, size)) <= size / 2
+                    && Math.abs(y - h.centerY(r, size)) <= size / 2) return h;
         }
         return r.contains(x, y) ? Handle.MOVE : Handle.NONE;
-    }
-    static float[] center(ControlRect r, Handle h) {
-        String name = h.name();
-        return new float[] {name.contains("LEFT") ? r.x : name.contains("RIGHT") ? r.right() : r.x + r.width / 2f,
-                name.contains("TOP") ? r.y : name.contains("BOTTOM") ? r.bottom() : r.y + r.height / 2f};
     }
     boolean startDrag(float x, float y, float size) {
         handle = hitHandle(x, y, size);
@@ -103,12 +118,11 @@ final class ScreenControlLayoutEditor {
         if (handle == Handle.MOVE) {
             next = new ControlRect(r.x + dx, r.y + dy, r.width, r.height).clamp(width, height);
         } else {
-            String name = handle.name();
             int l = r.x, t = r.y, right = r.right(), bottom = r.bottom();
-            if (name.contains("LEFT")) l = Math.max(0, Math.min(r.x + dx, right - ControlRect.MIN_SIZE));
-            if (name.contains("RIGHT")) right = Math.max(l + ControlRect.MIN_SIZE, Math.min(r.right() + dx, width));
-            if (name.contains("TOP")) t = Math.max(0, Math.min(r.y + dy, bottom - ControlRect.MIN_SIZE));
-            if (name.contains("BOTTOM")) bottom = Math.max(t + ControlRect.MIN_SIZE, Math.min(r.bottom() + dy, height));
+            if (handle.horizontal < 0) l = Math.max(0, Math.min(r.x + dx, right - ControlRect.MIN_SIZE));
+            if (handle.horizontal > 0) right = Math.max(l + ControlRect.MIN_SIZE, Math.min(r.right() + dx, width));
+            if (handle.vertical < 0) t = Math.max(0, Math.min(r.y + dy, bottom - ControlRect.MIN_SIZE));
+            if (handle.vertical > 0) bottom = Math.max(t + ControlRect.MIN_SIZE, Math.min(r.bottom() + dy, height));
             next = new ControlRect(l, t, right - l, bottom - t);
         }
         draft.put(selected, next);

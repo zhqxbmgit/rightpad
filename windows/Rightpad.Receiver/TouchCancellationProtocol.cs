@@ -5,10 +5,11 @@ namespace Rightpad.Receiver;
 internal readonly record struct TouchCancellation(ulong Run, uint Session, uint Down, uint Sequence);
 internal static class TouchCancellationProtocol
 {
+    public const byte Type = 9;
     public static bool TryDecode(ReadOnlySpan<byte> b, out TouchCancellation cancel)
     {
         cancel=default;
-        if(b.Length!=22 || b[0]!=2 || b[1]!=9) return false;
+        if(b.Length!=22 || b[0]!=2 || b[1]!=Type) return false;
         cancel=new(BinaryPrimitives.ReadUInt64LittleEndian(b[2..]),BinaryPrimitives.ReadUInt32LittleEndian(b[10..]),
             BinaryPrimitives.ReadUInt32LittleEndian(b[14..]),BinaryPrimitives.ReadUInt32LittleEndian(b[18..]));
         return cancel.Down<cancel.Sequence;

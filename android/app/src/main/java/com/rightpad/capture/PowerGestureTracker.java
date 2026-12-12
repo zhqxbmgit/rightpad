@@ -3,20 +3,27 @@ package com.rightpad.capture;
 final class PowerGestureTracker {
     private boolean claimed;
     private boolean cancelled;
-    private boolean delivered;
     private float downX;
     private float downY;
     private long downTimeMs;
 
     boolean onDown(float x, float y, long eventTimeMs, float centerX, float centerY,
             float radius) {
-        claimed = inside(x, y, centerX, centerY, radius);
+        if (!inside(x, y, centerX, centerY, radius)) {
+            onCancel();
+            return false;
+        }
+        begin(x, y, eventTimeMs);
+        return true;
+    }
+
+    // The capture view has already hit-tested the winning tool before it starts tracking.
+    void begin(float x, float y, long eventTimeMs) {
+        claimed = true;
         cancelled = false;
-        delivered = false;
         downX = x;
         downY = y;
         downTimeMs = eventTimeMs;
-        return claimed;
     }
 
     void onMove(float x, float y, float maximumMovement) {
@@ -28,14 +35,12 @@ final class PowerGestureTracker {
 
     boolean onUp(float x, float y, long eventTimeMs, float centerX, float centerY,
             float radius, long maximumDurationMs) {
-        if (!claimed || delivered) return false;
-        boolean activate = !cancelled
+        if (!claimed) return false;
+        claimed = false;
+        return !cancelled
                 && eventTimeMs - downTimeMs >= 0L
                 && eventTimeMs - downTimeMs <= maximumDurationMs
                 && inside(x, y, centerX, centerY, radius);
-        delivered = activate;
-        claimed = false;
-        return activate;
     }
 
     void onCancel() {
@@ -47,7 +52,7 @@ final class PowerGestureTracker {
         return claimed;
     }
 
-    private static boolean inside(float x, float y, float centerX, float centerY, float radius) {
+    static boolean inside(float x, float y, float centerX, float centerY, float radius) {
         float dx = x - centerX;
         float dy = y - centerY;
         return dx * dx + dy * dy <= radius * radius;

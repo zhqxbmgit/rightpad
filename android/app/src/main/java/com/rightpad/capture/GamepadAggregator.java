@@ -7,8 +7,7 @@ import java.util.Map;
 final class GamepadAggregator {
     interface Sink { void submit(GamepadStateSubmission submission); }
     private final Sink sink;
-    private final Map<String, Integer> contributions = new LinkedHashMap<>();
-    private final Map<String, Long> minimumHolds = new LinkedHashMap<>();
+    private final Map<String, GamepadStateSubmission> contributions = new LinkedHashMap<>();
     private GamepadState published = GamepadState.NEUTRAL;
     private int batching;
     private boolean safety;
@@ -20,14 +19,9 @@ final class GamepadAggregator {
         contribute(definition.id, definition.buttonsFor(action), minimumWireHoldMs);
     }
     void contribute(String id, int buttons, long minimumWireHoldMs) {
-        new GamepadStateSubmission(new GamepadState(buttons), minimumWireHoldMs, false);
-        if (buttons == 0) {
-            contributions.remove(id);
-            minimumHolds.remove(id);
-        } else {
-            contributions.put(id, buttons);
-            minimumHolds.put(id, minimumWireHoldMs);
-        }
+        var contribution = new GamepadStateSubmission(new GamepadState(buttons), minimumWireHoldMs, false);
+        if (buttons == 0) contributions.remove(id);
+        else contributions.put(id, contribution);
         publish();
     }
     void batch(Runnable operation) {
@@ -35,12 +29,16 @@ final class GamepadAggregator {
         try { operation.run(); }
         finally { batching--; publish(); }
     }
-    void clear() { contributions.clear(); minimumHolds.clear(); publish(); }
+    void clear() { contributions.clear(); publish(); }
     void safetyClear() { safety = true; clear(); }
     private void publish() {
         if (batching != 0) return;
         int buttons = 0;
-        for (int contribution : contributions.values()) buttons |= contribution;
+        long minimum = 0;
+        for (var contribution : contributions.values()) {
+            buttons |= contribution.state().buttons();
+            minimum = Math.max(minimum, contribution.minimumWireHoldMs());
+        }
         // Phase 3 controls contribute buttons only; the reusable wire still carries every analog field.
         GamepadState next = new GamepadState(buttons);
         if (safety) {
@@ -49,8 +47,6 @@ final class GamepadAggregator {
             // Even if logical Neutral was already published, an unsent/dwelling wire pulse may remain.
             sink.submit(GamepadStateSubmission.safety());
         } else if (!next.equals(published)) {
-            long minimum = 0;
-            if (!next.neutral()) for (long hold : minimumHolds.values()) minimum = Math.max(minimum, hold);
             published = next; sink.submit(new GamepadStateSubmission(next, minimum, false));
         }
     }

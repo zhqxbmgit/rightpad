@@ -21,8 +21,22 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
     private readonly SemaphoreSlim deadlineChanged = new(0, 1);
     private readonly Func<long> clock = timestamp ?? Stopwatch.GetTimestamp;
     private bool failed, stopped;
-    private bool inputModal, awaitingNeutral;
+    private bool inputModal, awaitingNeutral, climbLayer;
     private bool? screenContactFn;
+    internal void SetClimbLayer(bool active)
+    {
+        lock (gate)
+        {
+            if (climbLayer == active) return;
+            // A committed B action can keep refreshing after either transition.
+            // Wait for its actual release, except when only minimum dwell remains.
+            awaitingNeutral |= screenContactFn.HasValue;
+            screenContactFn = null;
+            climbLayer = active;
+            Neutral(active ? "climb_enter" : "climb_exit");
+        }
+    }
+
     internal void SetInputModal(bool active)
     {
         lock(gate) {
@@ -42,6 +56,7 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
             bool newRun = authority.RunId != presence.RunId;
             if (newRun || !presence.Connected || authority.RemoteIp != presence.RemoteIp)
             {
+                if (climbLayer && screenContactFn.HasValue) awaitingNeutral = true;
                 screenContactFn = null;
                 Neutral("presence_change");
             }
@@ -55,8 +70,7 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
         lock (gate)
         {
             CheckLeaseLocked(now);
-            if (stopped || failed || !authority.Connected || packet.SenderRunId != authority.RunId
-                || source.ToString() != authority.RemoteIp)
+            if (stopped || failed || !authority.IsConnectedSender(packet.SenderRunId, source))
             { stats = stats with { Rejected = stats.Rejected + 1 }; return false; }
             if (sequence is uint previous)
             {
@@ -111,8 +125,21 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
         var actions = raw.Buttons & bActions;
         if (actions == 0) { screenContactFn = null; return raw; }
         screenContactFn ??= fnActive;
-        if (!screenContactFn.Value) return raw;
         var buttons = raw.Buttons & ~bActions;
+        if (climbLayer)
+        {
+            // The existing B recognizer commits one of B, Y or A. Map the
+            // complete vector so a slide takeover cannot leave right held.
+            short x = actions == XboxGamepadButtons.B ? short.MaxValue : (short)0;
+            short y = actions switch
+            {
+                XboxGamepadButtons.Y => short.MaxValue,
+                XboxGamepadButtons.A => short.MinValue,
+                _ => 0
+            };
+            return raw with { Buttons = buttons, LeftThumbX = x, LeftThumbY = y };
+        }
+        if (!screenContactFn.Value) return raw;
         if ((actions & XboxGamepadButtons.B) != 0) buttons |= XboxGamepadButtons.RightShoulder;
         if ((actions & XboxGamepadButtons.Y) != 0) buttons |= XboxGamepadButtons.DpadUp;
         if ((actions & XboxGamepadButtons.A) != 0) buttons |= XboxGamepadButtons.DpadDown;

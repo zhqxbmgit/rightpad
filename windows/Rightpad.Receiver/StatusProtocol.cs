@@ -35,19 +35,6 @@ internal static class StatusProtocol
         return bytes;
     }
 
-    public static bool TryDecode(ReadOnlySpan<byte> bytes, out StatusSnapshot value)
-    {
-        value = default;
-        if (bytes.Length != Size || !bytes[..4].SequenceEqual("RPST"u8) || bytes[4] != 1 || bytes[5] != 1
-            || bytes[6] != 0 || bytes[7] != 0 || bytes[34] != 0 || bytes[35] != 0
-            || bytes[32] > 4 || (bytes[33] & 0xE0) != 0) return false;
-        ulong epoch = BinaryPrimitives.ReadUInt64LittleEndian(bytes[16..]);
-        ulong revision = BinaryPrimitives.ReadUInt64LittleEndian(bytes[24..]);
-        if (epoch == 0 || revision == 0) return false;
-        value = new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]), epoch, revision,
-            (ReceiverState)bytes[32], (StatusFlags)bytes[33]);
-        return true;
-    }
 
     // Read-only observation: status never admits/renews presence or changes any input lease.
     public static StatusDelivery? Capture(RuntimeStatsSnapshot runtime, ulong epoch, ulong revision, long now)

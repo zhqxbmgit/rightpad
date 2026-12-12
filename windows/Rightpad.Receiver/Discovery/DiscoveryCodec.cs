@@ -32,12 +32,6 @@ internal static class DiscoveryCodec
         return true;
     }
 
-    public static byte[] Discover(ulong nonce)
-    {
-        var data = new byte[DiscoverSize];
-        WriteHeader(data, 1, nonce);
-        return data;
-    }
 
     public static byte[] Offer(ulong nonce, ReadOnlySpan<byte> receiverId, uint capabilities = 0)
     {
@@ -63,15 +57,6 @@ internal static class DiscoveryCodec
         return data;
     }
 
-    public static bool TryOffer(ReadOnlySpan<byte> data, ulong nonce, out byte[] receiverId)
-    {
-        receiverId = [];
-        if (!Header(data, OfferSize, 2) || data[35] != 0 || data[34] != 2 ||
-            BinaryPrimitives.ReadUInt16LittleEndian(data[32..]) != UdpReceiver.Port ||
-            BinaryPrimitives.ReadUInt64LittleEndian(data[8..]) != nonce) return false;
-        receiverId = data.Slice(16, 16).ToArray();
-        return true; // Capabilities are informational; unknown bits do not change v1 behavior.
-    }
 
     private static void WriteHeader(Span<byte> data, byte type, ulong nonce)
     {

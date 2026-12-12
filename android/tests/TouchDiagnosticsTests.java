@@ -190,6 +190,8 @@ public final class TouchDiagnosticsTests {
         check(activity.contains("udpSender.setDiagnostics(diagnostics)") && activity.contains("new TouchCaptureView(this, diagnostics"), "both production paths wired");
         check(view.indexOf("udpSender.submit(samples)") < view.indexOf("diagnostics.samples(samples"), "real input submitted before diagnostics");
         check(!view.contains("recordWriter") && !view.contains("logger.log(sample") && !view.contains("flushRecording"), "no UI recording/log string/flush");
+        check(!view.contains("new TouchSampleLogger(") && view.contains("TouchSampleLogger.logInterruption("),
+                "interruption logging does not allocate a per-view sample logger");
         check(!sender.contains("new TouchRecordWriter") && !sender.contains("Log.i(TAG, \"packet_sent")
                 && !sender.contains("Log.i(TAG, \"gamepad_sent"), "no sender file or eager success logging");
         check(activity.contains("diagnostics.stop(\"activity_paused\")") && activity.contains("diagnostics.stop(\"activity_destroyed\")")

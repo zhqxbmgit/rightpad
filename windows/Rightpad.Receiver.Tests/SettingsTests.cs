@@ -48,6 +48,29 @@ internal static class SettingsTests
         foreach (var json in new[] { "{oops", "null", "[]", "7" }) Equal(RuntimeSettings.Default, Load(json), "malformed/root defaults");
     }
     public static void Missing() => Equal(RuntimeSettings.Default with { SensitivityX = 6.95 }, Load("""{"sensitivityX":6.95}"""), "per-field missing");
+    public static void OptionalFields()
+    {
+        using var files = new Files();
+        const string legacy = """
+            {"sensitivityX":6.95,"sensitivityY":7,"tapMaxDurationMs":300,"tapMovementThresholdPx":8,"clickHoldMs":25}
+            """;
+        File.WriteAllText(files.PathName, legacy);
+        var loaded = SettingsFileStore.Load(files.PathName);
+        Check(loaded.Warning is null, "missing optional fields do not warn");
+        Equal(RuntimeSettings.Default with { SensitivityX = 6.95 }, loaded.Settings, "old precision survives");
+        const string mixed = """
+            {"sensitivityX":6.95,"sensitivityY":7,"tapMaxDurationMs":300,"tapMovementThresholdPx":8,"clickHoldMs":25,
+             "leftMoveEnabled":true,"leftCustomEnabled":1,"leftMoveSource":1,"leftMoveOutput":"1",
+             "leftMoveAppearance":17,"leftDoubleTapAction":99,"leftMoveDoubleTapIntervalMs":50.5,"doubleTapIntervalMs":1000}
+            """;
+        File.WriteAllText(files.PathName, mixed);
+        loaded = SettingsFileStore.Load(files.PathName);
+        Check(loaded.Warning is not null, "present invalid optional fields warn");
+        Equal(RuntimeSettings.Default with { SensitivityX = 6.95, LeftMoveEnabled = true,
+            LeftMoveSource = LeftMoveDirectionSource.SystemCursor, LeftMoveAppearance = LeftMoveAppearance.AuroraHelm,
+            DoubleTapIntervalMs = 1000 }, loaded.Settings, "strict types and per-field fallback");
+        Equal(mixed, File.ReadAllText(files.PathName), "reading does not rewrite the file");
+    }
     public static void Invalid() => Equal(RuntimeSettings.Default with { SensitivityY = 6 },
         Load("""{"sensitivityX":"7","sensitivityY":6,"tapMaxDurationMs":null,"tapMovementThresholdPx":true,"clickHoldMs":1.5}"""), "per-field invalid");
     public static void Range() => Equal(RuntimeSettings.Default,

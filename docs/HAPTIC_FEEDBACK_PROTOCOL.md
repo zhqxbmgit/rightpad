@@ -1,10 +1,14 @@
 # Haptic Feedback v1
 
+[协议速查](README.md#协议速查) · [B 和 FN](SCREEN_CONTROLS.md) · [右 Ring](MODE_SHORTCUT_MENU.md)
+
+本页描述小米右手的反馈。B 和 M 的本地振动表示手机已接纳操作，Windows 通过 RPHF 回传普通点击和右 Ring 的确认。文中的 X 区和旧系统版本对应当时的交付。当前两种角色共用 [minSdk 31 的 App](../android/app/build.gradle)。
+
 2026-10-29：固定三区域 Mode 的本地档位提示复用 B STRONG_ONE_SHOT，按接触去重、同 MOVE 最多一次，UP 不补振。仅表示本地预选，不表示 Windows 成功。RPHF 字节、Touchpad CONFIRM 和 Ring 确认不改。见 [固定区域契约](MODE_FIXED_REGIONS.md)。
 
 2026-10-24 independent local exception: Mode 新增 Android 本地、接纳后的一次 PRESS
 振动，复用 B 的 10 ms／255 策略；不代表 Receiver 执行成功。The View uses the
-existing ScreenControlFeedback only after `modeDown()` accepts a new contact.
+existing ScreenControlFeedback only after `modeDown(down, finger)` accepts a new contact.
 This local best-effort attempt has no RPHF identity, UDP request, ACK or retry,
 and adds no UP/cancel/Toggle-state/automatic-close feedback. Mode remains outside
 ordinary Touch and B/X gestures. All RPHF bytes, Touchpad CONFIRM and bound/unbound
@@ -169,7 +173,7 @@ Phase 5A.4 restores only the main-thread execution after acceptance:
 Its separate Android backend calls
 `View.performHapticFeedback(HapticFeedbackConstants.CONFIRM)` exactly once.
 There is no Touchpad Vibrator/one-shot path, retry, fallback or automatic parameter
-change. minSdk remains 34. The existing VIBRATE manifest permission remains for
+change. The minimum SDK at that stage was 34. The existing VIBRATE manifest permission remains for
 Screen Controls, without a runtime dialog. A system false result or RuntimeException
 returns failure without affecting mouse, future feedback, Touch sessions,
 connection or gamepad. Consumed identities stay consumed on failure.

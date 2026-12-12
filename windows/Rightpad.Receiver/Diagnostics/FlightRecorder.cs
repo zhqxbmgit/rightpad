@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Threading.Channels;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -11,22 +11,28 @@ internal sealed class RollingFlightRecordStorage(string directory, long fileSize
 {
     public const string CurrentFileName = "flight-recorder.log";
     public const string PreviousFileName = "flight-recorder.previous.log";
+    private readonly string current = Path.Combine(directory, CurrentFileName);
+    private readonly string previous = Path.Combine(directory, PreviousFileName);
     private StreamWriter? writer;
+
+    private StreamWriter Open()
+    {
+        Directory.CreateDirectory(directory);
+        return new StreamWriter(new FileStream(current, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
+            new UTF8Encoding(false)) { AutoFlush = true };
+    }
+
     public void WriteLine(string line)
     {
-        string current = Path.Combine(directory, CurrentFileName), previous = Path.Combine(directory, PreviousFileName);
-        int bytes = Encoding.UTF8.GetByteCount(line) + 1;
-        if (writer is not null && writer.BaseStream.Length + bytes > fileSizeLimit)
+        // The first append can resume an existing file. Keep a single oversize record intact.
+        writer ??= Open();
+        long length = writer.BaseStream.Length;
+        long bytes = Encoding.UTF8.GetByteCount(line) + Environment.NewLine.Length;
+        if (length > 0 && length + bytes > fileSizeLimit)
         {
             writer.Dispose(); writer = null;
-            if (File.Exists(previous)) File.Delete(previous);
-            if (File.Exists(current)) File.Move(current, previous);
-        }
-        if (writer is null)
-        {
-            Directory.CreateDirectory(directory);
-            writer = new StreamWriter(new FileStream(current, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
-                new UTF8Encoding(false)) { AutoFlush = true };
+            File.Move(current, previous, overwrite: true);
+            writer = Open();
         }
         writer.WriteLine(line);
     }
@@ -38,7 +44,7 @@ internal sealed class FlightRecorder : IDisposable
     public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "rightpad", "diagnostics");
     public static readonly TimeSpan SnapshotInterval = TimeSpan.FromSeconds(1);
-    private readonly BlockingCollection<string> queue;
+    private readonly Channel<string> queue;
     private readonly IFlightRecordStorage storage;
     private readonly Func<long> monotonicNow;
     private readonly Func<DateTimeOffset> wallNow;
@@ -47,7 +53,7 @@ internal sealed class FlightRecorder : IDisposable
     private readonly CancellationTokenSource cancellation = new();
     private readonly Task writerTask;
     private Task? snapshotTask;
-    private int disabled;
+    private int disabled, closing;
     private long droppedRecords;
     public long DroppedRecords => Interlocked.Read(ref droppedRecords);
     public bool Disabled => Volatile.Read(ref disabled) != 0;
@@ -59,7 +65,9 @@ internal sealed class FlightRecorder : IDisposable
         this.storage = storage; this.monotonicNow = monotonicNow ?? Stopwatch.GetTimestamp;
         this.wallNow = wallNow ?? (() => DateTimeOffset.Now); this.reportError = reportError;
         this.captureEnvironment = captureEnvironment;
-        queue = new(queueCapacity); writerTask = Task.Run(WriteLoop);
+        // TryWrite reports a full or completed channel without blocking or throwing on late callbacks.
+        queue = Channel.CreateBounded<string>(new BoundedChannelOptions(queueCapacity) { SingleReader = true });
+        writerTask = Task.Run(WriteLoop);
     }
     public static FlightRecorder CreateDefault(Action<string>? reportError = null) =>
         new(new RollingFlightRecordStorage(DefaultDirectory), reportError: reportError,
@@ -71,12 +79,14 @@ internal sealed class FlightRecorder : IDisposable
     }
     public void Event(string name, params (string Name, object? Value)[] fields)
     {
+        if (SkipRecord()) return;
         var values = BaseRecord("event"); values["event"] = name;
         foreach (var field in fields) values[field.Name] = field.Value;
         Enqueue(JsonSerializer.Serialize(values));
     }
     internal void Snapshot(RuntimeStatsSnapshot s)
     {
+        if (SkipRecord()) return;
         long now = monotonicNow(); var p = s.Presence; var v = BaseRecord("snapshot", now);
         v["runtimeRunId"] = s.RunId; v["runtimeState"] = s.RuntimeState.ToString();
         v["connectionState"] = ConnectionState(s); v["senderRunId"] = p?.RunId is ulong run ? $"{run:X16}" : null;
@@ -115,25 +125,39 @@ internal sealed class FlightRecorder : IDisposable
     private static double? Age(long now, long then) => then == 0 ? null : Math.Max(0, (now - then) * 1000.0 / Stopwatch.Frequency);
     private static string ConnectionState(RuntimeStatsSnapshot s) => s.RuntimeState switch
     { ReceiverState.Error => "Error", not ReceiverState.Running => s.RuntimeState.ToString(), _ when s.Presence?.RunId is null => "Waiting", _ when s.Presence?.Connected == true => "Connected", _ => "Disconnected" };
+    private bool SkipRecord()
+    {
+        if (!Disabled && Volatile.Read(ref closing) == 0) return false;
+        Interlocked.Increment(ref droppedRecords);
+        return true;
+    }
     private void Enqueue(string line)
-    { if (Disabled || queue.IsAddingCompleted || !queue.TryAdd(line)) Interlocked.Increment(ref droppedRecords); }
+    {
+        if (!queue.Writer.TryWrite(line)) Interlocked.Increment(ref droppedRecords);
+    }
     private async Task SnapshotLoop(Func<RuntimeStatsSnapshot> capture, TimeSpan interval)
     {
         using var timer = new PeriodicTimer(interval);
-        try { while (await timer.WaitForNextTickAsync(cancellation.Token).ConfigureAwait(false)) Snapshot(capture()); }
+        try { while (await timer.WaitForNextTickAsync(cancellation.Token).ConfigureAwait(false) && !Disabled) Snapshot(capture()); }
         catch (OperationCanceledException) { } catch (Exception e) { Disable(e); }
     }
-    private void WriteLoop()
+    private async Task WriteLoop()
     {
-        try { foreach (string line in queue.GetConsumingEnumerable()) storage.WriteLine(line); }
+        try { await foreach (string line in queue.Reader.ReadAllAsync().ConfigureAwait(false)) storage.WriteLine(line); }
         catch (Exception e) { Disable(e); } finally { storage.Dispose(); }
     }
     private void Disable(Exception e)
-    { if (Interlocked.Exchange(ref disabled, 1) == 0) try { reportError?.Invoke($"flight_recorder_error: {e.Message}"); } catch { } }
+    {
+        if (Interlocked.Exchange(ref disabled, 1) != 0) return;
+        queue.Writer.TryComplete();
+        try { reportError?.Invoke($"flight_recorder_error: {e.Message}"); } catch { }
+    }
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref closing, 1) != 0) return;
+        queue.Writer.TryComplete();
         cancellation.Cancel(); try { snapshotTask?.GetAwaiter().GetResult(); } catch { }
-        queue.CompleteAdding(); try { writerTask.GetAwaiter().GetResult(); } catch { }
-        cancellation.Dispose(); queue.Dispose();
+        try { writerTask.GetAwaiter().GetResult(); } catch { }
+        cancellation.Dispose();
     }
 }

@@ -11,10 +11,17 @@ internal enum LeftDoubleTapAction { Ring = 0, FnLayer = 1 }
 internal enum LeftRingNavigationMode { SystemCursor = 0, RelativeMotion = 1 }
 internal enum DrivingOutput { XboxLeftStickX, KeyboardAD }
 
+internal readonly record struct SettingRange(double Min, double Max)
+{
+    public bool Contains(double value) => double.IsFinite(value) && value >= Min && value <= Max;
+}
+
 internal sealed record DrivingSettings(DrivingOutput Output = DrivingOutput.XboxLeftStickX, double DeadZoneDp = 3, double FullTravelDp = 25)
 {
-    internal bool IsValid => Enum.IsDefined(Output) && RuntimeSettings.InRange(DeadZoneDp, 0, 50) &&
-        RuntimeSettings.InRange(FullTravelDp, 1, 100) && (Output == DrivingOutput.KeyboardAD || DeadZoneDp < FullTravelDp);
+    internal static readonly SettingRange DeadZoneRange = new(0, 50), FullTravelRange = new(1, 100);
+    internal bool HasTravelConflict => Output == DrivingOutput.XboxLeftStickX && DeadZoneDp >= FullTravelDp;
+    internal bool IsValid => Enum.IsDefined(Output) && DeadZoneRange.Contains(DeadZoneDp) &&
+        FullTravelRange.Contains(FullTravelDp) && !HasTravelConflict;
 }
 
 internal sealed record LeftButtonBinding(ModeBindingKind Kind = ModeBindingKind.Unbound, string Key = "")
@@ -88,32 +95,34 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
         ? LeftPurposeName : "当前按键 " + LeftFaceButton;
     private bool ValidLeftHand => IsFaceButton(LeftFaceButton) && Enum.IsDefined(LeftMoveOutput) && Enum.IsDefined(LeftMoveSource) &&
         Enum.IsDefined(LeftMoveAppearance) && LeftCustomBinding?.IsValid == true && LeftRing?.IsValid == true && Enum.IsDefined(LeftDoubleTapAction) &&
-        LeftDoubleTapIntervalMs is >= MinLeftDoubleTapIntervalMs and <= MaxLeftDoubleTapIntervalMs;
+        DoubleTapRange.Contains(LeftDoubleTapIntervalMs);
     internal static bool IsFaceButton(XboxGamepadButtons button) =>
         button is XboxGamepadButtons.A or XboxGamepadButtons.B or XboxGamepadButtons.X or XboxGamepadButtons.Y;
     public const int DefaultDoubleTapIntervalMs = 130;
     public const int DefaultLeftDoubleTapIntervalMs = 150;
-    public const int MinLeftDoubleTapIntervalMs = 50;
-    public const int MaxLeftDoubleTapIntervalMs = 1000;
     public const int DefaultSmoothingTauMs = 24;
     public const int DefaultSmoothingSupportMs = 120;
     public static RuntimeSettings Default { get; } = new(7, 7, 300, 8, 25);
 
-    public static bool InRange(double value, double min, double max) =>
-        double.IsFinite(value) && value >= min && value <= max;
+    internal static readonly SettingRange SensitivityRange = new(.1, 30), TapDurationRange = new(50, 1500),
+        MovementThresholdRange = new(.5, 100), ClickHoldRange = new(1, 200), DoubleTapRange = new(50, 1000),
+        SmoothingTauRange = new(8, 60), SmoothingSupportRange = new(40, 300);
 
-    public bool IsProductValid => ValidLeftHand && Driving?.IsValid == true && InRange(SensitivityX, .1, 30) && InRange(SensitivityY, .1, 30) &&
-        InRange(TapMaxDurationMs, 50, 1500) && InRange(TapMovementThresholdPx, .5, 100) &&
-        InRange(ClickHoldMs, 1, 200) && InRange(DoubleTapIntervalMs, 50, 1000) &&
-        InRange(SmoothingTauMs, 8, 60) && InRange(SmoothingSupportMs, 40, 300) && Controls?.IsValid == true && ModeControl?.IsValid == true && TouchModes.IsValid(TouchMode) && Cz1?.IsValid == true;
+    private bool ValidSharedSettings => ValidLeftHand && Driving?.IsValid == true &&
+        DoubleTapRange.Contains(DoubleTapIntervalMs) && SmoothingTauRange.Contains(SmoothingTauMs) &&
+        SmoothingSupportRange.Contains(SmoothingSupportMs) && Controls?.IsValid == true &&
+        ModeControl?.IsValid == true && TouchModes.IsValid(TouchMode) && Cz1?.IsValid == true;
+
+    public bool IsProductValid => ValidSharedSettings && SensitivityRange.Contains(SensitivityX) &&
+        SensitivityRange.Contains(SensitivityY) && TapDurationRange.Contains(TapMaxDurationMs) &&
+        MovementThresholdRange.Contains(TapMovementThresholdPx) && ClickHoldRange.Contains(ClickHoldMs);
 
     public void ValidateCore()
     {
-        if (!ValidLeftHand || Driving?.IsValid != true || !double.IsFinite(SensitivityX) || SensitivityX <= 0 ||
+        // Explicit development overrides accept positive values beyond the editor limits.
+        if (!ValidSharedSettings || !double.IsFinite(SensitivityX) || SensitivityX <= 0 ||
             !double.IsFinite(SensitivityY) || SensitivityY <= 0 || TapMaxDurationMs <= 0 ||
-            !double.IsFinite(TapMovementThresholdPx) || TapMovementThresholdPx <= 0 || ClickHoldMs <= 0 ||
-            !InRange(DoubleTapIntervalMs, 50, 1000) || !InRange(SmoothingTauMs, 8, 60) ||
-            !InRange(SmoothingSupportMs, 40, 300) || Controls?.IsValid != true || ModeControl?.IsValid != true || !TouchModes.IsValid(TouchMode) || Cz1?.IsValid != true)
+            !double.IsFinite(TapMovementThresholdPx) || TapMovementThresholdPx <= 0 || ClickHoldMs <= 0)
             throw new ArgumentOutOfRangeException(nameof(RuntimeSettings));
     }
 }

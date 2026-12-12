@@ -2,8 +2,7 @@
 
 2026-10-24，用户在实际体验后明确认为“声音反馈不实用”，决定放弃并彻底移除。
 
-当前产品没有 Mode 电脑声音播放、开关、音量、试听、配置类型或程序内音效资源。
-这不是关闭开关或默认静音，也没有增加替代反馈。
+移除范围是 Mode 按键和菜单的电脑声音。后来加入的 [FN 切层提示音](SCREEN_CONTROLS.md) 由 [FnLayerSound](../windows/Rightpad.Receiver/FnLayerSound.cs) 独立处理，接收器包含该功能的两段音频和许可。
 
 原有键盘／手柄／鼠标 Mode 绑定、普通按钮／Toggle、来源合并、Ring 及手机确认保留。
 当前实施、验证和正式部署证据见 [移除交付报告](MODE_SOUND_REMOVAL_DELIVERY_20261024.md)。

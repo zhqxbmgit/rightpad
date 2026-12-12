@@ -45,16 +45,16 @@ internal sealed partial class ModeSession
             var touch = packet.Touch;
             var header = touch.Header;
             if (stopped || !armed || error != null || !UsesRawMode ||
-                !presence.Connected || header.SenderRunId != presence.RunId || source.ToString() != presence.RemoteIp ||
+                !presence.IsConnectedSender(header.SenderRunId, source) ||
                 !extended || packet.Generation != generation || packet.Revision != revision || geometry?.Identity != packet.Geometry) return false;
             if (header.EventType == TouchEventType.Move)
             {
                 if (!touching || packet.Contact != contact || packet.Transition != ack ||
                     header.SessionId != lastAimEdge?.SessionId || !order.Observe(header).Accepted) return false;
                 seen = geometryAt = now;
-                if (climbing) UpdateClimb(touch);
-                else if (aimOwnsMotion) AimMovement?.Invoke(touch, now);
-                if (error != null) { Reset("climb_output_error"); Reply(now, true); return false; }
+                if (climbing && TryExitClimb(touch)) return true;
+                if (aimOwnsMotion) AimMovement?.Invoke(touch, now);
+                if (error != null) { Reset(ResetReason.AimOutputError); Reply(now, true); return false; }
                 return true;
             }
             // Retries and stationary-hold refreshes renew the lease without consuming raw input again.
@@ -68,9 +68,9 @@ internal sealed partial class ModeSession
             if (header.EventType == TouchEventType.Down)
             {
                 if (touching || held || packet.Contact != contact + 1) return false;
-                if (ActivePurpose == ModePurpose.Climb && !fnActive && (driving || pendingDriving.HasValue))
+                if (ActivePurpose == ModePurpose.Climb && !fnActive && DrivingOrPending)
                 {
-                    Reset("touch_supersedes_aim");
+                    Reset(ResetReason.DrivingAimConflict);
                     Reply(now, true);
                     return false;
                 }
@@ -79,7 +79,7 @@ internal sealed partial class ModeSession
                 if ((leftMenu.Open || menu.Open) && !climbMode || p.X < r.X || p.X >= r.X+r.Width || p.Y < r.Y || p.Y >= r.Y+r.Height ||
                     !order.Observe(header).Accepted)
                 {
-                    Reset("aim_down_fenced");
+                    Reset(ResetReason.AimDownFenced);
                     Reply(now, true);
                     return false;
                 }
@@ -102,16 +102,20 @@ internal sealed partial class ModeSession
             else
             {
                 if (!touching || packet.Contact != contact || header.SessionId != lastAimEdge?.SessionId) return false;
-                if (!order.Observe(header).Accepted) { Reset("aim_up_superseded"); Reply(now, true); return false; }
+                if (!order.Observe(header).Accepted) { Reset(ResetReason.AimUpSuperseded); Reply(now, true); return false; }
                 touching = false;
-                if (climbing) FinishClimbContact(touch);
+                if (climbing)
+                {
+                    if (TryExitClimb(touch)) return true;
+                    EndClimb();
+                }
                 else if (!closeContact && (!fnModePress || now >= releaseAt)) SetHeld(false);
                 closeContact = false;
                 if (generation != packet.Generation) return true;
             }
             if (error != null)
             {
-                Reset("aim_output_error");
+                Reset(climbMode ? ResetReason.ClimbOutputError : ResetReason.AimOutputError);
                 Reply(now, true);
                 return false;
             }

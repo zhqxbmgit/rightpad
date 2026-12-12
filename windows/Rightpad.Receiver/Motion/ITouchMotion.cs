@@ -29,20 +29,14 @@ internal static class MotionModes
     public static string QuantizerName(MotionMode mode) => UsesCanonicalQuantizer(mode) ? "Q0C" : "Q0I";
     public static int BoxcarWindowMs(MotionMode mode) => mode switch
     {
-        MotionMode.RAW or MotionMode.M_R1 or MotionMode.RESAMPLED_250HZ or
-        MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5 or MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K35_R4 or
-        MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5_SETTLE or
-        MotionMode.RESAMPLED_500HZ_FINITE_CRITICAL_K24_R5_SETTLE or
-        MotionMode.RESAMPLED_1000HZ_FINITE_CRITICAL_K24_R5_SETTLE => 0,
+        MotionMode.RAW or MotionMode.RESAMPLED_250HZ => 0,
+        _ when UsesCanonicalQuantizer(mode) => 0,
         MotionMode.RESAMPLED_250HZ_BOXCAR_4MS => 4,
         MotionMode.RESAMPLED_250HZ_BOXCAR_8MS => 8,
         _ => throw new ArgumentOutOfRangeException(nameof(mode))
     };
-    public static bool IsFiniteCritical(MotionMode mode) => mode is
-        MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5 or MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K35_R4 or
-        MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5_SETTLE or
-        MotionMode.RESAMPLED_500HZ_FINITE_CRITICAL_K24_R5_SETTLE or
-        MotionMode.RESAMPLED_1000HZ_FINITE_CRITICAL_K24_R5_SETTLE;
+    public static bool IsFiniteCritical(MotionMode mode) => IsEarnedSettle(mode) ||
+        mode is MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5 or MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K35_R4;
     public static bool IsEarnedSettle(MotionMode mode) => mode is
         MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5_SETTLE or
         MotionMode.RESAMPLED_500HZ_FINITE_CRITICAL_K24_R5_SETTLE or

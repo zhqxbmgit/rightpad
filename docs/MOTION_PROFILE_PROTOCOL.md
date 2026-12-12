@@ -1,5 +1,9 @@
 # MOTION_PROFILE_STATE v2
 
+[协议速查](README.md#协议速查) · [接收器本地 M/C](RECEIVER_TOUCH_MODE.md)
+
+现行 type 7 仅作兼容遥测，不能改变运动引擎。后文关于手机切换 M/C、固定 C 参数或 250 Hz 单档的内容按原阶段理解。
+
 ## Current authority
 
 The Receiver-local authority implemented on 2026-10-08 was deployed on

@@ -34,10 +34,34 @@ internal static class FiniteCriticalMotionTests
         public int X => Moves.Sum(x=>x.X);
         public void Dispose()=>Motion.Dispose();
     }
+    private static void ModeClassification()
+    {
+        (MotionMode Mode, bool Finite, bool Canonical, int BoxcarMs)[] expected =
+        [
+            (MotionMode.RAW, false, false, 0),
+            (MotionMode.RESAMPLED_250HZ, false, false, 0),
+            (MotionMode.RESAMPLED_250HZ_BOXCAR_4MS, false, false, 4),
+            (MotionMode.RESAMPLED_250HZ_BOXCAR_8MS, false, false, 8),
+            (MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5, true, true, 0),
+            (MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K35_R4, true, true, 0),
+            (MotionMode.RESAMPLED_250HZ_FINITE_CRITICAL_K24_R5_SETTLE, true, true, 0),
+            (MotionMode.RESAMPLED_500HZ_FINITE_CRITICAL_K24_R5_SETTLE, true, true, 0),
+            (MotionMode.RESAMPLED_1000HZ_FINITE_CRITICAL_K24_R5_SETTLE, true, true, 0),
+            (MotionMode.M_R1, false, true, 0)
+        ];
+        Check(expected.Select(x => x.Mode).ToHashSet().SetEquals(Enum.GetValues<MotionMode>()), "all motion modes covered");
+        foreach (var (mode, finite, canonical, boxcarMs) in expected)
+        {
+            Equal(finite, MotionModes.IsFiniteCritical(mode), $"{mode} finite critical");
+            Equal(canonical, MotionModes.UsesCanonicalQuantizer(mode), $"{mode} canonical quantizer");
+            Equal(boxcarMs, MotionModes.BoxcarWindowMs(mode), $"{mode} boxcar");
+        }
+    }
     public static IEnumerable<(string Name, Action Run)> Cases
     {
         get
         {
+            yield return ("Motion mode classification and boxcar windows", ModeClassification);
             foreach (var mode in Modes)
             {
                 string label=mode.ToString();

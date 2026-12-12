@@ -56,8 +56,10 @@ the installed driver and its existing activation remain external prerequisites.
 
 ## Output boundary and native ABI
 
-`IMouseOutput` exposes `Move(int,int)`, `LeftDown`, `LeftUp`, `Dispose`, identity
-and a small statistics snapshot. `WindowsMouseOutput` retains its implementation
+The 2026-12-12 source candidate uses `IMouseOutput.Move(int,int)` and
+`SetButton(ModeMouseButton,bool)` for all buttons, with identity, button support,
+statistics and disposal on the same interface. Left-button calls still use the
+original native down and up exports. `WindowsMouseOutput` retains its implementation
 and native-call test seam. `ReceiverRuntime` accepts `Func<IMouseOutput>` for tests
 and creates a fresh output for every Runtime Run before binding UDP.
 

@@ -25,6 +25,7 @@ internal static class LeftRingTests
         ("face double taps require a short first hold, a fresh gap and matching release", () => { FaceTapTiming(); return Task.CompletedTask; }),
         ("left custom button catalog routes one DOWN and UP per key", () => { CustomButtons(); return Task.CompletedTask; }),
         ("left custom binding snapshots, ring and loss boundaries", () => { CustomLifecycle(); return Task.CompletedTask; }),
+        ("left custom held key releases after saving a mode switch", () => { RebindToSwitch(); return Task.CompletedTask; }),
         ("left custom buttons share keys and mouse buttons with the right hand", () => { CustomOverlap(); return Task.CompletedTask; }),
         ("left custom settings, legacy migration and disk-first save", CustomSettings),
         ("left custom picker preserves saved keys from removed groups until explicitly rebound", RemovedPickerGroups),
@@ -259,6 +260,14 @@ internal static class LeftRingTests
             byte[] original = new byte[stream.Length]; stream.ReadExactly(original);
             Equal(digest, Convert.ToHexString(SHA256.HashData(original)), "user-selected recording");
             byte[] played = FnLayerWaves.WaveFor(active);
+            var climb = FnLayerWaves.ClimbWaveFor(active);
+            int gap = 35 * 48 * 4;
+            Equal(44 + 8 * frames + gap, climb.Length, "two full climb clicks and a 35ms gap");
+            Check(BinaryPrimitives.ReadInt32LittleEndian(climb.AsSpan(4)) == climb.Length - 8 &&
+                BinaryPrimitives.ReadInt32LittleEndian(climb.AsSpan(40)) == climb.Length - 44 &&
+                climb.AsSpan(44, 4 * frames).SequenceEqual(played.AsSpan(44)) &&
+                climb.AsSpan(played.Length, gap).IndexOfAnyExcept((byte)0) == -1 &&
+                climb.AsSpan(played.Length + gap).SequenceEqual(played.AsSpan(44)), "valid double cue from original samples");
             Equal(44 + 4 * frames, played.Length, "full 48 kHz stereo cue");
             Check(original.AsSpan(0, 44).SequenceEqual(played.AsSpan(0, 44)), "original WAV format");
             for (int i = 44; i < original.Length; i += 2)
@@ -356,6 +365,43 @@ internal static class LeftRingTests
         h.Down(); h.Mode.Dispose(); h.Up();
         Check(h.Mouse.Events.TakeLast(2).SequenceEqual(new[] { "X1 down", "X1 up" }) && h.MouseButtons.DeviceMask == 0,
             "stop releases an ordinary held side button");
+    }
+
+    private static void RebindToSwitch()
+    {
+        foreach (var target in new[] { ModeBindingKind.Driving, ModeBindingKind.Climb })
+        foreach (var boundary in new[] { "up", "lease", "retire", "stop" })
+        foreach (var (kind, id) in new[] { (ModeBindingKind.Keyboard, "W"), (ModeBindingKind.Mouse, "x1"), (ModeBindingKind.Gamepad, "RT") })
+        {
+            using var h = new Harness();
+            h.Bind(kind, id);
+            h.Down();
+            h.Bind(target, "toggle");
+            h.Frame(2);
+            int Edges() => h.Keys.Edges.Count + h.Mouse.Events.Count + h.LeftPad.Count;
+            Equal(1, Edges(), "save keeps the original output until release");
+            switch (boundary)
+            {
+                case "up": h.Up(); break;
+                case "lease": h.Advance(301); break;
+                case "retire": h.Frame(3); break;
+                case "stop": h.Mode.Dispose(); break;
+            }
+            Check(kind switch
+            {
+                ModeBindingKind.Keyboard => h.Keys.Edges.SequenceEqual(new[] { ("W", true), ("W", false) }),
+                ModeBindingKind.Mouse => h.Mouse.Events.SequenceEqual(new[] { "X1 down", "X1 up" }),
+                _ => h.LeftPad.SequenceEqual(new[] { new XboxGamepadState(RightTrigger:255), default })
+            }, $"{kind} to {target} must release on {boundary}");
+            h.Up();
+            Equal(2, Edges(), "late UP cannot repeat the release");
+            if (boundary != "up") continue;
+            h.Advance(350);
+            Check(!h.Mode.DrivingActive && !h.Mode.ClimbActive && !h.Mode.MenuOpen, "old UP does not trigger the new binding");
+            h.Bind(ModeBindingKind.Keyboard, "Space");
+            h.Down(); h.Up();
+            Check(h.Keys.Edges.TakeLast(2).SequenceEqual(new[] { ("Space", true), ("Space", false) }), "fresh press admitted");
+        }
     }
 
     private static void CustomOverlap()

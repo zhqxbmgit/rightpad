@@ -6,7 +6,6 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
-import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -17,13 +16,13 @@ import java.io.IOException;
 
 final class ScreenControlEditorPanel extends LinearLayout {
     private final ScreenControls controls;
-    private final View surface;
+    private final TouchCaptureView surface;
     private final EditText[] fields = new EditText[4];
     private final Button save;
     private final TextView status;
     private boolean syncing;
 
-    ScreenControlEditorPanel(Context context, ScreenControls controls, View surface, Runnable exit) {
+    ScreenControlEditorPanel(Context context, ScreenControls controls, TouchCaptureView surface, Runnable exit) {
         super(context);
         this.controls = controls;
         this.surface = surface;
@@ -59,14 +58,12 @@ final class ScreenControlEditorPanel extends LinearLayout {
         LinearLayout buttons = new LinearLayout(context);
         save = button(buttons, "Save", () -> {
             try {
-                if(surface instanceof TouchCaptureView view) {
-                    String error=view.modeLayoutError(controls.layout.layout().get(ScreenControlRouter.MODE_ID));
-                    if(error!=null)throw new IllegalArgumentException(error);
-                }
-                controls.layout.save(controls.store);
+                String error = surface.modeLayoutError(controls.layout.layout().get(ScreenControlRouter.MODE_ID));
+                if (error != null) throw new IllegalArgumentException(error);
+                controls.layout.save(controls.store, surface.remoteTools());
                 controls.localLayoutRevision++;
                 exit.run();
-            } catch (IOException | IllegalArgumentException error) {
+            } catch (IOException | IllegalArgumentException | IllegalStateException error) {
                 status.setText("Save failed: " + error.getMessage());
             }
         });
@@ -88,7 +85,7 @@ final class ScreenControlEditorPanel extends LinearLayout {
                         fields[2].getText().toString(), fields[3].getText().toString());
                 for (EditText f : fields) f.setError(null);
                 if (!valid) field.setError("Integer px; size ≥ 20; rectangle must fit View");
-                save.setEnabled(controls.layout.canSave());
+                updateSaveState(valid);
                 surface.invalidate();
             }
         });
@@ -136,8 +133,13 @@ final class ScreenControlEditorPanel extends LinearLayout {
             fields[i].setText(Integer.toString(values[i]));
             fields[i].setError(null);
         }
-        status.setText("Edit Controls Layout · " + controls.instances.get(controls.layout.selectedId()).definition.label);
-        save.setEnabled(controls.layout.canSave());
+        updateSaveState(true);
         syncing = false;
+    }
+    private void updateSaveState(boolean validFields) {
+        boolean allowed = validFields && controls.layout.canSave(surface.remoteTools());
+        save.setEnabled(allowed);
+        status.setText(validFields && !allowed ? "请为普通鼠标留出触控区域"
+                : "Edit Controls Layout · " + controls.instances.get(controls.layout.selectedId()).definition.label);
     }
 }

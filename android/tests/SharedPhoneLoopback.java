@@ -64,7 +64,7 @@ public final class SharedPhoneLoopback {
             right.setForeground(true);
             var controls = new GamepadAggregator(right::submitGamepad);
             var definition = ScreenControlDefinition.rightHand(3).get(0);
-            var b = new ScreenControlInstance(definition, (buttons, dwell) -> controls.contribute(definition.id, buttons, dwell));
+            var b = new ScreenControlInstance(definition, (buttons, dwell) -> controls.contribute(definition.id, buttons, dwell)).gesture;
             String command;
             long session = 1;
             while ((command = input.readLine()) != null) {
@@ -85,26 +85,29 @@ public final class SharedPhoneLoopback {
                     case "right-x" -> right.submitGamepad(new GamepadState(GamepadState.X));
                     case "right-b" -> right.submitGamepad(new GamepadState(GamepadState.B));
                     case "right-up" -> right.submitGamepad(GamepadState.NEUTRAL);
-                    case "b-tap", "b-slide-up", "b-slide-down" -> {
+                    case "b-tap", "b-hold", "b-slide-up", "b-slide-down" -> {
                         long now = System.nanoTime() / 1_000_000L;
-                        controls.batch(() -> b.down(100, 100, now, definition.slide, 3));
-                        if (command.equals("b-tap")) {
-                            controls.batch(() -> b.up(100, 100, now + 5, now + 5));
+                        controls.batch(() -> b.down(100, now, definition.slide));
+                        if (command.equals("b-hold")) {
+                            Thread.sleep(definition.slide.longPressMs);
+                            controls.batch(() -> b.advance(now + definition.slide.longPressMs));
+                        } else if (command.equals("b-tap")) {
+                            controls.batch(() -> b.up(100, now + 5, now + 5));
                             controls.batch(() -> b.advance(now + 5 + definition.slide.tapHoldMs));
                         } else {
                             float y = command.equals("b-slide-up") ? 60 : 140;
-                            controls.batch(() -> b.move(100, y, now + 10));
+                            controls.batch(() -> b.move(y, now + 10));
                         }
                     }
                     case "b-lift" -> controls.batch(b::cancel);
-                    case "drive-switch" -> {
+                    case "drive-switch", "climb-switch" -> {
                         long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
                         while (true) {
                             var config = modeState.get();
                             if (config != null && config.ready() && config.purpose() == 0 && config.geometry() == 1 &&
                                     right.modeDown(new TouchSample(850,800,System.nanoTime(),TouchSample.Action.DOWN,0,session,false),true)
                                     == ModeContactStream.Admission.CONTROL) break;
-                            if (System.nanoTime() >= timeout) throw new AssertionError("driving M not synchronized");
+                            if (System.nanoTime() >= timeout) throw new AssertionError("single M not synchronized");
                             Thread.sleep(10);
                         }
                         right.modeUp();
@@ -124,6 +127,24 @@ public final class SharedPhoneLoopback {
                     case "pad-drag-lift" -> right.submit(new TouchSample[] {new TouchSample(130,100,System.nanoTime(),TouchSample.Action.UP,0,session,false)});
                     case "swipe-up" -> swipe(right, ++session, 0, -12);
                     case "swipe-right" -> swipe(right, ++session, 12, 0);
+                    case "mode-ready" -> {
+                        // Two consecutive single-key bindings share purpose 0. Wait for the
+                        // exact new generation before sending the next physical contact.
+                        long expected = Long.parseUnsignedLong(input.readLine());
+                        long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+                        while (true) {
+                            var config = modeState.get();
+                            if (config != null && config.ready() && config.generation() == expected
+                                    && config.geometry() == 1) break;
+                            if (System.nanoTime() >= timeout) throw new AssertionError("Mode generation not synchronized: " + expected);
+                            Thread.sleep(10);
+                        }
+                        System.out.println("mode-ready");
+                    }
+                    case "climb-exit" -> {
+                        right.submitAim(new TouchSample[]{new TouchSample(850,710,System.nanoTime(),TouchSample.Action.MOVE,0,session,false)});
+                        right.submitAim(new TouchSample[]{new TouchSample(850,700,System.nanoTime(),TouchSample.Action.UP,0,session,false)});
+                    }
                     case "aim-ready" -> {
                         if (!ready.await(5, TimeUnit.SECONDS)) throw new AssertionError("Mode did not synchronize");
                         System.out.println("aim-ready");

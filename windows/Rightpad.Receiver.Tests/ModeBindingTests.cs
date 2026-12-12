@@ -97,8 +97,8 @@ internal static class ModeBindingTests
             using var h=new Harness(new(k.Kind,k.Id));h.Down();Check(h.States.Last()==k.Gamepad,"mapping "+k.Id);h.Up();h.Advance(30);Check(h.States.Last()==default,"release "+k.Id);
         }
         var b=new XboxGamepadState(XboxGamepadButtons.B,100,200);var mode=new XboxGamepadState(XboxGamepadButtons.B|XboxGamepadButtons.X,255,0);
-        Check(ModeKeys.Merge(b,mode)==new XboxGamepadState(XboxGamepadButtons.B|XboxGamepadButtons.X,255,200),"OR and trigger max");
-        Check(ModeKeys.Merge(b,default)==b && ModeKeys.Merge(default,mode)==mode,"independent release");
+        Check(GamepadStateMerger.Merge(b,mode)==new XboxGamepadState(XboxGamepadButtons.B|XboxGamepadButtons.X,255,200),"OR and trigger max");
+        Check(GamepadStateMerger.Merge(b,default)==b && GamepadStateMerger.Merge(default,mode)==mode,"independent release");
         foreach (var (id, expected) in new (string, XboxGamepadState)[] {
             ("LSUp", new(LeftThumbY: 32767)), ("LSDown", new(LeftThumbY: -32768)),
             ("LSLeft", new(LeftThumbX: -32768)), ("LSRight", new(LeftThumbX: 32767)),
@@ -115,11 +115,11 @@ internal static class ModeBindingTests
         }
         var lockedMove = new XboxGamepadState(XboxGamepadButtons.B, LeftThumbY: 23000);
         var rightStick = new XboxGamepadState(RightThumbX: short.MaxValue);
-        var both = ModeKeys.Merge(lockedMove, rightStick);
+        var both = GamepadStateMerger.Merge(lockedMove, rightStick);
         Check(both == (lockedMove with { RightThumbX = short.MaxValue }), "one source per stick");
-        Check(ModeKeys.Merge(both, new(LeftThumbX: short.MinValue)) ==
+        Check(GamepadStateMerger.Merge(both, new(LeftThumbX: short.MinValue)) ==
             (both with { LeftThumbX = short.MinValue, LeftThumbY = 0 }), "cardinal overrides older vector");
-        Check(ModeKeys.Merge(lockedMove, default) == lockedMove, "binding release preserves MOVE");
+        Check(GamepadStateMerger.Merge(lockedMove, default) == lockedMove, "binding release preserves MOVE");
     }
     private static void Save() {
         string root=Path.Combine(Path.GetTempPath(),"rightpad-mode-"+Guid.NewGuid());Directory.CreateDirectory(root);

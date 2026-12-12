@@ -27,6 +27,7 @@ internal static class GamepadStartupRecoveryTests
         ("gamepad startup Stop/create ownership race", StopCreate),
         ("gamepad startup serial creates and live mouse during create", SerialCreates),
         ("gamepad startup recovered transport latch and serial fence", TransportRecovery),
+        ("gamepad startup skips stale M, accepts fresh M, retains real output failure", ModeRecovery),
         ("gamepad startup runtime SetState failure never reopens", RuntimeFailure),
         ("gamepad startup failed candidate disposed without retry", CandidateFailure),
         ("gamepad startup unavailable candidate retains actual output error", UnavailableCandidate),
@@ -105,9 +106,12 @@ internal static class GamepadStartupRecoveryTests
         public readonly ConcurrentQueue<string> Log = new();
         public readonly ReceiverRuntime Runtime;
         public int Calls, InCreate, MaxParallel;
-        public Harness(Func<int, IVirtualGamepad> factory, FlightRecorder? recorder = null, bool discovery = false)
+        public Harness(Func<int, IVirtualGamepad> factory, FlightRecorder? recorder = null, bool discovery = false,
+            int? modeFeedbackPort = null)
         {
-            Runtime = new(new(), new QueueWriter(Log), MouseBackend.VirtualHid, new(IPAddress.Loopback, 0),
+            var settings = modeFeedbackPort is null ? RuntimeSettings.Default : RuntimeSettings.Default with
+                { ModeControl = new(ModeBindingKind.Gamepad, "LB") };
+            Runtime = new(new(settings), new QueueWriter(Log), MouseBackend.VirtualHid, new(IPAddress.Loopback, 0),
                 () => new LibVirtualHidMouseOutput(Mouse), gamepadFactory: () =>
                 {
                     int active = Interlocked.Increment(ref InCreate);
@@ -117,6 +121,8 @@ internal static class GamepadStartupRecoveryTests
                 }, flightRecorder: recorder,
                 discoveryEndpoint: discovery ? new(IPAddress.Loopback, 0) : null,
                 identityFactory: () => Enumerable.Range(0, 16).Select(i => (byte)i).ToArray(),
+                feedbackPort: modeFeedbackPort ?? HapticFeedbackCodec.Port,
+                modeKeyboardFactory: modeFeedbackPort is null ? null : () => throw new InvalidOperationException("no keyboard expected"),
                 gamepadStartupDelay: Clock.Delay,
                 gamepadStartupTimestamp: () => Volatile.Read(ref Clock.Ticks));
         }
@@ -153,9 +159,9 @@ internal static class GamepadStartupRecoveryTests
         Check(h.Runtime.DiscoveryEndpoint is not null, "discovery started before license recovery");
         using (var probe = new UdpClient())
         {
-            await probe.SendAsync(DiscoveryCodec.Discover(1), h.Runtime.DiscoveryEndpoint!);
+            await probe.SendAsync(PhonePackets.Discover(1), h.Runtime.DiscoveryEndpoint!);
             var offer = await probe.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(2));
-            Check(DiscoveryCodec.TryOffer(offer.Buffer, 1, out _), "discovery works while unavailable");
+            Check(PhonePackets.TryOffer(offer.Buffer, 1, out _), "discovery works while unavailable");
         }
         await h.MouseInput(); h.Clock.Complete(first); var second = await h.Clock.Next(); h.Clock.Complete(second);
         await RuntimeTests.Until(() => h.Runtime.CaptureSnapshot().GamepadAvailable);
@@ -261,6 +267,45 @@ internal static class GamepadStartupRecoveryTests
         var delivery = StatusProtocol.Capture(h.Runtime.CaptureSnapshot(), 1, 1, Stopwatch.GetTimestamp());
         Check(delivery is not null && delivery.Snapshot.Flags.HasFlag(StatusFlags.GamepadAvailable) &&
             !delivery.Snapshot.Flags.HasFlag(StatusFlags.GamepadFailurePresent), "RPST XBOX healthy after startup recovery");
+    }
+    private static async Task ModeRecovery()
+    {
+        using var feedback = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var pad = new Pad();
+        await using var h = new Harness(n => n == 1 ? throw Transient() : pad,
+            modeFeedbackPort: ((IPEndPoint)feedback.Client.LocalEndPoint!).Port);
+        await h.Runtime.StartAsync();
+        var retry = await h.Clock.Next();
+        var mode = h.Runtime.ModeSession!;
+        void Send(ModeContact packet) => mode.Process(packet, IPAddress.Loopback, Stopwatch.GetTimestamp());
+        mode.UpdatePresence(new(7, Stopwatch.GetTimestamp(), true, "127.0.0.1"));
+        ulong gen = mode.Generation;
+        Send(new(7, gen, 0, 0, ModeContactPhase.Idle));
+        var oldDown = new ModeContact(7, gen, 1, 1, ModeContactPhase.Down);
+        Send(oldDown);
+        Check(!mode.Held && pad.States.IsEmpty, "no M output while waiting for the factory");
+        h.Clock.Complete(retry);
+        await RuntimeTests.Until(() => h.Runtime.CaptureSnapshot().GamepadAvailable);
+        Send(oldDown);
+        Send(new(7, gen, 2, 1, ModeContactPhase.Up));
+        Check(pad.States.All(s => s == XboxGamepadState.Neutral), "late duplicate and UP cannot replay M");
+        if (mode.Generation != gen)
+        {
+            gen = mode.Generation;
+            Send(new(7, gen, 0, 0, ModeContactPhase.Idle));
+        }
+        uint seq = mode.Acknowledged;
+        uint contact = seq == 0 ? 1u : 2u;
+        Send(new(7, gen, ++seq, contact, ModeContactPhase.Down));
+        Check(mode.Held && pad.States.Last().Buttons == XboxGamepadButtons.LeftShoulder, "fresh M after recovery: " + mode.Status);
+        Send(new(7, gen, ++seq, contact, ModeContactPhase.Up));
+        await RuntimeTests.Until(() => !mode.Held);
+        Equal(XboxGamepadState.Neutral, pad.States.Last(), "fresh M releases");
+        pad.FailState = true;
+        Send(new(7, gen, ++seq, contact + 1, ModeContactPhase.Down));
+        Check(mode.Status.Contains("输出失败") && !mode.Held, "attempted output failure is still latched");
+        Equal(1, pad.Disposals, "failed device closed");
+        Equal(2, h.Calls, "no new startup retry after real failure");
     }
     private static async Task RuntimeFailure()
     {

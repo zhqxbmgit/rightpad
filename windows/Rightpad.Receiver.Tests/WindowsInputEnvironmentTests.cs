@@ -64,7 +64,7 @@ internal static class WindowsInputEnvironmentTests
         int calls = 0;
         var mouse = new WindowsMouseOutput((uint count, ref WindowsMouseOutput.NativeInput input, int size) => { calls++; return 1; }, () => 0);
         mouse.Move(0, 0); Equal(0, calls, "zero does not call SendInput");
-        mouse.LeftDown(); mouse.LeftUp();
+        mouse.SetButton(ModeMouseButton.Left, true); mouse.SetButton(ModeMouseButton.Left, false);
         Equal(0L, mouse.IntendedRelativeDxTotal, "no intended X"); Equal(0L, mouse.IntendedRelativeDyTotal, "no intended Y");
         Equal(0L, mouse.IntendedAbsDxTotal, "no absolute X"); Equal(0L, mouse.IntendedAbsDyTotal, "no absolute Y");
         Equal(2L, mouse.SuccessfulCalls, "buttons retain existing success semantics");

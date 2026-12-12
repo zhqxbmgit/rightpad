@@ -1,8 +1,14 @@
-# rightpad Input Protocol Design
+# Touch v2 与输入扩展
 
-## Protocol v2 — CURRENT (2026-09-09)
+[协议速查](README.md#协议速查) · [输入状态与超时](INPUT_STATE_TRANSITIONS.md) · [架构](ARCHITECTURE.md)
+
+本页定义普通触摸、心跳与驾驶查询。type 11 走[左手独立会话](GAMEPAD_PROTOCOL.md)，type 10 和 12 见 [Mode 接触](MODE_CONTACT_PROTOCOL.md)。后半篇 v1 为历史测量参考。
+
+## Protocol v2
 
 ### Driving candidate, 2026-12-01
+
+本节保留交接记录引用的原标题。驾驶查询 RPDQ 与 type 13 接触报告已纳入当前实现，切换条件见[双手和模式切换](INPUT_STATE_TRANSITIONS.md#双手和模式切换)。
 
 The Receiver uses the existing reverse UDP 50002 channel to query the Xiaomi's current ordinary contact when a reachable binding selects the driving toggle. A little-endian query is exactly 32 bytes. It contains ASCII `RPDQ` (offset 0), a 32-bit version of 1 (4), the sender run (8), a 64-bit observation generation (16) and a positive 64-bit Receiver stopwatch timestamp (24).
 
@@ -12,7 +18,9 @@ While driving, the Receiver queries about every 100 ms. While a toggle is availa
 
 ### Existing input extensions
 
-The Receiver handles the climbing switch from a Samsung custom binding, either Ring, an M single binding or an M gesture region. Each transition releases the previous M output and any Samsung climbing key, starts a fresh RPMD generation and advances its configuration revision. During climbing it advertises the existing raw M purpose (wire value 3) and waits for the phone’s geometry and idle synchronization before accepting type 12 input. Exit advertises the saved M purpose. A fresh stationary M tap can exit a direct M binding or reopen the right Ring for another slot confirmation. For these exit gestures, the Receiver checks the raw samples including the final UP against the saved tap duration and the 3 dp movement limit. A Samsung climbing press consumes the M tap. Ordinary Xiaomi touchpad packets continue along their usual mouse route. The switch state lives in the Receiver session.
+The Receiver handles the climbing switch from a Samsung custom binding, either Ring, an M single binding or an M gesture region. Each transition releases the previous M output and any Samsung climbing key, starts a fresh RPMD generation and advances its configuration revision. During climbing it advertises the existing raw M purpose (wire value 3) and waits for the phone’s geometry and idle synchronization before accepting type 12 input. Exit advertises the saved M purpose.
+
+In the [2026-12-12 source candidate](RECEIVER_UI.md#攀爬层), M DOWN immediately moves left. An upward M stroke of at least 18 dp with greater vertical than horizontal displacement exits the layer. A stationary tap still moves left. The Receiver maps B gestures to right, forward or backward movement and handles Samsung jump presses independently. Ordinary Xiaomi touchpad packets continue along their usual mouse route. The switch state lives in the Receiver session.
 
 2026-10-23 adds the narrowly scoped ordinary-contact cancellation barrier in
 [TOUCH_CANCELLATION_PROTOCOL.md](TOUCH_CANCELLATION_PROTOCOL.md). Type9 and its
@@ -27,8 +35,8 @@ Touch presence or change Touch/Motion sequencing. See
 [MODE_CONTACT_PROTOCOL.md](MODE_CONTACT_PROTOCOL.md). Existing types1..7 keep
 their formats and authority, including legacy type7 not selecting M/C.
 
-C2A adds independent type7 MOTION_PROFILE_STATE (16 bytes). It observes the manual
-Android M/C selection without changing Motion. It cannot admit or renew presence;
+C2A adds independent type7 MOTION_PROFILE_STATE (16 bytes). It carries legacy
+Android telemetry without changing Motion. The Receiver owns M/C selection. It cannot admit or renew presence;
 see [MOTION_PROFILE_PROTOCOL.md](MOTION_PROFILE_PROTOCOL.md).
 
 Phase 4 adds type6 CONTROL_CONFIG_REQUEST (26 bytes), with no changes to types1..5.
@@ -71,7 +79,10 @@ select the OFFER datagram source IPv4. It adds no fields or events to Touch v2.
 
 Each sample is uint64 timestampNs, float32 x, float32 y (16 bytes). Touch size
 must equal `20 + 16 * sampleCount`. DOWN/UP require one sample; MOVE requires at
-least one. DOWN/UP retain three identical copies per logical packet; MOVE one.
+least one. DOWN/UP retain three identical copies per logical packet and MOVE one.
+An ordinary UP uses the remaining attempts after a local send error. An interrupted
+release or three local failures can trigger [explicit cancellation](TOUCH_CANCELLATION_PROTOCOL.md#android-入口重试和失败收尾)
+for that contact. A successful socket send does not confirm delivery.
 Raw CANCEL is not encoded as UP; explicit cancellation uses the separate type9
 barrier above. Finite coordinates, complete fields and exact length
 are validated before any run, presence, sequence or input state changes.
@@ -148,9 +159,20 @@ therefore retain its session/residual. Both timeout counters and deadlines remai
 separate, even though their current durations match. The receive loop performs
 expiry and cleanup independently of WPF polling or new datagrams.
 
+The receiver publishes a new presence snapshot on each refresh. Gamepad and
+Mode receive a connection update only when the run, source IP or connected
+state changes. Gamepad, control requests, legacy profile reports, Mode contacts,
+raw M and driving reports require a connected sender with matching run and IP.
+[Touch cancellation](TOUCH_CANCELLATION_PROTOCOL.md) can still acknowledge a
+matching sender after expiry. Neither a cancellation nor its retry reconnects it.
+
 ### Statistics and GUI
 
-ReceivedPackets and UDP Hz include all UDP datagrams, including heartbeats.
+ReceivedPackets and UDP Hz include heartbeats. The current Windows dispatch
+path handles v2 types 8, 10, 11 and 13 before incrementing ReceivedPackets.
+Malformed packets in these branches can increment InvalidPackets independently.
+The receive loop checks expiry before waiting. Types 8 and 10 also return before
+the second expiry check at datagram arrival.
 Accepted packets/samples and Touch Samples Hz count only accepted Touch.
 Gap/Old/Duplicate make decisions only on current-run Touch and retain cumulative
 totals across sender switches. Accepted heartbeats increment HeartbeatPackets;

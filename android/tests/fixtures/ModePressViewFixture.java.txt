@@ -77,8 +77,7 @@ public final class ModePressViewFixture {
     }
     final Controls controls=new Controls(); final Sender udpSender=new Sender();
     final ScreenControlRouter router=new ScreenControlRouter();
-    final PowerGestureTracker settingsGesture=new PowerGestureTracker(),powerGesture=new PowerGestureTracker();
-    final PowerGestureTracker switchHandGesture=new PowerGestureTracker();
+    final PowerGestureTracker toolGesture=new PowerGestureTracker();
     int handRequests;
     final Runnable requestSwitchHand=()->handRequests++;
     final float switchHandCenterY=90,switchHandRadius=5;
@@ -86,9 +85,8 @@ public final class ModePressViewFixture {
     boolean reservedContact,inputModal,aimContact; long modeDownTime=Long.MIN_VALUE,sessionId,unbufferedDispatchRequests;
     int activePointerId=-1,lastUnbufferedEventIdentity,touchPackets;
     float settingsCenterX=65,settingsCenterY=50,settingsRadius=5,powerCenterX=65,powerCenterY=70,powerRadius=5;
-    static final class Logger {void logInterruption(long s,int p,String r){}}
     static final class Diagnostics {void stop(String reason){} boolean active(){return false;} void samples(TouchSample[] s,int history){}}
-    final Logger logger=new Logger(); final Diagnostics diagnostics=null;
+    final Diagnostics diagnostics=null;
     float dp(float value){return value;} void requestUnbufferedDispatch(MotionEvent e){}
     // PRODUCTION_SAMPLES
     void refreshModeGeometry(boolean boundary){}
@@ -150,7 +148,62 @@ public final class ModePressViewFixture {
         check(view.controls.downs==1 && view.controls.touches==1 && view.udpSender.aimBatches.size()==2
                 && samples.size()==6, "B and M keep their own contacts after the old X swipe");
     }
+    static void toolOwnership() {
+        var view = ready();
+        var actions = new ArrayList<String>();
+        view.requestSettings = () -> actions.add("settings");
+        view.requestExit = () -> actions.add("power");
+        long t = 10;
+        for (float y : new float[]{50, 70, 90}) {
+            view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,65,y,t,t));
+            var drag = new MotionEvent(MotionEvent.ACTION_MOVE,1,7,65,y,t,t+10);
+            drag.hx = new float[]{75}; drag.hy = new float[]{y};
+            view.onTouchEvent(drag);
+            view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,y,t,t+20));
+            t += 100;
+            view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,65,y,t,t));
+            view.stopCapture("activity_paused");
+            view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,y,t,t+20));
+            t += 100;
+            view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,65,y,t,t));
+            view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,y,t,t+20));
+            t += 100;
+        }
+        check(actions.equals(List.of("settings","power")) && view.handRequests == 1,
+                "each tool fires once, never after historical movement or pause");
+        view.isolated();
+        view.controls.areas = Map.of(ScreenControlRouter.MODE_ID, new ControlRect(60,40,20,60));
+        for (float y : new float[]{50,70,90}) {
+            view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,65,y,t,t));
+            view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,1,7,65,y,t,t+20));
+            t += 100;
+        }
+        check(actions.equals(List.of("settings","power","settings","power")) && view.handRequests == 1
+                && view.udpSender.downCalls == 1, "settings and power precede M, M precedes hand switch");
+    }
+    static void lateModeEvents() {
+        var view = gestureReady();
+        view.down(1); view.up(1);
+        view.down(100);
+        int before = view.controls.backend.attempts;
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,1,7,90,5,1,9));
+        view.up(1);
+        System.out.printf("late Mode events: releases=%d extraHints=%d owner=%s%n",
+                view.udpSender.ups, view.controls.backend.attempts-before, view.router.owner());
+        check(view.udpSender.ups == 1 && view.router.owner() == ScreenControlRouter.Owner.MODE,
+                "old UP cannot release a newer M contact with a reused pointer");
+        check(view.controls.backend.attempts == before, "old MOVE cannot preselect a new M region");
+        view.up(100);
+        check(view.udpSender.ups == 2 && view.router.owner() == ScreenControlRouter.Owner.NONE,
+                "matching UP still releases M");
+        view.down(200);
+        view.event(MotionEvent.ACTION_CANCEL, 100, 210);
+        check(view.udpSender.cancels == 1 && view.router.owner() == ScreenControlRouter.Owner.NONE,
+                "explicit cancellation takes priority over the ordinary M sample time guard");
+    }
     public static void main(String[] args) throws Exception {
+        toolOwnership();
+        lateModeEvents();
         oldXIsTouchpad();
         var hand = ready();
         hand.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,1,7,65,90,10,10));

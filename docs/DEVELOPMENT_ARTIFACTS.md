@@ -1,10 +1,11 @@
-# 当前开发产物流程（2026-10-22）
+# 开发命令与产物位置
 
-源码为 `C:\rightpad`。未来开发产物默认根目录由仓库根部 `artifact-root.txt`
+[文档目录](README.md) · [按改动选择验证](VERIFICATION.md) · [运行与恢复](OPERATIONS.md)
+
+源码为 `C:\rightpad`。开发产物默认根目录由仓库根部 `artifact-root.txt`
 统一定义为 `C:\rightpad-artifacts`。同在 C 盘只改变归属，不减少 C 盘总占用。
 长期设计与正式交付报告仍在 `docs`。当前工具不迁移、删除、压缩或改写旧资料。
-本轮路径实施不授权部署、停止/重启 Receiver、操作手机、真实输入或 Git 写入。
-未来任务仍需按当轮明确授权处理；隔离构建成功本身不授权部署。
+部署、停止或重启接收器、操作手机、真实输入和 Git 交付按当轮授权执行。隔离构建成功本身不授权部署。
 
 ## 推荐入口
 
@@ -15,7 +16,7 @@ Receiver 和 Windows 测试现在面向 .NET 10，`global.json` 固定 SDK 10.0.
 Windows PowerShell 5.1 可用。任何终端工作目录均可使用绝对入口：
 
 ```powershell
-$task = '20261023-example' # 每轮选新身份；不要照抄已完成任务身份
+$task = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-development'
 & C:\rightpad\tools\Invoke-Development.ps1 -Action NewTask -Task $task
 & C:\rightpad\tools\Invoke-Development.ps1 -Action BuildWindows -Task $task
 # 下条是显式执行普通 fake/loopback 回归；不执行设备 smoke 选项
@@ -44,10 +45,20 @@ temporary-fixtures，结束后恢复原进程值；没有修改系统环境。�
 ```powershell
 & C:\rightpad\tools\Invoke-Development.ps1 -Action BuildNative -Task $task -Configuration Debug
 & C:\rightpad\tools\Invoke-Development.ps1 -Action TestAndroidJvm -Task $task
+# 使用同一 $task 先完成 BuildWindows，再运行 Windows 专项。跨语言联测还需要上面的 TestAndroidJvm。
+& C:\rightpad\tools\Invoke-Development.ps1 -Action TestWindows -Task $task -TestArguments @('--remote-layout')
+# 编解码、布局事务和双手机模拟回环。只测布局事务时可改用 TestRemoteLayoutJava。
+& C:\rightpad\tools\Invoke-Development.ps1 -Action TestProtocolsJava -Task $task
 # 下条只读采集 PC；只有单独授权后才加 -IncludeAndroid
 & C:\rightpad\windows\tools\FreezeRightpadFlightRecorder.ps1 -Task $task
 & C:\rightpad\windows\tools\RightpadReceiverTask.ps1 -Mode Status
 ```
+
+Windows 布局专项写入 `evidence/remote-layout-tests.log`。`TestProtocolsJava` 依次写入
+`evidence/protocols-java.log`、`evidence/remote-layout-java.log` 和
+`evidence/shared-phone-loopback.log`，保留全量 `windows-tests.log`。任一步失败即停止。
+`TestRemoteLayoutJava` 单独运行中间的布局事务。联测从 `JAVA_HOME` 查找 Java，
+未设置时使用 PATH 中的 `java.exe`。各项均使用与 Windows 构建相同的配置。
 
 Android 构建用 Windows Wrapper（没有设备访问、安装或重启）：
 
@@ -70,7 +81,7 @@ Set-Location C:\rightpad\android
 | Android JVM tests/fixtures | `builds\android\<任务或local>\jvm-tests` |
 | Android 项目缓存 | `builds\android\gradle-cache`（Gradle 自身锁管理；不是用户级缓存） |
 | 每轮任务 | `test-results\<日期-任务名>\evidence`、`candidate\<配置>`、`recovery\backup-<生成时刻>` |
-| 以后新实例运行日志 | `receiver-runtime\<时间-PID>`，根部保存 `current.json`、`launch-options.json` |
+| 开发启动器运行日志 | `receiver-runtime\<时间-PID>`，根部保存 `current.json`、`launch-options.json` |
 | 新导出资料 | `exports`，使用共享 helper 取根目录后显式指定；现无通用导出生成器 |
 
 直接 `dotnet build/run` 默认使用外部 `local` 范围；推荐带
@@ -102,20 +113,21 @@ Wrapper 默认缓存位置。SDK、Gradle 用户级缓存、NuGet 用户缓存�
 正式程序仍为 `C:\rightpad\windows\Rightpad.Receiver\bin\Release\net8.0-windows`；
 独立启动器仍为 `C:\rightpad\windows\tools\RightpadReceiverTask.ps1`；
 正式 settings 仍为 `%LOCALAPPDATA%\rightpad\settings.json`。
-源码路径、外部候选和正式目录是三个独立概念。正式文件需要以后明确授权的部署，
+源码路径、外部候选和正式目录是三个独立概念。替换正式文件需明确授权，
 普通构建不再覆盖正式程序，也不为了 EXE 锁定停止 Receiver。
 
-目前运行实例继续写它原先打开的
+2026 年 10 月迁移时，旧实例沿用了原先打开的
 `C:\rightpad\windows\test-results\receiver-runtime\...`；该实例的记录不迁移、不截断。
 Status 同时读取新旧 current.json，优先核对真实存活身份（PID、创建时间、路径），
 若两个记录都存活则报错，不自动处理进程。Status 不创建新运行目录或改计划任务。
-以后获授权 Start 的新实例才用外部日志目录；独立任务依据持久源码配置读取默认值，
+开发启动器的 Start 使用外部日志目录，附带 `--dev-log-dir`。此入口不会自动启用无参数启动的日常守护。详见[启动和守护的范围](OPERATIONS.md#启动和守护的范围)。
+独立任务依据持久源码配置读取默认值，
 不依赖终端 cwd 或临时环境。现有计划任务命令、正式 EXE 路径保持兼容。
 
 `Backup` 默认只复制现场正式目录、settings 和包内 `Recovery.ps1`，带相对文件清单/哈希。
 包内文件依据 `$PSScriptRoot` 定位，可整体复制后离线 Preflight；正式部署目标和外部
 launcher 仍作为绝对路径明确保留。脚本默认 Preflight，只有明确 `-Mode Recover`
-才执行 Stop/恢复/Start。本轮只做 fake 包与真实快照的离线路径/哈希预检；未执行 Recover。
+才执行 Stop/恢复/Start。2026 年 10 月的路径迁移仅预检了模拟包和真实快照，未执行 Recover。
 实际部署前仍必须验证独立计划任务下的恢复保障，不能把 Preflight 当作真实恢复成功。
 脚本不会删除正式目录多出来的文件；涉及依赖集合变化的部署必须另行评估恢复方案。
 
@@ -123,8 +135,8 @@ launcher 仍作为绝对路径明确保留。脚本默认 Preflight，只有明�
 
 - 已部署正式 EXE/依赖、settings、用户布局、正在写的日志均保持原位。
 - Receiver 自身的 `%LOCALAPPDATA%\rightpad\diagnostics` 滚动诊断与正式配置属于产品运行数据，
-  本轮不改产品代码；Freeze 复制出来的新证据默认在外部任务目录。
-- 手机端诊断仍是手机内部运行文件；本轮未操作 Android，没有改变其路径或策略。
+  Freeze 复制出来的新证据默认在外部任务目录。
+- 手机端诊断仍保存在手机内部。
 - 旧 windows/test-results、measurements、各轮 Deploy/Guard/Recover/phone-verify、旧恢复包
   和 android 旧 build/.gradle 都是历史资料，未批量改写，原脚本仍可能写旧目录。
   不要将历史报告命令当成当前开发默认入口；重新开发使用本页入口。
@@ -135,4 +147,4 @@ launcher 仍作为绝对路径明确保留。脚本默认 Preflight，只有明�
 - 手工命令/第三方工具显式指定的输出、旧 adb pull/导出指令无法由默认配置拦截，必须自行
   指向任务目录或 exports；没有新增全局拦截或自动清理机制。
 
-本轮交付与实测清单见 [DEVELOPMENT_ARTIFACTS_DELIVERY_20261022.md](DEVELOPMENT_ARTIFACTS_DELIVERY_20261022.md)。
+2026 年 10 月的交付与实测清单见 [DEVELOPMENT_ARTIFACTS_DELIVERY_20261022.md](DEVELOPMENT_ARTIFACTS_DELIVERY_20261022.md)。

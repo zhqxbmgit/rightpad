@@ -178,8 +178,6 @@ internal static class RuntimeFailureDiagnosticsTests
         public string BackendName => "fake";
         public MouseOutputStats Stats => default;
         public void Move(int x, int y) => throw failure;
-        public void LeftDown() { }
-        public void LeftUp() { }
         public void SetButton(ModeMouseButton button, bool down) { }
         public void Dispose() { }
     }

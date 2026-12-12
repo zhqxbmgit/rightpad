@@ -15,7 +15,7 @@ import android.view.WindowManager;
 
 public final class MainActivity extends Activity {
     private LeftHandScreen leftScreen;
-    private boolean choosingHand;
+    private HandRole role;
     private TouchCaptureView captureView;
     private android.widget.FrameLayout root;
     private ScreenControlEditorPanel editorPanel;
@@ -30,8 +30,8 @@ public final class MainActivity extends Activity {
     private final Runnable expireHealth = this::refreshHealth;
     private java.net.InetSocketAddress receiverTarget;
     private String receiverId;
-    private boolean foreground;
-    private boolean senderEnabled;
+    private enum RightState { PAUSED, SEARCHING, CONNECTED, CLOSED }
+    private RightState rightState = RightState.PAUSED;
     private boolean batteryReceiverRegistered;
     private final IntentFilter batteryFilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
@@ -45,32 +45,33 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         configureEdgeToEdge();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         var preferences = getPreferences(MODE_PRIVATE);
         Boolean savedLeft = preferences.contains("leftHand") ? preferences.getBoolean("leftHand", false) : null;
-        HandRole role = HandRole.onStartup(Build.VERSION.SDK_INT, savedLeft,
+        role = HandRole.onStartup(Build.VERSION.SDK_INT, savedLeft,
                 new java.io.File(getFilesDir(), "screen-controls.properties").exists());
-        if (role == HandRole.LEFT_ONLY || role == HandRole.LEFT) {
-            leftScreen = new LeftHandScreen(this, role == HandRole.LEFT_ONLY ? null : () -> selectHand(false));
-            applyImmersiveMode();
-            return;
+        switch (role) {
+            case LEFT_ONLY, LEFT -> leftScreen = new LeftHandScreen(this,
+                    role == HandRole.LEFT_ONLY ? null : () -> selectHand(false));
+            case CHOOSE -> showHandChooser();
+            case RIGHT -> createRightHand(savedInstanceState);
         }
-        // A new second phone must not announce itself as a right-hand sender before selection.
-        // A phone with an existing right-hand layout keeps its working startup path on upgrade.
-        if (role == HandRole.CHOOSE) {
-            choosingHand = true;
-            android.widget.LinearLayout choices = new android.widget.LinearLayout(this);
-            choices.setOrientation(android.widget.LinearLayout.VERTICAL);
-            choices.setGravity(android.view.Gravity.CENTER);
-            for (boolean left : new boolean[] {true, false}) {
-                android.widget.Button button = new android.widget.Button(this);
-                button.setText(left ? "使用左手" : "使用右手");
-                button.setOnClickListener(view -> selectHand(left));
-                choices.addView(button);
-            }
-            setContentView(choices);
-            return;
+    }
+
+    // Do not start discovery or announce a sender until the user has chosen a hand.
+    private void showHandChooser() {
+        android.widget.LinearLayout choices = new android.widget.LinearLayout(this);
+        choices.setOrientation(android.widget.LinearLayout.VERTICAL);
+        choices.setGravity(android.view.Gravity.CENTER);
+        for (boolean left : new boolean[] {true, false}) {
+            android.widget.Button button = new android.widget.Button(this);
+            button.setText(left ? "使用左手" : "使用右手");
+            button.setOnClickListener(view -> selectHand(left));
+            choices.addView(button);
         }
+        setContentView(choices);
+    }
+
+    private void createRightHand(Bundle savedInstanceState) {
         boolean diagnosticRequested = savedInstanceState == null
                 && getIntent().getBooleanExtra(TouchDiagnostics.EXTRA, false);
         getIntent().removeExtra(TouchDiagnostics.EXTRA); // One launch only, never persistent.
@@ -86,6 +87,11 @@ public final class MainActivity extends Activity {
         captureView.controls.boundsChanged = this::closeEditor;
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         udpSender.enableControlRequests();
+        configureFeedback();
+        discovery = new ReceiverDiscoveryClient(this, this::receiverChanged);
+    }
+
+    private void configureFeedback() {
         haptics = new HapticFeedbackListener(captureView::performClickHaptic, snapshot -> {
             if (captureView.controls.config.accept(snapshot)) {
                 // v1 can update B during deployment, but does not acknowledge a complete B+X config.
@@ -113,13 +119,8 @@ public final class MainActivity extends Activity {
             captureView.stopCapture("touch_cancel_resync");
             remoteLayout.abort();
             captureView.controls.config.reset();
-            haptics.setActive(foreground && receiverTarget!=null ? receiverTarget.getAddress() : null,udpSender.getSenderRunId());
-            health.configure(foreground && receiverTarget!=null,udpSender.getSenderRunId());
-            refreshHealth();
+            syncReceiverFeedback();
         });
-        discovery = new ReceiverDiscoveryClient(this, this::receiverChanged);
-        updateBattery(registerReceiver(null, batteryFilter));
-        applyImmersiveMode();
     }
 
     private void configureEdgeToEdge() {
@@ -162,7 +163,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyImmersiveMode();
-        if (choosingHand) return;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (role == HandRole.CHOOSE || rightState == RightState.CLOSED) return;
         if (!batteryReceiverRegistered) {
             Intent stickyBattery = Build.VERSION.SDK_INT >= 33
                     ? registerReceiver(batteryReceiver, batteryFilter, Context.RECEIVER_NOT_EXPORTED)
@@ -171,8 +173,10 @@ public final class MainActivity extends Activity {
             updateBattery(stickyBattery);
         }
         if (leftScreen != null) { leftScreen.resume(); return; }
-        foreground = true;
-        discovery.setForeground(true); // Resume input only after a fresh Wi-Fi OFFER confirms readiness.
+        if (rightState == RightState.PAUSED) {
+            rightState = RightState.SEARCHING;
+            discovery.setForeground(true);
+        }
     }
 
     @Override
@@ -183,62 +187,87 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (choosingHand) { super.onPause(); return; }
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (batteryReceiverRegistered) {
             unregisterReceiver(batteryReceiver);
             batteryReceiverRegistered = false;
         }
-        if (leftScreen != null) { leftScreen.pause(); super.onPause(); return; }
-        if (diagnostics != null) diagnostics.stop("activity_paused");
-        remoteLayout.abort();
-        foreground = false;
-        healthUi.removeCallbacks(expireHealth);
-        health.configure(false, 0);
-        refreshHealth();
-        haptics.setActive(null, 0);
-        senderEnabled = false;
-        captureView.setConnection(null);
-        discovery.setForeground(false);
-        udpSender.setForeground(false);
-        captureView.stopCapture("activity_paused");
+        if (leftScreen != null) leftScreen.pause();
+        else if (rightState == RightState.CONNECTED || rightState == RightState.SEARCHING) {
+            rightState = RightState.PAUSED;
+            if (diagnostics != null) diagnostics.stop("activity_paused");
+            discovery.setForeground(false);
+            remoteLayout.abort();
+            clearReceiverFeedback();
+            captureView.setConnection(null);
+            udpSender.setForeground(false);
+            captureView.stopCapture("activity_paused");
+        }
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        if (choosingHand) { super.onDestroy(); return; }
-        if (leftScreen != null) { leftScreen.close(); super.onDestroy(); return; }
-        remoteLayout.abort();
-        haptics.close();
-        discovery.close();
-        udpSender.close();
-        if (diagnostics != null) diagnostics.stop("activity_destroyed");
+        if (leftScreen != null) leftScreen.close();
+        else if (role == HandRole.RIGHT && rightState != RightState.CLOSED) {
+            if (diagnostics != null) diagnostics.stop("activity_destroyed");
+            closeRightHand("activity_destroyed");
+        }
         super.onDestroy();
     }
 
+    private void closeRightHand(String reason) {
+        boolean paused = rightState == RightState.PAUSED;
+        rightState = RightState.CLOSED;
+        closeEditor();
+        healthUi.removeCallbacks(expireHealth);
+        if (!paused) {
+            remoteLayout.abort();
+            captureView.stopCapture(reason);
+        }
+        haptics.close();
+        discovery.close();
+        udpSender.close();
+    }
+
     private void receiverChanged(java.net.InetSocketAddress target, String id) {
-        if (!foreground) return;
-        if (!java.util.Objects.equals(receiverTarget, target) || !java.util.Objects.equals(receiverId, id)) {
+        if (rightState == RightState.PAUSED || rightState == RightState.CLOSED) return;
+        boolean changed = !java.util.Objects.equals(receiverTarget, target)
+                || !java.util.Objects.equals(receiverId, id);
+        boolean connected = rightState == RightState.CONNECTED;
+        boolean enable = target != null;
+        if (!changed && connected == enable) return;
+        if (changed) {
             // Initial discovery is part of startup; subsequent target loss/replacement fences diagnostics.
             if (receiverTarget != null && diagnostics != null) diagnostics.stop("receiver_changed");
             remoteLayout.abort();
-            health.configure(false, 0);
-            healthUi.removeCallbacks(expireHealth);
-            haptics.setActive(null, 0);
+            clearReceiverFeedback();
             captureView.stopCapture("receiver_changed");
             udpSender.setTarget(target);
             captureView.controls.config.reset();
             receiverTarget = target;
             receiverId = id;
         }
-        boolean enable = target != null;
-        if (senderEnabled != enable) {
-            udpSender.setForeground(enable);
-            senderEnabled = enable;
-        }
-        captureView.setConnection(target == null ? null : target.getAddress().getHostAddress());
-        haptics.setActive(target == null ? null : target.getAddress(), udpSender.getSenderRunId());
-        health.configure(target != null, udpSender.getSenderRunId());
+        if (connected != enable) udpSender.setForeground(enable);
+        rightState = enable ? RightState.CONNECTED : RightState.SEARCHING;
+        captureView.setConnection(enable ? target.getAddress().getHostAddress() : null);
+        syncReceiverFeedback();
+    }
+
+    private void clearReceiverFeedback() {
+        healthUi.removeCallbacks(expireHealth);
+        health.configure(false, 0);
+        haptics.setActive(null, 0);
+        refreshHealth();
+    }
+
+    private void syncReceiverFeedback() {
+        // A cancellation timeout can rotate the run before the first post-resume OFFER.
+        // The retained address alone must never reactivate the feedback listener.
+        if (rightState != RightState.CONNECTED) return;
+        long run = udpSender.getSenderRunId();
+        haptics.setActive(receiverTarget.getAddress(), run);
+        health.configure(true, run);
         refreshHealth();
     }
 
@@ -247,17 +276,19 @@ public final class MainActivity extends Activity {
     }
 
     private void exit() {
+        if (rightState == RightState.CLOSED) return;
         if (diagnostics != null) diagnostics.stop("power_exit");
-        haptics.close();
-        captureView.stopCapture("power_exit");
-        discovery.close();
-        udpSender.close();
+        closeRightHand("power_exit");
         finishAndRemoveTask();
     }
 
-    private void confirmSwitchToLeft() {
+    private void enterInputModal() {
         remoteLayout.abort();
         captureView.setInputModal(true);
+    }
+
+    private void confirmSwitchToLeft() {
+        enterInputModal();
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
                 .setTitle("切换为左手？")
                 .setMessage("这部手机将进入左手整屏控制。按系统返回键可以切回右手。")
@@ -269,8 +300,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        remoteLayout.abort();
-        captureView.setInputModal(true);
+        enterInputModal();
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
                 .setTitle("Settings")
                 .setItems(new String[] {"Edit Controls Layout", "切换为左手"}, (d, which) -> {
@@ -284,8 +314,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openEditor() {
-        remoteLayout.abort();
-        captureView.setInputModal(true);
+        enterInputModal();
         captureView.controls.layout.begin();
         editorPanel = new ScreenControlEditorPanel(this, captureView.controls, captureView, this::closeEditor);
         android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(

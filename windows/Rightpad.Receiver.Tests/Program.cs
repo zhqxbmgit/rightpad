@@ -5,6 +5,11 @@ internal static class Program
     public static async Task<int> Main(string[] args)
     {
         if (DailyRecoveryTests.IsFixture) return DailyRecoveryTests.RunFixture();
+        if (args.Length == 3 && args[0] == "--protocols-java")
+        {
+            try { await ProtocolJavaTests.RunAsync(args[1], args[2]); return 0; }
+            catch (Exception exception) { Console.WriteLine($"FAIL Java protocol exchange: {exception}"); return 1; }
+        }
         if (args.Length == 3 && args[0] == "--shared-phone-loopback")
         {
             await GamepadSessionTests.SharedJavaPhones(args[1], args[2]);
@@ -60,7 +65,8 @@ internal static class Program
         bool modeGestureOnly = args.SequenceEqual(new[] { "--mode-gesture" });
         bool modeMenuOnly = args.SequenceEqual(new[] { "--mode-menu" });
         bool artifactPathsOnly = args.SequenceEqual(new[] { "--artifact-paths" });
-        if (args.Length != 0 && !artifactPathsOnly && !cz1Only && !motionOnly && !mr1Only && !uiSettingsOnly && !gamepadOnly && !guiStartupOnly && !receiverModeOnly && !modeMenuOnly && !modeGestureOnly) { Console.Error.WriteLine("Usage: Rightpad.Receiver.Tests [--artifact-paths | --cz1-parameters | --receiver-touch-mode | --normal-gui-startup | --gamepad | --ui-settings | --mr1 | --motion-profile | --mode-menu | --sendinput-smoke | --android-mouse-smoke | --sendinput-button-smoke | --android-tap-smoke]"); return 1; }
+        bool layoutOnly = args.SequenceEqual(new[] { "--remote-layout" });
+        if (args.Length != 0 && !layoutOnly && !artifactPathsOnly && !cz1Only && !motionOnly && !mr1Only && !uiSettingsOnly && !gamepadOnly && !guiStartupOnly && !receiverModeOnly && !modeMenuOnly && !modeGestureOnly) { Console.Error.WriteLine("Usage: Rightpad.Receiver.Tests [--remote-layout | --remote-layout-java <java> <classes> | --artifact-paths | --cz1-parameters | --receiver-touch-mode | --normal-gui-startup | --gamepad | --ui-settings | --mr1 | --motion-profile | --mode-menu | --sendinput-smoke | --android-mouse-smoke | --sendinput-button-smoke | --android-tap-smoke]"); return 1; }
         (string Name, Func<Task> Run)[] tests =
         [
             ("I/O diagnostics exception tree and reporting isolation", Sync(RuntimeFailureDiagnosticsTests.ExceptionTree)),
@@ -97,6 +103,7 @@ internal static class Program
             ("RPST current presence route and no lease renewal", Sync(StatusTests.Presence)),
             ("RPST existing worker periodic multiplex and lifecycle", StatusTests.Worker),
             .. GamepadPacketTests.Cases.Select(test => (test.Name, Sync(test.Run))),
+            .. GamepadStateMergerTests.Cases.Select(test => (test.Name, Sync(test.Run))),
             .. GamepadSessionTests.Cases,
             .. GamepadDwellTests.Cases,
             .. SlideControlLRTests.Cases,
@@ -199,6 +206,7 @@ internal static class Program
             ("SendInput failure / last error / no retry", Sync(WindowsMouseOutputTests.FailedCall)),
             ("Receiver minimal startup arguments", Sync(WindowsMouseOutputTests.Arguments)),
             ("UDP accepted-only motion / session isolation", UdpReceiverTests.MotionGate),
+            ("UDP repeated MOVE / single dispatch with and without Mode", Sync(PresenceTests.MoveDispatch)),
             ("UDP timeout retains session / position / residual", UdpReceiverTests.MotionSurvivesTimeout),
             ("UDP quiet logging / final statistics", UdpReceiverTests.QuietLogging),
             ("UDP output failure stops and cleans up", UdpReceiverTests.MotionFailure),
@@ -227,6 +235,7 @@ internal static class Program
             ("settings valid", Sync(SettingsTests.Valid)),
             ("settings malformed root", Sync(SettingsTests.Malformed)),
             ("settings missing fields", Sync(SettingsTests.Missing)),
+            ("settings optional fields retain legacy precision and reject invalid types independently", Sync(SettingsTests.OptionalFields)),
             ("settings invalid fields", Sync(SettingsTests.Invalid)),
             ("settings product range", Sync(SettingsTests.Range)),
             ("settings unknown fields", Sync(SettingsTests.Unknown)),
@@ -252,9 +261,14 @@ internal static class Program
             ("runtime counters / run isolation", RuntimeTests.CountersAndRuns),
             ("input without UI snapshot reads", RuntimeTests.NoUiReads),
             ("runtime old timer isolation", RuntimeTests.OldTimerIsolation),
+            ("runtime input cleanup once with or without receive loop", RuntimeTests.SingleInputCleanup),
+            ("runtime setup failures and repeated stops detach settings and release both sockets", RuntimeTests.SubscriptionLifetime),
             .. TauSupportMotionTests.Cases.Select(test => (test.Name, test.Run)),
             .. LiveSensitivityRestartTests.Cases.Select(test => (test.Name, test.Run)),
             ("stats activity / actual elapsed rates", Sync(RuntimeTests.ActivityAndRates)),
+            ("unchanged window refresh skips repeated notifications", RuntimeTests.WindowRefresh),
+            ("diagnostic display preserves live status and timed rates across pages", Sync(RuntimeTests.DiagnosticDisplay)),
+            ("window refresh timer pauses on minimize and hide, refreshes on restore", RuntimeTests.DisplayTimer),
             ("settings accepted packet boundary", RuntimeSettingsTests.PacketBoundary),
             ("settings residual / position retained", Sync(RuntimeSettingsTests.Residual)),
             ("settings Tap DOWN snapshot", Sync(RuntimeSettingsTests.TapDownSnapshot)),
@@ -300,6 +314,10 @@ internal static class Program
             ("flight periodic snapshot uses runtime capture", FlightRecorderTests.PeriodicSnapshot),
             ("flight event formatting", FlightRecorderTests.EventFormatting),
             ("flight rolling files respect size cap", Sync(FlightRecorderTests.Rotation)),
+            ("flight rotation on first append after restart", Sync(FlightRecorderTests.RotationAtRestart)),
+            ("flight rotation counts full line ending", Sync(FlightRecorderTests.RotationCountsLineEndings)),
+            ("flight disabled skips formatting and environment reads", FlightRecorderTests.DisabledWork),
+            ("flight late callback after shutdown", Sync(FlightRecorderTests.LateEvent)),
             ("flight writer failure does not affect runtime", FlightRecorderTests.WriterFailureDoesNotAffectRuntime),
             ("flight queue overflow does not block input", FlightRecorderTests.QueueOverflowIsNonblocking),
             ("flight motion output counter / timestamp", Sync(FlightRecorderTests.MotionCounters)),
@@ -344,12 +362,17 @@ internal static class Program
         ];
         if (uiSettingsOnly) tests =
         [
+            ("stats activity / actual elapsed rates", Sync(RuntimeTests.ActivityAndRates)),
+            ("unchanged window refresh skips repeated notifications", RuntimeTests.WindowRefresh),
+            ("diagnostic display preserves live status and timed rates across pages", Sync(RuntimeTests.DiagnosticDisplay)),
+            ("window refresh timer pauses on minimize and hide, refreshes on restore", RuntimeTests.DisplayTimer),
             .. MotionUiCleanupTests.Cases,
             ("Tau/Support schema compatibility", Sync(SettingsTests.TauSupportSchema)),
             ("Tau/Support historical Save API", SettingsTests.TauSupportSave)
         ];
         int failed = 0;
-        if (gamepadOnly) tests = [.. VirtualGamepadTests.Cases, .. GamepadStartupRecoveryTests.Cases];
+        if (gamepadOnly) tests = [.. VirtualGamepadTests.Cases, .. GamepadStartupRecoveryTests.Cases,
+            .. GamepadStateMergerTests.Cases.Select(test => (test.Name, Sync(test.Run)))];
         if (guiStartupOnly) tests =
         [
             .. MouseStartupRecoveryTests.Cases,
@@ -361,6 +384,7 @@ internal static class Program
             ("ordinary and explicit launcher arguments", LauncherTests.Arguments)
         ];
         if (receiverModeOnly) tests = [.. ReceiverTouchModeTests.Cases];
+        if (layoutOnly) tests = [.. RemoteLayoutTests.Cases, .. RemoteLayoutWindowTests.Cases];
         if (cz1Only) tests = [.. Cz1ParameterTests.Cases, .. Cz1CadenceSwitchTests.Cases];
         if (modeGestureOnly) tests = [.. ModeGestureTests.Cases];
         if (modeMenuOnly) tests = [.. ModeMenuTests.Cases, .. LeftRingTests.Cases];

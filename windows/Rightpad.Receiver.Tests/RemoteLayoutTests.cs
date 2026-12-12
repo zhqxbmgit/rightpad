@@ -9,6 +9,8 @@ internal static class RemoteLayoutTests
     public static IEnumerable<(string Name, Func<Task> Run)> Cases => new (string, Action)[] {
         ("RPLY strict codec and Java golden", Codec),
         ("RPLY Windows draft isolated and stale basis fenced", Draft),
+        ("RPLY changed Sender run fences unsent edits even on identical layout versions", DraftRun),
+        ("RPLY stale Keep and Revert never target a newer transaction", StaleTransaction),
         ("RPLY bounded retry, lost save result reconciliation and no replay", Loss),
         ("RPLY deadline never extends, stale snapshot and run fences", Ordering),
         ("RPLY operation lifetime survives sparse/paused/forced polling", Lifetime),
@@ -104,6 +106,47 @@ internal static class RemoteLayoutTests
         d.Observe(phone with { State=4,Transaction=1,Next=2 });
         Equal(700,d.Selection.Rect.X,"expiry restores values and preview even same transaction");
         Check(!d.Dirty,"expiry discards draft");
+    }
+    private static void DraftRun()
+    {
+        var phone = Snapshot();
+        var next = phone with { Run = 100 };
+        var d = new RemoteLayoutDraft();
+        d.Load(phone);
+        d.Observe(next);
+        Equal(next.Run, d.Basis!.Run, "clean draft adopts new run");
+        d.Load(phone);
+        Check(d.Adjust(0, -50), "edit original layout");
+        d.Observe(next);
+        Check(d.Dirty && d.Conflict && !d.Adjust(0, -1), "changed run freezes dirty draft");
+        d.Observe(next with { State = 4, Transaction = 1, Next = 2 });
+        Check(d.Conflict && d.Selection!.Rect.X == 650, "foreign terminal reply preserves unsent edit");
+        d.Load(next);
+        Check(!d.Dirty && !d.Conflict && d.Adjust(0, -1), "refresh permits editing new run");
+
+        var f = new Fixture();
+        f.Connect();
+        f.P = f.P with { RunId = 100 };
+        f.Client.Poll(Seconds(1));
+        f.Reply(next with { Request = f.Sends.Last().Request }, Seconds(1));
+        Check(!f.Client.Begin(RemoteLayoutProtocol.Try, phone, d.Items, Seconds(1)), "old basis rejected");
+        Check(f.Client.Begin(RemoteLayoutProtocol.Try, next, d.Items, Seconds(1)), "current basis admitted");
+    }
+    private static void StaleTransaction()
+    {
+        foreach (byte kind in new[] { RemoteLayoutProtocol.Keep, RemoteLayoutProtocol.Revert })
+        {
+            var f = new Fixture();
+            f.Connect();
+            var previous = Snapshot() with { State = 2, Transaction = 1, Next = 2, Remaining = 60000 };
+            f.Client.Poll(Seconds(1));
+            var current = previous with { Transaction = 2, Next = 3, Request = f.Sends.Last().Request, Serial = 2 };
+            f.Reply(current, Seconds(1));
+            Check(!f.Client.Begin(kind, previous, null, Seconds(1)), "do not retarget stale action");
+            Check(f.Sends.All(m => m.Kind == RemoteLayoutProtocol.Query), "rejection sends no mutation");
+            Check(f.Client.Begin(kind, current, null, Seconds(1)), "current trial permits explicit action");
+            Equal(current.Transaction, f.Sends.Last().Transaction, "exact transaction");
+        }
     }
     private sealed class Fixture
     {

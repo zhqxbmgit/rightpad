@@ -6,7 +6,13 @@ using System.Net.Sockets;
 namespace Rightpad.Receiver;
 
 internal sealed record SenderPresence(ulong? RunId = null, long LastSeenAtTicks = 0,
-    bool Connected = false, string? RemoteIp = null);
+    bool Connected = false, string? RemoteIp = null)
+{
+    public bool MatchesSender(ulong run, IPAddress source) => RunId == run && RemoteIp == source.ToString();
+    public bool IsConnectedSender(ulong run, IPAddress source) => Connected && MatchesSender(run, source);
+    public bool SameConnection(SenderPresence other) =>
+        RunId == other.RunId && Connected == other.Connected && RemoteIp == other.RemoteIp;
+}
 
 internal sealed class UdpReceiver : IDisposable
 {
@@ -16,7 +22,8 @@ internal sealed class UdpReceiver : IDisposable
 
     private readonly UdpClient socket;
     private readonly RawSampleLogger logger;
-    private readonly TimeSpan inputTimeout;
+    private static readonly long PresenceTimeoutTicks = Ticks(PresenceTimeout);
+    private readonly long inputTimeoutTicks;
     private readonly ITouchMotion? motion;
     private readonly MotionTrace? motionTrace;
     private readonly HitchTraceRecorder? hitchTrace;
@@ -69,8 +76,9 @@ internal sealed class UdpReceiver : IDisposable
         Action<IPAddress, byte[]>? controlSend = null, HitchTraceRecorder? hitchTrace = null, long runtimeRun = 0, ModeSession? mode = null,
         LeftHandSession? leftHand = null)
     {
-        inputTimeout = timeout ?? InputTimeout;
+        var inputTimeout = timeout ?? InputTimeout;
         if (inputTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
+        inputTimeoutTicks = Ticks(inputTimeout);
         socket = new UdpClient(endpoint);
         LocalEndpoint = (IPEndPoint)socket.Client.LocalEndPoint!;
         this.motion = motion;
@@ -95,7 +103,10 @@ internal sealed class UdpReceiver : IDisposable
             Mode.LeftMenuBoundary = open => ClearInput(open ? "left_ring_enter" : "left_ring_exit");
             Mode.DrivingBoundary = () => ClearInput("driving_switch");
             Mode.BeginAim = () => ResetGestures("mode_aim_down");
-            if (leftHand != null) Mode.ClimbBoundary = leftHand.ReleaseForClimb;
+            Mode.ClimbLayerChanged = active => {
+                if (active) leftHand?.ReleaseForClimb();
+                gamepad?.SetClimbLayer(active);
+            };
             Mode.AimMovement = (packet, now) => {
                 hitchTrace?.Packet(packet, now, runtimeRun, HitchStatus.Accepted);
                 RecordAcceptedTouch(now);
@@ -123,7 +134,6 @@ internal sealed class UdpReceiver : IDisposable
     internal async Task RunAsync(CancellationToken cancellationToken,
         Func<CancellationToken, ValueTask<UdpReceiveResult>> receiveAsync)
     {
-        var clock = Stopwatch.StartNew();
         clockOrigin = Stopwatch.GetTimestamp();
         using var maintenanceCancellation = new CancellationTokenSource();
         var maintenance = gamepad?.MaintainAsync(maintenanceCancellation.Token) ?? Task.CompletedTask;
@@ -143,8 +153,8 @@ internal sealed class UdpReceiver : IDisposable
                     deadline = Math.Min(deadline ?? long.MaxValue, leftDeadline);
                 if (p.Connected)
                 {
-                    long presenceDeadline = p.LastSeenAtTicks + Ticks(PresenceTimeout);
-                    deadline = deadline.HasValue ? Math.Min(deadline.Value, presenceDeadline) : presenceDeadline;
+                    long presenceDeadline = p.LastSeenAtTicks + PresenceTimeoutTicks;
+                    deadline = Math.Min(deadline ?? long.MaxValue, presenceDeadline);
                 }
                 UdpReceiveResult received;
                 try
@@ -175,7 +185,7 @@ internal sealed class UdpReceiver : IDisposable
                     throw;
                 }
 
-                ProcessDatagram(received.Buffer, received.RemoteEndPoint, Stopwatch.GetTimestamp(), clock.Elapsed.TotalMilliseconds);
+                ProcessDatagram(received.Buffer, received.RemoteEndPoint, Stopwatch.GetTimestamp());
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -195,22 +205,17 @@ internal sealed class UdpReceiver : IDisposable
             {
                 maintenanceCancellation.Cancel();
                 await maintenance.ConfigureAwait(false);
-                // Run cancellation may complete synchronously on the Motion failure thread.
-                // Return cleanup to the pool before ReceiverRuntime joins that dedicated writer.
-                await Task.Yield();
-                gamepad?.Stop();
-                leftHand?.Retire();
-                Mode?.Dispose();
-                controls?.Dispose();
-                ClearInput("receiver_stop");
-                Interlocked.Exchange(ref activeSession, -1);
             }
             finally
             {
-                socket.Dispose();
-                // Observe a receive still in flight if a timeout check or cleanup failed.
-                if (pendingReceive is not null)
-                    await ((Task)pendingReceive).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                // Cancellation may complete on the motion failure thread. Leave it before joining that writer.
+                await Task.Yield();
+                try { Close("receiver_stop"); }
+                finally
+                {
+                    if (pendingReceive is not null)
+                        await ((Task)pendingReceive).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
             }
             logger.Stats(Statistics);
             logger.Summary(InputTimeouts, motion);
@@ -218,6 +223,8 @@ internal sealed class UdpReceiver : IDisposable
             logger.Stopped();
         }
     }
+
+    private double ElapsedMs(long now) => (now - clockOrigin) * 1000.0 / Stopwatch.Frequency;
 
     private void RecordTimeout(double elapsedMs)
     {
@@ -233,14 +240,12 @@ internal sealed class UdpReceiver : IDisposable
         if (touchDeadline is long deadline && now >= deadline)
         {
             touchDeadline = null;
-            RecordTimeout((now - clockOrigin) * 1000.0 / Stopwatch.Frequency);
+            RecordTimeout(ElapsedMs(now));
         }
         var p = Presence;
-        if (p.Connected && Stopwatch.GetElapsedTime(p.LastSeenAtTicks, now) >= PresenceTimeout)
+        if (p.Connected && now - p.LastSeenAtTicks >= PresenceTimeoutTicks)
         {
-            Volatile.Write(ref presence, p with { Connected = false });
-            gamepad?.UpdatePresence(Presence);
-            Mode?.UpdatePresence(Presence);
+            PublishPresence(p with { Connected = false });
             Interlocked.Increment(ref presenceTimeouts);
             flightRecorder?.Event("presence_timeout", ("senderRunId", $"{p.RunId:X16}"));
             ClearInput("presence_timeout");
@@ -248,100 +253,73 @@ internal sealed class UdpReceiver : IDisposable
         }
     }
 
-    internal void ProcessDatagram(byte[] bytes, IPEndPoint remote, long now, double elapsedMs = 0)
+    internal void ProcessDatagram(byte[] bytes, IPEndPoint remote, long now)
     {
-        if (bytes.Length >= 2 && bytes[0] == 2 && bytes[1] == 11)
+        byte type = bytes.Length >= 2 ? bytes[1] : (byte)0;
+        bool v2 = bytes.Length >= 2 && bytes[0] == 2;
+        var source = remote.Address;
+
+        // Preserve the existing Mode entry point and UDP counter boundaries.
+        if (v2 && type is ModeProtocol.Type or ModeGestureProtocol.Type)
         {
-            CheckTimeouts(now);
-            if (leftHand?.Receive(bytes, remote.Address, now) == false) Statistics.RecordInvalid();
-            return;
-        }
-        if(bytes.Length>=2 && bytes[0]==2 && bytes[1] is 8 or 10) {
-            bool valid=bytes[1]==8 ? ModeProtocol.TryDecode(bytes,out var modePacket) : ModeGestureProtocol.TryDecode(bytes,out modePacket);
-            if(valid) Mode?.Process(modePacket,remote.Address,now);
+            bool valid = type == ModeProtocol.Type
+                ? ModeProtocol.TryDecode(bytes, out var contact)
+                : ModeGestureProtocol.TryDecode(bytes, out contact);
+            if (valid) Mode?.Process(contact, source, now);
             else Statistics.RecordInvalid();
             return;
         }
-        CheckTimeouts(now); // Invalid/old traffic must not postpone expiry, even at the recovery boundary.
-        if (bytes.Length >= 2 && bytes[0] == 2 && bytes[1] == DrivingContactProtocol.Type)
+
+        CheckTimeouts(now); // Invalid/old traffic must not postpone expiry at the recovery boundary.
+        if (v2 && type == LeftHandSession.Type)
         {
-            if (DrivingContactProtocol.Decode(bytes, out var report)) Mode?.ObserveDriving(report, remote.Address, now);
+            if (leftHand?.Receive(bytes, source, now) == false) Statistics.RecordInvalid();
+            return;
+        }
+        if (v2 && type == DrivingContactProtocol.Type)
+        {
+            if (DrivingContactProtocol.Decode(bytes, out var report)) Mode?.ObserveDriving(report, source, now);
             else Statistics.RecordInvalid();
             return;
         }
+
         Statistics.RecordReceived();
-        if (bytes.Length >= 2 && bytes[0] == 2 && bytes[1] == ModeAimPacket.Type)
+        switch (type)
         {
-            if (!ModeAimPacket.TryDecode(bytes, out var aim)) Statistics.RecordInvalid();
-            else if (Mode?.ProcessAim(aim!, remote.Address, now, Statistics) == true)
-            {
-                Interlocked.Exchange(ref lastTouchDatagramAtTicks, now);
-                RecordPresence(remote, now);
-            }
-            return;
-        }
-        if (bytes.Length>=2 && bytes[0]==2 && bytes[1]==9)
-        {
-            if (!TouchCancellationProtocol.TryDecode(bytes,out var cancel)) { Statistics.RecordInvalid(); return; }
-            var authority=Presence;
-            if (cancel.Run!=authority.RunId || authority.RemoteIp!=remote.Address.ToString()) return;
-            // A later accepted packet already supersedes this boundary. ACK it without
-            // touching the newer contact. An unseen DOWN may have been lost/reordered.
-            if (Statistics.LastSequence is not uint last || cancel.Sequence>last)
-            {
-                if(latestDown is { } d && (cancel.Down<d.Sequence ||
-                    (cancel.Down==d.Sequence && (cancel.Session!=d.Session || !remote.Address.Equals(d.Source))))) return;
-                Statistics.Fence(cancel.Sequence); // Fence even a DOWN arriving after its CANCEL.
-                Mode?.CancelTouch();
-                ClearInput("touch_cancel");
-                touchDeadline=null;
-                output.WriteLine($"touch_cancel: senderRunId={cancel.Run:X16} sessionId={cancel.Session} downSequence={cancel.Down} sequence={cancel.Sequence}");
-            }
-            cancelReply?.Invoke(remote.Address,TouchCancellationProtocol.Acknowledge(cancel));
-            return; // No presence renewal, click or haptic confirmation.
+            case ModeAimPacket.Type when v2:
+                if (!ModeAimPacket.TryDecode(bytes, out var aim)) Statistics.RecordInvalid();
+                else if (Mode?.ProcessAim(aim!, source, now, Statistics) == true)
+                {
+                    Interlocked.Exchange(ref lastTouchDatagramAtTicks, now);
+                    RecordPresence(remote, now);
+                }
+                return;
+            case TouchCancellationProtocol.Type when v2:
+                ProcessCancellation(bytes, source);
+                return;
+            case PacketDecoder.MotionProfileType:
+                ProcessMotionProfile(bytes, source);
+                return;
+            case ControlConfigProtocol.RequestType:
+                if (ControlConfigProtocol.TryDecodeRequest(bytes, out var request)) controls?.Request(request, source, now);
+                else Statistics.RecordInvalid();
+                return;
+            case PacketDecoder.GamepadType:
+                if (PacketDecoder.TryDecodeGamepad(bytes, out var gamepadPacket, out var gamepadError))
+                    gamepad?.Process(gamepadPacket, source, now, Mode?.FnActive == true);
+                else
+                {
+                    Statistics.RecordInvalid();
+                    logger.Invalid(ElapsedMs(now), remote, bytes.Length, gamepadError);
+                }
+                return;
         }
         if (RemoteLayoutProtocol.Matches(bytes))
         {
-            Layout?.Accept(bytes, remote.Address, now);
-            return; // Layout traffic never admits or renews Touch presence or input sequences.
+            Layout?.Accept(bytes, source, now);
+            return;
         }
-        if (bytes.Length >= 2 && bytes[1] == 7)
-        {
-            if (!PacketDecoder.TryDecodeMotionProfile(bytes, out var profile)) Statistics.RecordInvalid();
-            else
-            {
-                var authority = Presence;
-                if (!authority.Connected || profile.SenderRunId != authority.RunId
-                    || remote.Address.ToString() != authority.RemoteIp) return;
-                if (lastProfileSequence is uint previous)
-                {
-                    uint delta = unchecked(profile.Sequence - previous);
-                    if (delta == 0 || delta >= 0x80000000U) return;
-                }
-                lastProfileSequence = profile.Sequence;
-                Volatile.Write(ref motionProfile, (int)profile.Profile);
-                // Legacy Android profile is validated telemetry, never an engine selection.
-                output.WriteLine($"android_motion_profile: senderRunId={profile.SenderRunId:X16} sequence={profile.Sequence} profile={profile.Profile} authority=receiver");
-            }
-            return; // No admission, presence renewal, input, config, lease or other sequence changes.
-        }
-        if (bytes.Length >= 2 && bytes[1] == 6)
-        {
-            if (ControlConfigProtocol.TryDecodeRequest(bytes, out var request)) controls?.Request(request, remote.Address, now);
-            else Statistics.RecordInvalid();
-            return; // No presence renewal/admission and no Touch or gamepad sequencing.
-        }
-        if (bytes.Length >= 2 && bytes[1] == 5)
-        {
-            if (PacketDecoder.TryDecodeGamepad(bytes, out var gamepadPacket, out var gamepadError))
-                gamepad?.Process(gamepadPacket, remote.Address, now, Mode?.FnActive == true);
-            else
-            {
-                Statistics.RecordInvalid();
-                logger.Invalid(elapsedMs, remote, bytes.Length, gamepadError);
-            }
-            return; // Never touches Touch ordering, samples, motion, gestures or presence renewal.
-        }
+
         if (!PacketDecoder.TryDecode(bytes, out var packet, out string error))
         {
             hitchTrace?.Write(new(HitchKind.Receive, now, RuntimeRun: runtimeRun, Status: HitchStatus.Invalid,
@@ -351,13 +329,47 @@ internal sealed class UdpReceiver : IDisposable
                 Session: bytes.Length >= 16 ? BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(12)) : 0,
                 Sequence: bytes.Length >= 20 ? BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(16)) : 0));
             Statistics.RecordInvalid();
-            logger.Invalid(elapsedMs, remote, bytes.Length, error);
+            logger.Invalid(ElapsedMs(now), remote, bytes.Length, error);
         }
-        else ProcessValid(packet!, remote, now, elapsedMs);
+        else ProcessValid(packet!, remote, now);
         if (detailedLogging) logger.Stats(Statistics);
     }
 
-    private void ProcessValid(TouchPacket packet, IPEndPoint remote, long now, double elapsedMs)
+    private void ProcessCancellation(byte[] bytes, IPAddress source)
+    {
+        if (!TouchCancellationProtocol.TryDecode(bytes, out var cancel)) { Statistics.RecordInvalid(); return; }
+        // The matching sender can retry a lost ACK even after expiry. Never renew presence here.
+        if (!Presence.MatchesSender(cancel.Run, source)) return;
+        // ACK an already superseded boundary without disturbing the newer contact.
+        if (Statistics.LastSequence is not uint last || cancel.Sequence > last)
+        {
+            if (latestDown is { } d && (cancel.Down < d.Sequence ||
+                (cancel.Down == d.Sequence && (cancel.Session != d.Session || !source.Equals(d.Source))))) return;
+            Statistics.Fence(cancel.Sequence); // Fence even a DOWN arriving after its CANCEL.
+            Mode?.CancelTouch();
+            ClearInput("touch_cancel");
+            touchDeadline = null;
+            output.WriteLine($"touch_cancel: senderRunId={cancel.Run:X16} sessionId={cancel.Session} downSequence={cancel.Down} sequence={cancel.Sequence}");
+        }
+        cancelReply?.Invoke(source, TouchCancellationProtocol.Acknowledge(cancel));
+    }
+
+    private void ProcessMotionProfile(byte[] bytes, IPAddress source)
+    {
+        if (!PacketDecoder.TryDecodeMotionProfile(bytes, out var profile)) { Statistics.RecordInvalid(); return; }
+        if (!Presence.IsConnectedSender(profile.SenderRunId, source)) return;
+        if (lastProfileSequence is uint previous)
+        {
+            uint delta = unchecked(profile.Sequence - previous);
+            if (delta == 0 || delta >= 0x80000000U) return;
+        }
+        // Legacy Android profile is validated telemetry, never an engine selection.
+        lastProfileSequence = profile.Sequence;
+        Volatile.Write(ref motionProfile, (int)profile.Profile);
+        output.WriteLine($"android_motion_profile: senderRunId={profile.SenderRunId:X16} sequence={profile.Sequence} profile={profile.Profile} authority=receiver");
+    }
+
+    private void ProcessValid(TouchPacket packet, IPEndPoint remote, long now)
     {
         var h = packet.Header;
         if (h.EventType != TouchEventType.Heartbeat) Interlocked.Exchange(ref lastTouchDatagramAtTicks, now);
@@ -379,9 +391,7 @@ internal sealed class UdpReceiver : IDisposable
             Volatile.Write(ref motionProfile, (int)MotionProfile.Normal);
             touchDeadline = null;
             Interlocked.Exchange(ref lastAcceptedAtTicks, 0);
-            Volatile.Write(ref presence, new(h.SenderRunId));
-            gamepad?.UpdatePresence(Presence);
-            Mode?.UpdatePresence(Presence);
+            PublishPresence(new(h.SenderRunId));
             output.WriteLine($"sender_run: senderRunId={h.SenderRunId:X16} trigger={h.EventType}");
         }
         if (h.EventType == TouchEventType.Heartbeat)
@@ -401,19 +411,20 @@ internal sealed class UdpReceiver : IDisposable
             RecordPresence(remote, now);
             RecordAcceptedTouch(now);
             var snapshot = settings?.Current;
-            // Movement and gesture output are separable so Mode can keep the one
-            // original Motion/HID movement path while withholding button events.
-            void Movement() => ProcessMovement(packet, now, snapshot);
-            void Gestures() {
-                if (snapshot is null) { gesture?.Process(packet); }
-                else gesture?.Process(packet, snapshot.TapMaxDurationMs, snapshot.TapMovementThresholdPx, snapshot.ClickHoldMs,
-                    snapshot.DoubleTapIntervalMs);
+            if (Mode is null)
+            {
+                ProcessMovement(packet, now, snapshot);
+                ProcessGestures(packet, snapshot);
             }
-            if(Mode is null) { Movement(); Gestures(); }
-            else Mode.RouteTouch(packet,snapshot??RuntimeSettings.Default,Movement,Gestures);
+            else
+            {
+                Mode.RouteTouch(packet, snapshot ?? RuntimeSettings.Default, (receiver: this, packet, now, snapshot),
+                    static s => s.receiver.ProcessMovement(s.packet, s.now, s.snapshot),
+                    static s => s.receiver.ProcessGestures(s.packet, s.snapshot));
+            }
             Interlocked.Exchange(ref activeSession, motion?.ActiveSessionId is uint id ? id : -1);
         }
-        logger.Packet(elapsedMs, remote, packet, observation);
+        logger.Packet(ElapsedMs(now), remote, packet, observation);
         if (observation.Accepted && h.EventType == TouchEventType.Down)
         {
             output.WriteLine($"touch_start: senderRunId={h.SenderRunId:X16} sequence={h.Sequence} sessionId={h.SessionId} timestampNs={packet.Samples[0].TimestampNs} doubleTapDeltaNs={gesture?.LastDoubleTapDeltaNs?.ToString() ?? "none"} dragging={gesture?.IsDragging ?? false} dragStarts={gesture?.DragStarts ?? 0}");
@@ -426,13 +437,22 @@ internal sealed class UdpReceiver : IDisposable
         }
     }
 
+    private void PublishPresence(SenderPresence next)
+    {
+        var previous = Presence;
+        Volatile.Write(ref presence, next);
+        // A timestamp refresh alone does not change routing or input ownership.
+        if (previous.SameConnection(next)) return;
+        gamepad?.UpdatePresence(next);
+        Mode?.UpdatePresence(next);
+    }
+
     private void RecordPresence(IPEndPoint remote, long now)
     {
         var p = Presence;
         if (!remote.Address.Equals(lastRemoteIp)) Volatile.Write(ref lastRemoteIp, remote.Address);
         string ip = LastRemoteIp!;
-        Volatile.Write(ref presence, new(p.RunId, now, true, ip));
-        if (!p.Connected || p.RemoteIp != ip) { gamepad?.UpdatePresence(Presence); Mode?.UpdatePresence(Presence); }
+        PublishPresence(new(p.RunId, now, true, ip));
         if (!p.Connected)
         {
             output.WriteLine($"presence: status=connected senderRunId={p.RunId:X16} remote={ip}");
@@ -442,7 +462,7 @@ internal sealed class UdpReceiver : IDisposable
 
     private void RecordAcceptedTouch(long now)
     {
-        touchDeadline = now + Ticks(inputTimeout);
+        touchDeadline = now + inputTimeoutTicks;
         Interlocked.Exchange(ref lastAcceptedAtTicks, now);
         Interlocked.Exchange(ref lastAcceptedSampleAtTicks, now);
     }
@@ -451,6 +471,13 @@ internal sealed class UdpReceiver : IDisposable
     {
         motionTrace?.Accepted(packet, now);
         motion?.ProcessAt(packet, now, snapshot);
+    }
+
+    private void ProcessGestures(TouchPacket packet, RuntimeSettings? snapshot)
+    {
+        if (snapshot is null) gesture?.Process(packet);
+        else gesture?.Process(packet, snapshot.TapMaxDurationMs, snapshot.TapMovementThresholdPx,
+            snapshot.ClickHoldMs, snapshot.DoubleTapIntervalMs);
     }
 
     private void ResetGestures(string reason)
@@ -470,13 +497,31 @@ internal sealed class UdpReceiver : IDisposable
     }
     private static long Ticks(TimeSpan time) => (long)(time.TotalSeconds * Stopwatch.Frequency);
 
-    public void Dispose()
+    private readonly object closeGate = new();
+    private bool closed;
+    public void Dispose() => Close("dispose");
+
+    private void Close(string reason)
     {
-        controls?.Dispose();
-        socket.Dispose();
-        gamepad?.Stop();
-        leftHand?.Retire();
-        Mode?.Dispose();
-        ClearInput("dispose");
+        lock (closeGate)
+        {
+            if (closed) return;
+            closed = true;
+            // The receive loop owns normal shutdown. Dispose also covers a failed start.
+            // A failed release must not skip the remaining owners or leave the port bound.
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
+            void Release(Action action)
+            {
+                try { action(); }
+                catch (Exception e) { failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
+            }
+            if (gamepad is not null) Release(gamepad.Stop);
+            if (leftHand is not null) Release(leftHand.Retire);
+            if (Mode is not null) Release(Mode.Dispose);
+            if (controls is not null) Release(controls.Dispose);
+            Release(() => ClearInput(reason));
+            Release(socket.Dispose);
+            failure?.Throw();
+        }
     }
 }

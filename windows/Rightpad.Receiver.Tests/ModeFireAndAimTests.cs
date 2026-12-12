@@ -95,18 +95,20 @@ internal static partial class ModeGestureTests
             Check(h.Session.ProcessAim(oldDown,IPAddress.Loopback,h.Now,order), "M owns climbing");
             var move = RawM(h,1,1,2,TouchEventType.Move,new TouchSample(2,875,820));
             h.Session.ProcessAim(move,IPAddress.Loopback,h.Now,order);
-            Check(h.Pad.Last().LeftThumbX == short.MaxValue, "right horizontal travel");
+            Check(h.Pad.Last().LeftThumbX == short.MinValue, "M remains left across horizontal movement");
             h.Session.ProcessAim(RawM(h,2,1,3,TouchEventType.Up,new TouchSample(3,875,820)),IPAddress.Loopback,h.Now,order);
             int mouseEdges = 0;
             h.Session.RouteTouch(Touch(TouchEventType.Down,4),h.Store.Current,()=>{},()=>mouseEdges++);
             h.Session.RouteTouch(Touch(TouchEventType.Up,5),h.Store.Current,()=>{},()=>mouseEdges++);
             Check(mouseEdges == 2 && h.Pad.Last() == default, "ordinary touchpad works between climbing contacts");
-            ChooseLeftClimbSlot(h); SyncSwitch(h,saved.Purpose);
+            h.Session.ProcessAim(RawM(h,3,2,6,TouchEventType.Down,new TouchSample(6,850,800)),IPAddress.Loopback,h.Now,order);
+            h.Session.ProcessAim(RawM(h,4,2,7,TouchEventType.Up,new TouchSample(7,850,746)),IPAddress.Loopback,h.Now,order);
+            SyncSwitch(h,saved.Purpose);
             Check(!h.Session.ProcessAim(oldDown,IPAddress.Loopback,h.Now,order), "old raw contact fenced after exit");
             if (saved.Purpose == ModePurpose.FireAndAim)
             {
-                h.Session.ProcessAim(RawM(h,1,1,6,TouchEventType.Down,new TouchSample(6,850,800)),IPAddress.Loopback,h.Now,order);
-                h.Session.ProcessAim(RawM(h,2,1,7,TouchEventType.Up,new TouchSample(7,850,800)),IPAddress.Loopback,h.Now,order);
+                h.Session.ProcessAim(RawM(h,1,1,8,TouchEventType.Down,new TouchSample(6,850,800)),IPAddress.Loopback,h.Now,order);
+                h.Session.ProcessAim(RawM(h,2,1,9,TouchEventType.Up,new TouchSample(7,850,800)),IPAddress.Loopback,h.Now,order);
                 Check(h.Mouse.Calls.SequenceEqual(new[]{(ModeMouseButton.Left,true),(ModeMouseButton.Left,false)}), "shooting restored");
             }
             else if (saved.Purpose == ModePurpose.ShortcutMenu)
@@ -127,6 +129,26 @@ internal static partial class ModeGestureTests
         }
     }
 
+    private static void ClimbInterrupted()
+    {
+        using var h = new Harness(new(ModeBindingKind.Gamepad, "X"));
+        BindClimbSlot(h);
+        ChooseLeftClimbSlot(h);
+        SyncSwitch(h, ModePurpose.FireAndAim);
+        var finger = new RawFinger(h);
+        finger.Send(TouchEventType.Down, new TouchSample(1, 850, 800));
+        finger.Send(TouchEventType.Move, new TouchSample(2, 875, 800));
+        Check(h.Pad.Last().LeftThumbX == short.MinValue && h.Session.BeginClimbJump(h.Now), "climb axis and jump held");
+        int moves = 0, gestures = 0;
+        h.Session.RouteTouch(Touch(TouchEventType.Down, 3), h.Store.Current, () => moves++, () => gestures++);
+        Check(h.Pad.Last() == default && moves == 1 && gestures == 1, "old axis released, new touch routed once");
+        h.Advance(1);
+        SyncSwitch(h, ModePurpose.FireAndAim);
+        Check(h.Store.Current.ModeControl.Purpose == ModePurpose.SingleBinding, "saved M binding untouched");
+        Check(h.LeftPad.Last().Buttons == XboxGamepadButtons.A, "touch takeover preserves independent jump");
+        h.Session.EndClimbJump();
+    }
+
     private static void ClimbBindings()
     {
         var action = new ModeMenuAction(ModeBindingKind.Climb,"toggle");
@@ -141,7 +163,8 @@ internal static partial class ModeGestureTests
         var order = new PacketStatistics();
         h.Session.ProcessAim(RawM(h,1,1,1,TouchEventType.Down,new TouchSample(1,850,800)),IPAddress.Loopback,h.Now,order);
         h.Session.ProcessAim(RawM(h,2,1,2,TouchEventType.Up,new TouchSample(2,850,800)),IPAddress.Loopback,h.Now,order);
-        Check(!h.Session.MenuOpen && h.Pad.Count == 0 && h.Session.Generation == h.Gen, "stationary M has no menu or toggle action");
+        Check(!h.Session.MenuOpen && h.Pad.SequenceEqual(new[]{new XboxGamepadState(LeftThumbX:short.MinValue),default}) &&
+            h.Session.Generation == h.Gen, "stationary M presses left immediately and releases without opening menu");
         h.Session.LeftDisconnected(); h.Session.Tick(h.Now); SyncSwitch(h,ModePurpose.ShortcutMenu);
         h.Down(); h.Up(0);
         Check(h.Session.MenuOpen, "left disconnect at rest also restores the ordinary M menu");
@@ -161,6 +184,12 @@ internal static partial class ModeGestureTests
             var frame = RawM(h,edge,contact,++sequence,type,samples);
             Check(h.Session.ProcessAim(frame,IPAddress.Loopback,h.Now,Order), $"raw M {type} accepted");
             return frame;
+        }
+
+        internal void Exit()
+        {
+            Send(TouchEventType.Down,new TouchSample(1,850,800));
+            Send(TouchEventType.Up,new TouchSample(60_000_001,850,746));
         }
 
         internal void Tap()
@@ -191,12 +220,14 @@ internal static partial class ModeGestureTests
             finger.Send(TouchEventType.Down,new TouchSample(1,850,800));
             finger.Send(TouchEventType.Up,new TouchSample(500_000_001,850,800));
             finger.Send(TouchEventType.Down,new TouchSample(1,850,800));
-            Check(h.Session.BeginClimbJump(), "Samsung contact admitted at neutral M");
+            Check(h.Session.BeginClimbJump(h.Now), "Samsung contact admitted at neutral M");
             h.Session.EndClimbJump();
             finger.Send(TouchEventType.Up,new TouchSample(2,850,800));
             Check(h.Gen == h.Session.Generation && !h.Session.MenuOpen, "sliding back, vertical drift, a hold or a jump cannot exit climbing");
-            finger.Tap(); SyncSwitch(h,saved.Purpose);
-            Check(h.Store.Current.ModeControl == saved && h.Mouse.Calls.Count == 0 && h.Keyboard.Calls.Count == 0, "fresh M tap restores saved purpose without mouse or key output");
+            finger.Tap();
+            Check(h.Session.ClimbActive && h.Pad.Last() == default, "tap no longer toggles the layer");
+            finger.Exit(); SyncSwitch(h,saved.Purpose);
+            Check(h.Store.Current.ModeControl == saved && h.Mouse.Calls.Count == 0 && h.Keyboard.Calls.Count == 0, "M upward swipe restores saved purpose without mouse or key output");
         }
     }
 
@@ -221,15 +252,15 @@ internal static partial class ModeGestureTests
             finger.Send(TouchEventType.Down,new TouchSample(1,850,800));
             finger.Send(TouchEventType.Move,new TouchSample(2,875,840));
             finger.Send(TouchEventType.Up,new TouchSample(3,850,800));
-            Check(h.Pad.TakeLast(2).SequenceEqual(new[]{new XboxGamepadState(LeftThumbX:short.MaxValue),default}) &&
+            Check(h.Pad.TakeLast(2).SequenceEqual(new[]{new XboxGamepadState(LeftThumbX:short.MinValue),default}) &&
                 !h.Session.MenuOpen, "a real climb and return centers without opening its Ring");
-            finger.Tap(); Check(h.Session.MenuOpen, "stationary tap reopens the right Ring");
-            finger.Tap(); Check(!h.Session.MenuOpen && h.Gen == h.Session.Generation, "manual Ring dismissal consumes the contact");
-            finger.Tap(); Choose(); SyncSwitch(h,purpose);
+            finger.Tap();
+            Check(!h.Session.MenuOpen && h.Gen == h.Session.Generation, "M belongs to the layer, not its entry Ring");
+            finger.Exit(); SyncSwitch(h,purpose);
             if (purpose == ModePurpose.GestureBinding)
             {
                 h.Down(); h.Up(1); SyncSwitch(h,ModePurpose.FireAndAim);
-                finger.Tap(); SyncSwitch(h,purpose); // A direct region and a Ring slot can coexist.
+                finger.Exit(); SyncSwitch(h,purpose); // A direct region and a Ring slot can coexist.
             }
             Check(h.Mouse.Calls.Count == 0 && h.Confirmations == 0 && h.Store.Current.ModeControl == saved, "switching did not emit a click or rewrite the Ring");
         }
@@ -252,15 +283,9 @@ internal static partial class ModeGestureTests
         Tap(); h.Advance(delay); SyncSwitch(h,ModePurpose.FireAndAim);
         var finger = new RawFinger(h);
         finger.Send(TouchEventType.Down,new TouchSample(1,850,800));
-        Check(h.Pad.Last().Buttons == XboxGamepadButtons.LeftShoulder && !h.Session.BeginClimbJump(), "FN retains shoulder priority");
-        h.Advance(40); finger.Send(TouchEventType.Up,new TouchSample(2,850,800));
-        Tap(); h.Advance(delay); SyncSwitch(h,ModePurpose.SingleBinding);
-        Tap(); h.Advance(20); Tap(); h.Advance(delay);
-        Check(!h.Session.FnActive, "left double tap still returns to base");
-        Tap(); h.Advance(delay); SyncSwitch(h,ModePurpose.FireAndAim);
-        finger.Send(TouchEventType.Down,new TouchSample(1,850,800));
+        Check(!h.Session.FnActive && h.Pad.Last().LeftThumbX == short.MinValue, "climb replaces FN");
         var move = finger.Send(TouchEventType.Move,new TouchSample(2,800,850));
-        Check(h.Pad.Last().LeftThumbX == short.MinValue && h.Session.BeginClimbJump(), "Samsung override can exit during held movement");
+        Check(h.Pad.Last().LeftThumbX == short.MinValue && h.Session.BeginClimbJump(h.Now), "Samsung override can exit during held movement");
         SyncSwitch(h,ModePurpose.SingleBinding); h.Session.EndClimbJump();
         Check(h.Pad.Last() == default && h.LeftPad.Count == 0 &&
             !h.Session.ProcessAim(move,IPAddress.Loopback,h.Now,finger.Order), "old M and Samsung contacts stay released");
@@ -286,14 +311,12 @@ internal static partial class ModeGestureTests
             return h.Session.ProcessAim(aim!, IPAddress.Loopback, h.Now, order);
         }
         Check(h.Replies.Last()[29] == 3 && Send(TouchEventType.Down, 850, 800), "existing Android raw M route");
-        Send(TouchEventType.Move, 850, 400);
+        Check(h.Pad.Single() == new XboxGamepadState(LeftThumbX:short.MinValue), "DOWN moves left immediately");
+        Send(TouchEventType.Move, 850, 747);
+        Send(TouchEventType.Move, 700, 720);
         Send(TouchEventType.Move, 850, 1600);
-        Send(TouchEventType.Move, 859, 1100);
-        Check(h.Pad.Count == 0, "vertical movement and the inclusive horizontal dead zone are neutral");
-        Send(TouchEventType.Move, 860, 1500);
-        Check(h.Pad.Last() == new XboxGamepadState(LeftThumbX:short.MaxValue), "large vertical drift does not mask right");
-        Send(TouchEventType.Move, 817, 400);
-        Check(h.Session.BeginClimbJump() && ModeKeys.Merge(h.Pad.Last(), h.LeftPad.Last()) ==
+        Check(h.Pad.Count == 1 && h.Session.ClimbActive, "subthreshold, predominantly horizontal and downward moves stay left");
+        Check(h.Session.BeginClimbJump(h.Now) && GamepadStateMerger.Merge(h.Pad.Last(), h.LeftPad.Last()) ==
             new XboxGamepadState(XboxGamepadButtons.A, LeftThumbX:short.MinValue), "default jump while holding left");
         var left = h.Pad.Last();
         void Remap(ModeBindingKind kind, string key) =>
@@ -302,23 +325,100 @@ internal static partial class ModeGestureTests
         Check(h.Session.Generation == h.Gen && h.Keyboard.Calls.Count == 0 && h.LeftPad.Count == 1, "Save does not retarget a held button");
         h.Session.EndClimbJump();
         Check(h.LeftPad.Last() == default && h.Pad.Last() == left, "releasing Samsung preserves left");
-        Check(h.Session.BeginClimbJump() && h.Keyboard.Calls.SequenceEqual(new[] { ("Space",true) }), "next Samsung DOWN takes the saved keyboard key");
+        Check(h.Session.BeginClimbJump(h.Now) && h.Keyboard.Calls.SequenceEqual(new[] { ("Space",true) }), "next Samsung DOWN takes the saved keyboard key");
         Remap(ModeBindingKind.Gamepad, "X");
         h.Session.EndClimbJump();
         Check(h.Keyboard.Calls.Last() == ("Space",false), "UP releases the actual key pressed before Save");
-        Check(h.Session.BeginClimbJump() && h.LeftPad.Last().Buttons == XboxGamepadButtons.X, "custom Xbox X");
+        Check(h.Session.BeginClimbJump(h.Now) && h.LeftPad.Last().Buttons == XboxGamepadButtons.X, "custom Xbox X");
         Send(TouchEventType.Move, 841, 1450);
-        Check(h.Pad.Last() == default && h.LeftPad.Last().Buttons == XboxGamepadButtons.X, "horizontal re-centering preserves Samsung X");
+        Check(h.Pad.Last() == left && h.LeftPad.Last().Buttons == XboxGamepadButtons.X, "M movement preserves Samsung X");
         h.Session.EndClimbJump();
         Remap(ModeBindingKind.Unbound, "");
         int reports = h.LeftPad.Count;
-        Check(h.Session.BeginClimbJump() && h.LeftPad.Count == reports && h.Keyboard.Calls.Count == 2, "unbound consumes the contact silently");
+        Check(h.Session.BeginClimbJump(h.Now) && h.LeftPad.Count == reports && h.Keyboard.Calls.Count == 2, "unbound consumes the contact silently");
         h.Session.EndClimbJump();
         Remap(ModeBindingKind.Gamepad, "RT");
         Send(TouchEventType.Move, 830, 1250);
-        Check(h.Session.BeginClimbJump() && h.LeftPad.Last().RightTrigger == 255, "trigger binding");
-        Check(Send(TouchEventType.Up, 830, 1250) && h.Pad.Last() == default && h.LeftPad.Last() == default && !h.Session.BeginClimbJump(), "M lift releases direction and trigger");
+        Check(h.Session.BeginClimbJump(h.Now) && h.LeftPad.Last().RightTrigger == 255, "trigger binding");
+        Check(Send(TouchEventType.Up, 830, 1250) && h.Pad.Last() == default && h.LeftPad.Last().RightTrigger == 255, "M lift releases direction only");
+        h.Session.EndClimbJump();
+        Check(h.LeftPad.Last() == default && h.Session.BeginClimbJump(h.Now), "Samsung works with M up");
+        h.Session.EndClimbJump();
         Check(motion == 0 && h.Mouse.Calls.Count == 0, "M sent no camera or mouse clicks");
+    }
+
+    private static void ClimbIndependent()
+    {
+        using var h = new Harness(new(ModeBindingKind.Climb,"toggle"));
+        h.Store.Publish(h.Store.Current with { LeftDoubleTapAction = LeftDoubleTapAction.FnLayer, LeftMoveEnabled = true });
+        var left = new LeftHandSession(() => h.Store.Current, _ => true, () => default, h.Cursor, menus:h.Session);
+        using var receiver = new UdpReceiver(new(IPAddress.Loopback,0), TextWriter.Null, mode:h.Session, leftHand:left);
+        uint serial = 0;
+        void Send(uint contact, byte phase) =>
+            left.Receive(GamepadSessionTests.Left(8,++serial,contact,phase),IPAddress.Loopback,h.Now);
+        Send(1,1);
+        Check(left.MoveView != null, "ordinary MOVE started");
+        h.Down(); h.Up(0); SyncSwitch(h,ModePurpose.FireAndAim);
+        Send(1,2); Send(1,4);
+        Check(left.MoveView == null && h.LeftPad.Count == 0, "already-held MOVE cannot become jump");
+        Send(2,1); Send(2,4); Send(3,1); Send(3,4); Send(4,1);
+        var a = new XboxGamepadState(XboxGamepadButtons.A);
+        Check(h.LeftPad.SequenceEqual(new[]{a, default, a, default, a}) && !h.Session.FnActive &&
+            left.MoveView == null, "three independent jumps without MOVE or FN");
+        var finger = new RawFinger(h);
+        finger.Tap();
+        Check(h.LeftPad.Last() == a, "jump survives M press and release");
+        finger.Send(TouchEventType.Down,new TouchSample(1,850,800));
+        var exit = finger.Send(TouchEventType.Move,new TouchSample(2,850,746),new TouchSample(3,850,800));
+        Check(!h.Session.ClimbActive && h.LeftPad.Last() == default && h.Pad.Last() == default, "exit releases both sources");
+        SyncSwitch(h,ModePurpose.SingleBinding);
+        Check(!h.Session.ProcessAim(exit,IPAddress.Loopback,h.Now,finger.Order), "old swipe cannot re-enter");
+        Send(4,2); Send(4,4);
+        Check(left.MoveView == null && !h.Session.FnActive, "old jump cannot become MOVE");
+        Send(5,1); Check(left.MoveView != null, "fresh MOVE restored");
+        Send(5,4); Send(6,1); Send(6,4);
+        Check(h.Session.FnActive, "double tap restored on fresh pair");
+    }
+
+    private static void ClimbDelayed()
+    {
+        using var h = new Harness(new());
+        h.Store.Publish(h.Store.Current with { LeftCustomEnabled = true, LeftMoveEnabled = false,
+            LeftCustomBinding = new(ModeBindingKind.Climb,"toggle"), LeftDoubleTapAction = LeftDoubleTapAction.FnLayer });
+        var left = new LeftHandSession(() => h.Store.Current, _ => true, () => default, h.Cursor, menus:h.Session);
+        using var receiver = new UdpReceiver(new(IPAddress.Loopback,0), TextWriter.Null, mode:h.Session, leftHand:left);
+        left.Receive(GamepadSessionTests.Left(8,1,1,1),IPAddress.Loopback,h.Now);
+        left.Receive(GamepadSessionTests.Left(8,2,1,4),IPAddress.Loopback,h.Now);
+        h.Now += (h.Store.Current.LeftDoubleTapIntervalMs + 1) * System.Diagnostics.Stopwatch.Frequency / 1000;
+        left.Receive(GamepadSessionTests.Left(8,3,2,1),IPAddress.Loopback,h.Now);
+        Check(h.Session.ClimbActive && h.LeftPad.Single().Buttons == XboxGamepadButtons.A, "DOWN after delay jumps");
+        left.Receive(GamepadSessionTests.Left(8,4,2,4),IPAddress.Loopback,h.Now);
+        Check(h.LeftPad.Last() == default && h.Session.ClimbActive, "UP releases jump only");
+    }
+
+    private static void ClimbDuringDrag()
+    {
+        using var h = new Harness(new());
+        h.Store.Publish(h.Store.Current with { LeftCustomEnabled = true, LeftMoveEnabled = false,
+            LeftCustomBinding = new(ModeBindingKind.Climb,"toggle") });
+        int starts = 0, ends = 0;
+        var gesture = new GestureProcessor(() => { }, () => starts++, () => ends++);
+        var left = new LeftHandSession(() => h.Store.Current, _ => true, () => default, h.Cursor, menus:h.Session);
+        using var receiver = new UdpReceiver(new(IPAddress.Loopback,0), TextWriter.Null, mode:h.Session,
+            leftHand:left, gesture:gesture, settings:h.Store);
+        var remote = new IPEndPoint(IPAddress.Loopback,1234);
+        void Send(byte[] bytes) => receiver.ProcessDatagram(bytes,remote,h.Now);
+        Send(PresenceTests.Heartbeat(7));
+        h.Arm();
+        Send(PresenceTests.Touch(7, TouchEventType.Down, 1, time:1));
+        Send(PresenceTests.Touch(7, TouchEventType.Up, 2, time:2));
+        Send(PresenceTests.Touch(7, TouchEventType.Down, 3, time:3));
+        Send(GamepadSessionTests.Left(8,1,1,1));
+        Send(GamepadSessionTests.Left(8,2,1,4));
+        h.Advance(h.Store.Current.LeftDoubleTapIntervalMs + 1);
+        Check(h.Session.ClimbActive && gesture.IsDragging && starts == 1 && ends == 0, "switch retains pad ownership");
+        Send(PresenceTests.Touch(7, TouchEventType.Up, 4, time:500_000_000));
+        Check(!gesture.IsDragging && ends == 1, "ordinary UP released the original drag once");
     }
 
     private static void ClimbKeyboardRelease()
@@ -336,18 +436,24 @@ internal static partial class ModeGestureTests
                     h.Session.ProcessAim(packet!, IPAddress.Loopback, h.Now, order), "valid M contact");
             }
             Send(TouchEventType.Down, 1);
-            Check(h.Session.BeginClimbJump(), "Samsung owns the new contact");
+            Check(h.Session.BeginClimbJump(h.Now), "Samsung owns the new contact");
             switch (boundary)
             {
-                case "M up": Send(TouchEventType.Up, 2); break;
+                case "M up":
+                    Send(TouchEventType.Up, 2);
+                    Check(h.Keyboard.Calls.SequenceEqual(new[] { ("Space",true) }), "M release leaves Space down");
+                    h.Session.EndClimbJump();
+                    Check(h.Keyboard.Calls.Last() == ("Space",false) && h.Session.ClimbActive, "only Samsung lift releases Space");
+                    continue;
                 case "left disconnect": h.Session.LeftDisconnected(); break;
                 case "right disconnect": h.Session.UpdatePresence(new(7,h.Now,false,"127.0.0.1")); break;
                 case "lease": h.Advance(601); break;
                 case "purpose": h.Save(new() { Purpose = ModePurpose.ShortcutMenu }); break;
                 case "stop": h.Session.Dispose(); break;
             }
+            Check(h.Keyboard.Calls.Last() == ("Space",false), "layer loss releases held jump before finger UP");
             h.Session.EndClimbJump();
-            Check(h.Keyboard.Calls.SequenceEqual(new[] { ("Space",true), ("Space",false) }) && !h.Session.BeginClimbJump(), boundary);
+            Check(h.Keyboard.Calls.SequenceEqual(new[] { ("Space",true), ("Space",false) }) && !h.Session.BeginClimbJump(h.Now), boundary);
         }
     }
 

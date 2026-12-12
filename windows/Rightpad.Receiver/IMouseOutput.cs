@@ -9,9 +9,6 @@ internal interface IMouseOutput : IDisposable
     string ButtonSupport => "left";
     MouseOutputStats Stats { get; }
     void Move(int dx, int dy);
-    void LeftDown();
-    void LeftUp();
-    // Additive: existing left callers and counters are unchanged.
     void SetButton(ModeMouseButton button, bool down);
 }
 

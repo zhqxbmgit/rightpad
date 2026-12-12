@@ -4,7 +4,39 @@ import java.util.*;
 public final class GamepadAggregatorTests {
     static int checks;
     static void check(boolean ok, String message) { checks++; if (!ok) throw new AssertionError(message); }
+    private static void overlappingHolds() {
+        List<GamepadStateSubmission> sent = new ArrayList<>();
+        var agg = new GamepadAggregator(sent::add);
+        agg.batch(() -> {
+            agg.contribute("first", GamepadState.B, 25);
+            agg.batch(() -> agg.contribute("second", GamepadState.X, 70));
+            check(sent.isEmpty(), "nested batch cannot publish an intermediate state");
+        });
+        check(sent.size() == 1 && sent.get(0).state().buttons() == (GamepadState.B | GamepadState.X)
+                && sent.get(0).minimumWireHoldMs() == 70, "combined report takes longest active hold");
+        agg.contribute("second", 0, 0);
+        check(sent.get(1).state().buttons() == GamepadState.B && sent.get(1).minimumWireHoldMs() == 25,
+                "removed contributor cannot extend remaining button");
+        agg.contribute("shared", GamepadState.B, 50);
+        agg.contribute("first", 0, 0);
+        check(sent.size() == 2, "shared button stays pressed without a redundant report");
+        try {
+            agg.contribute("shared", 0, 50);
+            throw new AssertionError("invalid neutral hold accepted");
+        } catch (IllegalArgumentException expected) { }
+        agg.contribute("second", GamepadState.Y, 10);
+        check(sent.get(2).state().buttons() == (GamepadState.B | GamepadState.Y)
+                && sent.get(2).minimumWireHoldMs() == 50, "failed validation leaves existing contribution intact");
+        agg.safetyClear();
+        agg.safetyClear();
+        check(sent.size() == 5 && sent.get(3).safetyNeutral() && sent.get(4).safetyNeutral(),
+                "safety release reaches sender even when already neutral");
+        agg.contribute("second", GamepadState.A, 0);
+        check(sent.get(5).state().buttons() == GamepadState.A && sent.get(5).minimumWireHoldMs() == 0,
+                "safety reset leaves no stale holds");
+    }
     public static void main(String[] args) {
+        overlappingHolds();
         List<GamepadState> states = new ArrayList<>();
         GamepadAggregator agg = new GamepadAggregator(submission -> states.add(submission.state()));
         ScreenControlDefinition d = new ScreenControlDefinition("xbox.b.slide", "B",

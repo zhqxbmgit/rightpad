@@ -14,17 +14,17 @@ internal static class HapticFeedbackTests
         var click = new ClickFeedback(0xFEDCBA9876543210, 0x89ABCDEF, 0xFEDCBA98);
         byte[] golden = Convert.FromHexString("52504846010100001032547698BADCFEEFCDAB8998BADCFE");
         Check(HapticFeedbackCodec.Encode(click).SequenceEqual(golden), "cross-language golden bytes");
-        Check(HapticFeedbackCodec.TryDecode(golden, out var decoded), "valid CLICK");
+        Check(PhonePackets.TryClick(golden, out var decoded), "valid CLICK");
         Equal(click, decoded, "full unsigned identities");
         for (int length = 0; length < golden.Length; length++)
-            Check(!HapticFeedbackCodec.TryDecode(golden.AsSpan(0, length), out _), $"reject length {length}");
-        Check(!HapticFeedbackCodec.TryDecode([.. golden, 0], out _), "reject oversized");
+            Check(!PhonePackets.TryClick(golden.AsSpan(0, length), out _), $"reject length {length}");
+        Check(!PhonePackets.TryClick([.. golden, 0], out _), "reject oversized");
         for (int offset = 0; offset < 8; offset++)
         {
             byte[] invalid = (byte[])golden.Clone(); invalid[offset] ^= 0x80;
-            Check(!HapticFeedbackCodec.TryDecode(invalid, out _), $"strict header {offset}");
+            Check(!PhonePackets.TryClick(invalid, out _), $"strict header {offset}");
         }
-        Check(HapticFeedbackCodec.TryDecode(HapticFeedbackCodec.Encode(new(0, 0, 0)), out decoded), "zero identities legal");
+        Check(PhonePackets.TryClick(HapticFeedbackCodec.Encode(new(0, 0, 0)), out decoded), "zero identities legal");
         Equal(new ClickFeedback(0, 0, 0), decoded, "zero round trip");
     }
 
@@ -152,7 +152,7 @@ internal static class HapticFeedbackTests
             await touch.SendAsync(P(TouchEventType.Down, 123, 0, 0), runtime.LocalEndpoint!);
             await touch.SendAsync(P(TouchEventType.Up, 123, 1, 10), runtime.LocalEndpoint!);
             var received = await listener.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(2));
-            Check(HapticFeedbackCodec.TryDecode(received.Buffer, out var click), "actual Runtime UDP codec");
+            Check(PhonePackets.TryClick(received.Buffer, out var click), "actual Runtime UDP codec");
             Equal(new ClickFeedback(7, 123, 1), click, "accepted source and packet identity wired through Runtime");
             Check(native.Events.Any(e => e.Kind == "down"), "native output already succeeded");
             await touch.SendAsync(P(TouchEventType.Up, 123, 1, 10), runtime.LocalEndpoint!);

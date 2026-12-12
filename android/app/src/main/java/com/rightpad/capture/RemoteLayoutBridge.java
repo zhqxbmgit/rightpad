@@ -20,10 +20,11 @@ final class RemoteLayoutBridge {
         session = new RemoteLayoutSession(random,
                 layout -> view.controls.store.save(layout, view.getWidth(), view.getHeight()),
                 layout -> {
-                    view.stopCapture("remote_layout_changed");
+                    // Keep the router and gesture instances. A timeout can restore
+                    // rectangles while an ordinary drag or a B press is still live.
                     view.controls.layout = new ScreenControlLayoutEditor(view.controls.definitions,
                             layout, view.getWidth(), view.getHeight());
-                    view.refreshModeGeometry(true);
+                    view.refreshModeGeometry(false);
                     view.invalidate();
                 }, SystemClock::elapsedRealtime);
         session.geometryAllowed = layout -> view.modeLayoutAllowed(layout.get(ScreenControlRouter.MODE_ID));
@@ -38,10 +39,11 @@ final class RemoteLayoutBridge {
         for (var t : tools) { var r = t.rect(); key += ":" + r.x + ":" + r.y + ":" + r.width + ":" + r.height; }
         if (!key.equals(environment)) {
             if (lastWidth == view.getWidth() && lastHeight == view.getHeight()) session.abort();
+            var committed = controls.layout.committedLayout();
             var descriptions = new ArrayList<RemoteLayoutProtocol.Item>();
             for (var d : controls.definitions) descriptions.add(new RemoteLayoutProtocol.Item(d.id, d.label, 0,
-                    controls.layout.committedLayout().get(d.id)));
-            session.geometry(view.getWidth(), view.getHeight(), controls.layout.committedLayout(), descriptions, tools);
+                    committed.get(d.id)));
+            session.geometry(view.getWidth(), view.getHeight(), committed, descriptions, tools);
             environment = key; localRevision = controls.localLayoutRevision;
             lastWidth = view.getWidth(); lastHeight = view.getHeight();
         } else if (localRevision != controls.localLayoutRevision) {
@@ -52,7 +54,7 @@ final class RemoteLayoutBridge {
     void receive(byte[] bytes) {
         var m = RemoteLayoutProtocol.decode(bytes, bytes.length);
         if (m == null || m.kind() == RemoteLayoutProtocol.SNAPSHOT || m.run() != sender.getSenderRunId() || !sync()) return;
-        if(m.kind()!=RemoteLayoutProtocol.QUERY) {view.stopCapture("layout_transaction");view.refreshModeGeometry(true);}
+        // The session must see the real owner before it decides whether a trial can start.
         var result = session.handle(m, SystemClock.elapsedRealtime(), view.remoteIdle(), view.controls.editing());
         sender.submitLayout(RemoteLayoutProtocol.encode(result));
         schedule();

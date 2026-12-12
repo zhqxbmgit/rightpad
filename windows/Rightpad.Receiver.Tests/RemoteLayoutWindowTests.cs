@@ -17,6 +17,8 @@ internal static class RemoteLayoutWindowTests
         ("layout window reuses draft and stops hidden/minimized polling", () => Sta(Lifecycle)),
         ("layout window reopen observes trial deadline and phone conflict", () => Sta(Reconcile)),
         ("layout window Keep requires phone acknowledgement across reopen", () => Sta(Keep)),
+        ("layout window freezes old drafts across Sender runs and refreshes explicitly", () => Sta(SenderChanged)),
+        ("layout window acts only on the displayed trial", () => Sta(DisplayedTrial)),
         ("layout window finite viewport keeps controls and callouts in bounds", () => Sta(Layout))
     ];
     private static void LostTryLifecycle()
@@ -83,7 +85,7 @@ internal static class RemoteLayoutWindowTests
         public Fixture(bool controlled = false)
         {
             this.controlled = controlled;
-            Client=new(()=>new(99,Stopwatch.GetTimestamp(),true,"127.0.0.1"),(_,bytes)=>Sends.Add(RemoteLayoutProtocol.Decode(bytes)!));
+            Client=new(()=>new(Snapshot.Run,Stopwatch.GetTimestamp(),true,"127.0.0.1"),(_,bytes)=>Sends.Add(RemoteLayoutProtocol.Decode(bytes)!));
             View=new(()=>Client,()=>Window!.ReturnToReceiver(),()=>Time);
             Window=new(View,()=>Returns++);
             Window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Rightpad.Receiver;component/Resources/GravityDockTheme.xaml",UriKind.Relative) });
@@ -139,6 +141,50 @@ internal static class RemoteLayoutWindowTests
         f.View.SetPollingActive(false);f.View.SetPollingActive(true);
         Check(f.Draft.Conflict&&f.Draft.Dirty,"reopen fences conflicting phone revision");Equal(1044,f.Draft.Selection!.Rect.X,"conflicting draft retained");
         Check(f.Sends.Count(m=>m.Kind==RemoteLayoutProtocol.Try)==1&&f.Sends.All(m=>m.Kind is 1 or 2),"reopen/close never saves/reverts/replays trial");
+    }
+    private static void SenderChanged()
+    {
+        using var f = new Fixture(true);
+        Click(f.View, "LayoutXMinus");
+        f.Snapshot = f.Snapshot with { Run = 100 };
+        f.Client.Poll(f.Now, true);
+        f.Reply();
+        f.View.SetPollingActive(false);
+        f.View.SetPollingActive(true);
+        var apply = Field<Button>(f.View, "tryButton");
+        Check(!apply.IsEnabled && f.Draft.Conflict && f.Draft.Dirty, "no Try on foreign draft");
+        Equal(1044, f.Draft.Selection!.Rect.X, "edit retained");
+        Click(f.View, "Layout刷新手机现状");
+        f.Snapshot = f.Snapshot with { Serial = 2 };
+        f.Reply();
+        f.View.SetPollingActive(false);
+        f.View.SetPollingActive(true);
+        Check(!f.Draft.Conflict && !f.Draft.Dirty && f.Draft.Basis!.Run == 100, "refresh binds new run");
+        Check(f.Sends.All(m => m.Kind == RemoteLayoutProtocol.Query), "no automatic mutation");
+        Click(f.View, "LayoutXMinus");
+        Check(apply.IsEnabled, "fresh edit can be tried");
+    }
+    private static void DisplayedTrial()
+    {
+        foreach (var action in new[] { "Layout保留此布局", "Layout立即恢复原布局" })
+        {
+            using var f = new Fixture(true);
+            f.Snapshot = f.Snapshot with { State = 2, Serial = 2, Transaction = 1, Next = 2, Remaining = 60000 };
+            f.Client.Poll(f.Now, true);
+            f.Reply();
+            f.View.SetPollingActive(false);
+            f.View.SetPollingActive(true);
+            // The second snapshot arrives between the last render and the click.
+            f.Snapshot = f.Snapshot with { Serial = 3, Transaction = 2, Next = 3 };
+            f.Client.Poll(f.Now, true);
+            f.Reply();
+            Click(f.View, action);
+            Check(f.Sends.All(m => m.Kind == RemoteLayoutProtocol.Query), "stale click sends nothing");
+            Click(f.View, action);
+            Equal(2UL, f.Sends.Last().Transaction, "fresh click uses the rendered transaction");
+            Equal(action == "Layout保留此布局" ? RemoteLayoutProtocol.Keep : RemoteLayoutProtocol.Revert,
+                f.Sends.Last().Kind, "fresh click sends the requested command");
+        }
     }
     private static void Layout()
     {

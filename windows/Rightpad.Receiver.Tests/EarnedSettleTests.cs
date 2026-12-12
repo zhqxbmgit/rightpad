@@ -169,7 +169,8 @@ internal static class EarnedSettleTests
     private static void Gestures()
     {
         using var h=new H();var native=new VirtualHidTests.FakeNative();
-        using var buttons=new LeftButtonController(native.LeftDown,native.LeftUp,_=>{},()=>throw new Exception("button failure"));
+        using var buttons=new LeftButtonController(() => native.SetButton(ModeMouseButton.Left, true),
+            () => native.SetButton(ModeMouseButton.Left, false), _=>{},()=>throw new Exception("button failure"));
         var gesture=new GestureProcessor(hold=>buttons.Click(hold),Settings,buttons.BeginDrag,buttons.EndDrag);
         void Send(TouchEventType type,int time,float x)=>gesture.Process(h.Send(type,time,x));
         Send(TouchEventType.Down,100,0);Send(TouchEventType.Up,120,0);

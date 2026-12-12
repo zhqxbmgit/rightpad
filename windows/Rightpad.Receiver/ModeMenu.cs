@@ -88,14 +88,12 @@ internal class RingNavigation(IModeMenuCursor cursor, Action<string>? log, bool 
 // on the independent left-hand contact stream and uses only RingNavigation.
 internal sealed class ModeMenu : RingNavigation
 {
-    private readonly Action<ModeKey,ClickFeedback> execute;
-    private readonly Action<ClickFeedback>? unbound;
+    private readonly Action<ModeKey?, ClickFeedback> select;
     private readonly GestureProcessor gestures;
-    private RuntimeSettings contactSettings = RuntimeSettings.Default;
-    public ModeMenu(IModeMenuCursor cursor, Action<ModeKey,ClickFeedback> execute, Action<ClickFeedback>? unbound = null, Action<string>? log = null)
+    public ModeMenu(IModeMenuCursor cursor, Action<ModeKey?, ClickFeedback> select, Action<string>? log)
         : base(cursor, log, isLeftRing: false)
     {
-        this.execute = execute; this.unbound = unbound;
+        this.select = select;
         gestures = new GestureProcessor((int _,TouchPacket packet) => Click(packet), RuntimeSettings.Default, () => { }, () => { });
     }
     public override void Show(ModeBinding binding) { gestures.Reset(); base.Show(binding); }
@@ -104,18 +102,15 @@ internal sealed class ModeMenu : RingNavigation
     public void Process(TouchPacket packet, RuntimeSettings settings)
     {
         if (Snapshot is null) return;
-        if (packet.Header.EventType == TouchEventType.Down) contactSettings = settings;
-        // Movement for this accepted packet has already entered the original
-        // Motion/HID path exactly once. Only tap qualification is decided here.
-        Operation = "tap_detection";
-        gestures.Process(packet, contactSettings.TapMaxDurationMs, contactSettings.TapMovementThresholdPx, 25, 50);
-        if (packet.Header.EventType == TouchEventType.Up) gestures.Reset();
+        // Motion already ran. Sample once, including the final UP position.
+        // GestureProcessor snapshots the duration and movement limits on DOWN.
         Refresh();
+        Operation = "tap_detection";
+        gestures.Process(packet, settings.TapMaxDurationMs, settings.TapMovementThresholdPx, 25, 50);
+        if (packet.Header.EventType == TouchEventType.Up) gestures.Reset();
     }
     private void Click(TouchPacket packet)
     {
-        Operation = "tap_read";
-        Refresh();
         if (Snapshot is not { } s) return;
         MarkPressed(s);
         Operation = "tap_output";
@@ -125,7 +120,6 @@ internal sealed class ModeMenu : RingNavigation
         // dedupe apply without a new protocol field.
         var h = packet.Header;
         var tap = new ClickFeedback(h.SenderRunId, h.SessionId, h.Sequence);
-        if (s.Configuration.Slots[s.Hovered].Selected is { } key) execute(key, tap);
-        else unbound?.Invoke(tap);
+        select(s.Configuration.Slots[s.Hovered].Selected, tap);
     }
 }

@@ -9,6 +9,15 @@ internal sealed class SettingsFileStore(string path)
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "rightpad", "settings.json");
     public static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(500);
+    private const string SaveFailure = "Settings save failed. Changes were not applied.";
+    private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions SettingsOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        // Persist positional values, not computed validation properties.
+        IgnoreReadOnlyProperties = true
+    };
+    private static readonly JsonSerializerOptions FileOptions = new() { WriteIndented = true };
     private readonly object gate = new();
     private readonly SemaphoreSlim writer = new(1, 1);
     private CancellationTokenSource? delayCancellation;
@@ -28,120 +37,130 @@ internal sealed class SettingsFileStore(string path)
                 return (RuntimeSettings.Default, "Settings could not be read. Defaults are active.");
             var root = document.RootElement;
             bool fallback = false;
-            double Read(string name, double defaultValue, double min, double max, bool integer = false)
+            double ReadNumber(JsonElement parent, string name, double defaultValue, SettingRange range,
+                bool integer = false, bool optional = false)
             {
-                if (root.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.Number &&
-                    item.TryGetDouble(out double value) && RuntimeSettings.InRange(value, min, max) &&
-                    (!integer || value == Math.Truncate(value))) return value;
+                if (parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var item))
+                {
+                    if (item.ValueKind == JsonValueKind.Number && item.TryGetDouble(out double value) &&
+                        range.Contains(value) && (!integer || value == Math.Truncate(value))) return value;
+                }
+                else if (optional) return defaultValue;
                 fallback = true;
                 return defaultValue;
             }
-            double ReadOptional(string name, double defaultValue, double min, double max, bool integer = false) =>
-                root.TryGetProperty(name, out _) ? Read(name, defaultValue, min, max, integer) : defaultValue;
-            var settings = new RuntimeSettings(Read("sensitivityX", 7, .1, 30), Read("sensitivityY", 7, .1, 30),
-                (int)Read("tapMaxDurationMs", 300, 50, 1500, true), Read("tapMovementThresholdPx", 8, .5, 100),
-                (int)Read("clickHoldMs", 25, 1, 200, true),
-                (int)ReadOptional("doubleTapIntervalMs", RuntimeSettings.Default.DoubleTapIntervalMs, 50, 1000, true),
-                (int)ReadOptional("smoothingTauMs", RuntimeSettings.DefaultSmoothingTauMs, 8, 60, true),
-                (int)ReadOptional("smoothingSupportMs", RuntimeSettings.DefaultSmoothingSupportMs, 40, 300, true));
-            var controls = VirtualControlsSettings.Default;
+            int ReadMs(string name, int defaultValue, SettingRange range, bool optional = false) =>
+                (int)ReadNumber(root, name, defaultValue, range, integer: true, optional: optional);
+            var defaults = RuntimeSettings.Default;
+            var settings = defaults with
+            {
+                SensitivityX = ReadNumber(root, "sensitivityX", defaults.SensitivityX, RuntimeSettings.SensitivityRange),
+                SensitivityY = ReadNumber(root, "sensitivityY", defaults.SensitivityY, RuntimeSettings.SensitivityRange),
+                TapMaxDurationMs = ReadMs("tapMaxDurationMs", defaults.TapMaxDurationMs, RuntimeSettings.TapDurationRange),
+                TapMovementThresholdPx = ReadNumber(root, "tapMovementThresholdPx", defaults.TapMovementThresholdPx, RuntimeSettings.MovementThresholdRange),
+                ClickHoldMs = ReadMs("clickHoldMs", defaults.ClickHoldMs, RuntimeSettings.ClickHoldRange),
+                DoubleTapIntervalMs = ReadMs("doubleTapIntervalMs", defaults.DoubleTapIntervalMs, RuntimeSettings.DoubleTapRange, optional: true),
+                LeftDoubleTapIntervalMs = ReadMs("leftMoveDoubleTapIntervalMs", defaults.LeftDoubleTapIntervalMs, RuntimeSettings.DoubleTapRange, optional: true),
+                SmoothingTauMs = ReadMs("smoothingTauMs", defaults.SmoothingTauMs, RuntimeSettings.SmoothingTauRange, optional: true),
+                SmoothingSupportMs = ReadMs("smoothingSupportMs", defaults.SmoothingSupportMs, RuntimeSettings.SmoothingSupportRange, optional: true)
+            };
+            var controls = defaults.Controls;
             if (root.TryGetProperty("controls", out var controlsJson))
             {
                 foreach (var definition in ControlDefinitions.All)
                 {
-                    var defaults = definition.Get(VirtualControlsSettings.Default);
+                    var control = definition.Get(defaults.Controls);
                     JsonElement record = default;
                     if (controlsJson.ValueKind != JsonValueKind.Object || !controlsJson.TryGetProperty(definition.JsonKey, out record)
                         || record.ValueKind != JsonValueKind.Object) { fallback = true; continue; }
-                    double Field(string key, double defaultValue, double min, double max, bool threshold = false)
+                    double Threshold(string key, double defaultValue)
                     {
-                        if (record.TryGetProperty(key, out var element) && element.ValueKind == JsonValueKind.Number
-                            && element.TryGetDouble(out var number) && RuntimeSettings.InRange(number, min, max)
-                            && (threshold ? SlideControlSettings.ValidThreshold(number) : number == Math.Truncate(number))) return number;
-                        fallback = true; return defaultValue;
+                        if (record.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.Number &&
+                            item.TryGetDouble(out var number) && SlideControlSettings.ValidThreshold(number)) return number;
+                        fallback = true;
+                        return defaultValue;
                     }
-                    IControlSettings loaded = defaults switch {
+                    int Timing(string key, int defaultValue, SettingRange range) =>
+                        (int)ReadNumber(record, key, defaultValue, range, integer: true);
+                    IControlSettings loaded = control switch {
                         SlideControlSettings s => new SlideControlSettings(
-                            Field("slideUpThresholdDp", s.SlideUpThresholdDp, .1, 50, true),
-                            Field("slideDownThresholdDp", s.SlideDownThresholdDp, .1, 50, true),
-                            (int)Field("tapHoldMs", s.TapHoldMs, 1, 200),
-                            (int)Field("longPressMs", s.LongPressMs, 50, 2000)),
+                            Threshold("slideUpThresholdDp", s.SlideUpThresholdDp),
+                            Threshold("slideDownThresholdDp", s.SlideDownThresholdDp),
+                            Timing("tapHoldMs", s.TapHoldMs, SlideControlSettings.TapHoldRange),
+                            Timing("longPressMs", s.LongPressMs, SlideControlSettings.LongPressRange)),
                         SlideControlLRSettings s => new SlideControlLRSettings(
-                            Field("slideLeftThresholdDp", s.SlideLeftThresholdDp, .1, 50, true),
-                            Field("slideRightThresholdDp", s.SlideRightThresholdDp, .1, 50, true),
-                            Field("slideUpThresholdDp", s.SlideUpThresholdDp, .1, 50, true),
-                            (int)Field("tapHoldMs", s.TapHoldMs, 1, 200),
-                            (int)Field("longPressMs", s.LongPressMs, 50, 2000)),
+                            Threshold("slideLeftThresholdDp", s.SlideLeftThresholdDp),
+                            Threshold("slideRightThresholdDp", s.SlideRightThresholdDp),
+                            Threshold("slideUpThresholdDp", s.SlideUpThresholdDp),
+                            Timing("tapHoldMs", s.TapHoldMs, SlideControlSettings.TapHoldRange),
+                            Timing("longPressMs", s.LongPressMs, SlideControlSettings.LongPressRange)),
                         _ => throw new InvalidOperationException("Unknown control settings")
                     };
                     controls = definition.Set(controls, loaded);
                 }
             }
-            var touchMode = TouchMode.M_R1;
+            var touchMode = defaults.TouchMode;
             if (root.TryGetProperty("touchMode", out var modeJson))
             {
                 if (modeJson.ValueKind == JsonValueKind.String && modeJson.GetString() is "M_R1" or "C_Z1")
                     touchMode = modeJson.GetString() == "C_Z1" ? TouchMode.C_Z1 : TouchMode.M_R1;
                 else fallback = true;
             }
-            var cz1 = Cz1Parameters.Default;
+            var cz1 = defaults.Cz1;
             bool cz1Fallback = false;
             if (root.TryGetProperty("cz1", out var c))
             {
-                double CField(string name, double defaultValue, (double Min, double Max) range)
+                double CField(string name, double defaultValue, SettingRange range)
                 {
                     if (c.ValueKind == JsonValueKind.Object && c.TryGetProperty(name, out var item) &&
                         item.ValueKind == JsonValueKind.Number && item.TryGetDouble(out var number) &&
-                        Cz1Parameters.Valid(number, range)) return number;
+                        range.Contains(number)) return number;
                     cz1Fallback = true;
                     return defaultValue;
                 }
-                cz1 = new(CField("maxAcceleration", 80000, Cz1Parameters.AccelerationRange),
-                    CField("maxVelocity", 15000, Cz1Parameters.VelocityRange),
-                    CField("tauMs", 35, Cz1Parameters.TauRange),
-                    CField("dampingRatio", 1, Cz1Parameters.DampingRange),
-                    CField("glideDeceleration", 120000, Cz1Parameters.GlideRange),
-                    CField("positionThreshold", .5, Cz1Parameters.PositionRange),
-                    CField("velocityThreshold", 2, Cz1Parameters.StopVelocityRange));
+                cz1 = new(CField("maxAcceleration", cz1.MaxAcceleration, Cz1Parameters.AccelerationRange),
+                    CField("maxVelocity", cz1.MaxVelocity, Cz1Parameters.VelocityRange),
+                    CField("tauMs", cz1.TauMs, Cz1Parameters.TauRange),
+                    CField("dampingRatio", cz1.DampingRatio, Cz1Parameters.DampingRange),
+                    CField("glideDeceleration", cz1.GlideDeceleration, Cz1Parameters.GlideRange),
+                    CField("positionThreshold", cz1.PositionThreshold, Cz1Parameters.PositionRange),
+                    CField("velocityThreshold", cz1.VelocityThreshold, Cz1Parameters.StopVelocityRange));
             }
-            var modeControl = new ModeBinding();
+            var modeControl = defaults.ModeControl;
             if (root.TryGetProperty("driving", out var driving))
             {
                 try
                 {
-                    var loaded = driving.Deserialize<DrivingSettings>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    var loaded = driving.Deserialize<DrivingSettings>(ReadOptions);
                     if (loaded?.IsValid == true) settings = settings with { Driving = loaded };
                     else fallback = true;
                 }
                 catch (JsonException) { fallback = true; }
             }
-            if (root.TryGetProperty("leftMoveEnabled", out var move))
+            bool ReadFlag(string name, bool defaultValue)
             {
-                if (move.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                    settings = settings with { LeftMoveEnabled = move.GetBoolean() };
-                else fallback = true;
+                if (!root.TryGetProperty(name, out var item)) return defaultValue;
+                if (item.ValueKind is JsonValueKind.True or JsonValueKind.False) return item.GetBoolean();
+                fallback = true;
+                return defaultValue;
             }
-            if (root.TryGetProperty("leftMoveOutput", out var moveOutput))
+            T ReadEnum<T>(string name, T defaultValue) where T : struct, Enum
             {
-                if (moveOutput.ValueKind == JsonValueKind.Number && moveOutput.TryGetInt32(out int value) &&
-                    Enum.IsDefined((LeftMoveOutputMode)value))
-                    settings = settings with { LeftMoveOutput = (LeftMoveOutputMode)value };
-                else fallback = true;
+                if (!root.TryGetProperty(name, out var item)) return defaultValue;
+                if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out int number) &&
+                    Enum.IsDefined(typeof(T), number)) return (T)Enum.ToObject(typeof(T), number);
+                fallback = true;
+                return defaultValue;
             }
-            if (root.TryGetProperty("leftMoveSource", out var moveSource))
+            settings = settings with
             {
-                if (moveSource.ValueKind == JsonValueKind.Number && moveSource.TryGetInt32(out int value) &&
-                    Enum.IsDefined((LeftMoveDirectionSource)value))
-                    settings = settings with { LeftMoveSource = (LeftMoveDirectionSource)value };
-                else fallback = true;
-            }
-            if (root.TryGetProperty("leftMoveAppearance", out var moveAppearance))
-            {
-                if (moveAppearance.ValueKind == JsonValueKind.Number && moveAppearance.TryGetInt32(out int value) &&
-                    Enum.IsDefined((LeftMoveAppearance)value))
-                    settings = settings with { LeftMoveAppearance = (LeftMoveAppearance)value };
-                else fallback = true;
-            }
+                LeftMoveEnabled = ReadFlag("leftMoveEnabled", defaults.LeftMoveEnabled),
+                LeftCustomEnabled = ReadFlag("leftCustomEnabled", defaults.LeftCustomEnabled),
+                LeftMoveOutput = ReadEnum("leftMoveOutput", defaults.LeftMoveOutput),
+                LeftMoveSource = ReadEnum("leftMoveSource", defaults.LeftMoveSource),
+                LeftMoveAppearance = ReadEnum("leftMoveAppearance", defaults.LeftMoveAppearance),
+                LeftDoubleTapAction = ReadEnum("leftDoubleTapAction", defaults.LeftDoubleTapAction)
+            };
             if (root.TryGetProperty("leftFaceButton", out var left))
             {
                 if (left.ValueKind == JsonValueKind.Number && left.TryGetUInt16(out var value) &&
@@ -149,24 +168,11 @@ internal sealed class SettingsFileStore(string path)
                     settings = settings with { LeftFaceButton = (XboxGamepadButtons)value };
                 else fallback = true;
             }
-            if (root.TryGetProperty("leftDoubleTapAction", out var doubleTapAction))
-            {
-                if (doubleTapAction.ValueKind == JsonValueKind.Number && doubleTapAction.TryGetInt32(out int value) &&
-                    Enum.IsDefined((LeftDoubleTapAction)value))
-                    settings = settings with { LeftDoubleTapAction = (LeftDoubleTapAction)value };
-                else fallback = true;
-            }
-            if (root.TryGetProperty("leftCustomEnabled", out var custom))
-            {
-                if (custom.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                    settings = settings with { LeftCustomEnabled = custom.GetBoolean() };
-                else fallback = true;
-            }
             if (root.TryGetProperty("leftCustomBinding", out var customBinding))
             {
                 try
                 {
-                    var loaded = customBinding.Deserialize<LeftButtonBinding>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    var loaded = customBinding.Deserialize<LeftButtonBinding>(ReadOptions);
                     if (loaded?.IsValid == true) settings = settings with { LeftCustomBinding = loaded };
                     else fallback = true;
                 }
@@ -177,7 +183,7 @@ internal sealed class SettingsFileStore(string path)
             {
                 try
                 {
-                    var loaded = ring.Deserialize<LeftRingSettings>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    var loaded = ring.Deserialize<LeftRingSettings>(ReadOptions);
                     if (loaded?.IsValid == true) settings = settings with { LeftRing = loaded };
                     else fallback = true;
                 }
@@ -185,7 +191,7 @@ internal sealed class SettingsFileStore(string path)
             }
             if(root.TryGetProperty("modeControl",out var mc)) {
                 try {
-                    var loaded=mc.Deserialize<ModeBinding>(new JsonSerializerOptions { PropertyNameCaseInsensitive=true });
+                    var loaded = mc.Deserialize<ModeBinding>(ReadOptions);
                     // The old dedicated climb purpose kept the original single binding and Ring slots.
                     if(loaded?.IsValid==true) modeControl=loaded.Purpose == ModePurpose.Climb
                         ? loaded with { Purpose = ModePurpose.SingleBinding } : loaded;
@@ -193,9 +199,7 @@ internal sealed class SettingsFileStore(string path)
                 } catch(JsonException) { fallback=true; }
             }
             settings = settings with {
-                Controls = controls, TouchMode = touchMode, Cz1 = cz1, ModeControl = modeControl,
-                LeftDoubleTapIntervalMs = (int)ReadOptional("leftMoveDoubleTapIntervalMs", RuntimeSettings.DefaultLeftDoubleTapIntervalMs,
-                    RuntimeSettings.MinLeftDoubleTapIntervalMs, RuntimeSettings.MaxLeftDoubleTapIntervalMs, true)
+                Controls = controls, TouchMode = touchMode, Cz1 = cz1, ModeControl = modeControl
             };
             string? warning = fallback ? "Some settings were invalid or missing. Defaults were used for those fields." : null;
             if (cz1Fallback) warning = (warning is null ? "" : warning + " ") + "C-Z1 settings were invalid or incomplete; invalid fields use production defaults.";
@@ -207,6 +211,13 @@ internal sealed class SettingsFileStore(string path)
         }
     }
 
+    private void CancelDelayLocked()
+    {
+        delayCancellation?.Cancel();
+        delayCancellation?.Dispose();
+        delayCancellation = null;
+    }
+
     public void Schedule(RuntimeSettings settings)
     {
         if (!settings.IsProductValid) throw new ArgumentOutOfRangeException(nameof(settings));
@@ -215,8 +226,7 @@ internal sealed class SettingsFileStore(string path)
             if (closing) return;
             latest = settings;
             revision++;
-            delayCancellation?.Cancel();
-            delayCancellation?.Dispose();
+            CancelDelayLocked();
             delayCancellation = new();
             _ = SaveAfterDelayAsync(delayCancellation.Token);
         }
@@ -240,15 +250,13 @@ internal sealed class SettingsFileStore(string path)
         {
             if (closing)
             {
-                Volatile.Write(ref saveError, "Settings save failed. Changes were not applied.");
+                Volatile.Write(ref saveError, SaveFailure);
                 return false;
             }
             latest = settings;
             revision++;
             immediateRevision = revision;
-            delayCancellation?.Cancel();
-            delayCancellation?.Dispose();
-            delayCancellation = null;
+            CancelDelayLocked();
         }
         bool saved = await WriteLatestAsync().ConfigureAwait(false);
         if (!saved)
@@ -287,13 +295,7 @@ internal sealed class SettingsFileStore(string path)
                 string temporary = target + ".tmp";
                 try
                 {
-                    var known = JsonSerializer.SerializeToNode(value, new JsonSerializerOptions
-                    {
-                        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                        WriteIndented = true,
-                        // Serialize positional values, not computed validation properties.
-                        IgnoreReadOnlyProperties = true
-                    })!.AsObject();
+                    var known = JsonSerializer.SerializeToNode(value, SettingsOptions)!.AsObject();
                     // Preserve unknown settings recursively, only on an explicit Save.
                     // Loading never rewrites the file. Malformed JSON is diagnosed by Load.
                     JsonObject merged = new();
@@ -306,7 +308,7 @@ internal sealed class SettingsFileStore(string path)
                     // Remove retired fields on Save while retaining unrelated extensions.
                     merged.Remove("motionCadenceHz");
                     if (merged["leftRing"] is JsonObject leftRing) leftRing.Remove("enabled");
-                    string json = merged.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+                    string json = merged.ToJsonString(FileOptions);
                     await File.WriteAllTextAsync(temporary, json).ConfigureAwait(false);
                     File.Move(temporary, target, overwrite: true);
                 }
@@ -318,7 +320,7 @@ internal sealed class SettingsFileStore(string path)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Volatile.Write(ref saveError, "Settings save failed. Changes were not applied.");
+            Volatile.Write(ref saveError, SaveFailure);
             return false;
         }
         finally { writer.Release(); }
@@ -338,9 +340,7 @@ internal sealed class SettingsFileStore(string path)
         lock (gate)
         {
             closing = true;
-            delayCancellation?.Cancel();
-            delayCancellation?.Dispose();
-            delayCancellation = null;
+            CancelDelayLocked();
         }
         await WriteLatestAsync().ConfigureAwait(false);
     }

@@ -11,7 +11,12 @@ internal sealed record LayoutRect(int X, int Y, int Width, int Height)
 internal sealed record LayoutItem(string Id, string Label, ushort Flags, LayoutRect Rect);
 internal sealed record LayoutMessage(byte Kind, byte State, byte Error, ulong Run, ulong Epoch, ulong Revision,
     ulong Geometry, ulong Transaction, ulong Request, ulong Next, ulong Serial,
-    int Remaining, int Width, int Height, LayoutItem[] Items);
+    int Remaining, int Width, int Height, LayoutItem[] Items)
+{
+    public bool SameLayoutBasis(LayoutMessage other) =>
+        Run == other.Run && Epoch == other.Epoch && Revision == other.Revision &&
+        Geometry == other.Geometry && Width == other.Width && Height == other.Height;
+}
 
 internal static class RemoteLayoutProtocol
 {

@@ -689,6 +689,10 @@ internal static class Cz1CadenceSwitchTests
             Equal(500, doc.RootElement.GetProperty("CadenceHz").GetInt32(), "MotionTrace CadenceHz=500");
             Equal("500 Hz", doc.RootElement.GetProperty("Cz1Cadence").GetString(), "MotionTrace Cz1Cadence=500 Hz");
             Check(doc.RootElement.GetProperty("ProfileSegments").GetArrayLength() >= 3, "cadence change creates separate MotionTrace segment");
+            var active = doc.RootElement.GetProperty("ProfileSegments").EnumerateArray().Last();
+            foreach (string field in new[] { "Algorithm", "Cz1", "Cz1Cadence", "Quantizer", "PeriodMs", "CadenceHz", "PlayoutDelayMs" })
+                Check(JsonElement.DeepEquals(doc.RootElement.GetProperty(field), active.GetProperty(field)),
+                    $"MotionTrace summary agrees with active segment for {field}");
 
             // Check MainViewModel, RuntimeStatsViewModel, and FlightRecorder all report 2 ms / 500 Hz accurately.
             var store = new RuntimeSettingsStore(RuntimeSettings.Default with { TouchMode = TouchMode.C_Z1 });

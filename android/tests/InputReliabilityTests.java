@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.net.*;
 import java.nio.*;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.*;
 import java.util.function.BooleanSupplier;
 
@@ -105,9 +107,93 @@ public final class InputReliabilityTests {
         listener.setActive(InetAddress.getByName("127.0.0.2"),8);until(()->failures.get()>=4);listener.close();int stopped=failures.get();Thread.sleep(250);check(failures.get()==stopped,"close cannot revive identity");
         groups++;System.out.println("PASS shared listener bind/receive/security failure recovery, all branches, dedupe and lifecycle fences");
     }
+    // Dequeue UP but delay its first socket call. A pause may discard the queue while
+    // the same sender run is confirmed again before the Windows presence timeout.
+    enum ReleaseCase { QUEUED_PAUSE, DEQUEUED_PAUSE, NORMAL, FIRST_FAILED, ALL_FAILED, NEWER_DOWN }
+    static void releaseBoundary(ReleaseCase test) throws Exception {
+        boolean queued = test == ReleaseCase.QUEUED_PAUSE;
+        boolean pause = queued || test == ReleaseCase.DEQUEUED_PAUSE;
+        boolean newerDown = test == ReleaseCase.NEWER_DOWN;
+        int failedCopies = switch (test) {
+            case FIRST_FAILED -> 1;
+            case ALL_FAILED, NEWER_DOWN -> 3;
+            default -> 0;
+        };
+        var block = new AtomicBoolean();
+        var dequeued = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var attempts = new AtomicInteger();
+        var down = new AtomicInteger();
+        var up = new AtomicInteger();
+        var ack = new AtomicReference<TouchCancellation.Ack>();
+        var heartbeats = new AtomicInteger();
+        Runnable barrier = () -> {
+            if (!block.getAndSet(false)) return;
+            dequeued.countDown();
+            while (release.getCount() != 0) {
+                try { if (!release.await(4, TimeUnit.SECONDS)) throw new AssertionError("dequeue barrier timeout"); }
+                catch (InterruptedException expected) { /* lifecycle wake */ }
+            }
+        };
+        try (var sender = new UdpTouchSender(new InetSocketAddress(InetAddress.getLoopbackAddress(), 1), barrier,
+                (socket, packet) -> {
+                    byte[] bytes = packet.getData();
+                    switch (bytes[1]) {
+                        case 1 -> down.incrementAndGet();
+                        case 3 -> {
+                            if (attempts.incrementAndGet() <= failedCopies) throw new IOException("injected UP failure");
+                            up.incrementAndGet();
+                        }
+                        case 4 -> heartbeats.incrementAndGet();
+                        case 9 -> ack.set(identity(bytes));
+                    }
+                })) {
+            sender.setForeground(true);
+            until(() -> heartbeats.get() > 0);
+            long run = sender.getSenderRunId();
+            sender.submit(UdpTouchSenderTest.touch(TouchSample.Action.DOWN));
+            until(() -> down.get() == 3);
+            block.set(true);
+            sender.submit(UdpTouchSenderTest.touch(queued ? TouchSample.Action.MOVE : TouchSample.Action.UP));
+            try {
+                check(dequeued.await(2, TimeUnit.SECONDS), "dequeue before release boundary");
+                if (queued) sender.submit(UdpTouchSenderTest.touch(TouchSample.Action.UP));
+                if (pause) { sender.setForeground(false); sender.setForeground(true); }
+                if (newerDown) sender.submit(UdpTouchSenderTest.touch(TouchSample.Action.DOWN));
+            } finally { release.countDown(); }
+            int ticks = heartbeats.get();
+            until(() -> ack.get() != null || up.get() > 0 || down.get() == 6 || heartbeats.get() > ticks);
+            if (newerDown) {
+                until(() -> down.get() == 6);
+                check(ack.get() == null && sender.canCapture(), "failed old UP cannot cancel a newer DOWN");
+                sender.cancelTouch();
+                until(() -> ack.get() != null);
+                check(ack.get().down() == 2, "newer DOWN has its own release");
+            } else if (pause || failedCopies == 3) {
+                check(ack.get() != null && ack.get().equals(new TouchCancellation.Ack(run, 1, 0, queued ? 3 : 2)),
+                        "unsent UP must release the original DOWN, pause=" + pause + " attempts=" + attempts);
+                check(!sender.canCapture() && up.get() == 0 && attempts.get() == (pause ? 0 : 3),
+                        "no replay or extra attempts");
+                sender.cancelReply(ack.get());
+                check(sender.canCapture(), "matching ACK restores input");
+            } else {
+                until(() -> attempts.get() == 3);
+                sender.setForeground(false);
+                sender.setForeground(true);
+                check(up.get() == 3 - failedCopies && ack.get() == null && sender.canCapture(),
+                        "successful UP needs no cancellation");
+            }
+            check(run == sender.getSenderRunId(), "release did not rotate a healthy route");
+        }
+    }
+    static void releaseEdges() throws Exception {
+        for (var test : ReleaseCase.values()) releaseBoundary(test);
+        groups++;
+        System.out.println("PASS ordinary UP at pause, partial and complete local failure, newer DOWN and ACK");
+    }
     public static void main(String[] args) throws Exception {
         android.util.Log.expectedNetworkFailures=true;
-        try {cancellation();heartbeat();listener();System.out.println("RESULT InputReliability groups="+groups+" passed="+groups+" failed=0");}
+        try {cancellation();heartbeat();releaseEdges();listener();System.out.println("RESULT InputReliability groups="+groups+" passed="+groups+" failed=0");}
         finally {android.util.Log.expectedNetworkFailures=false;}
     }
 }

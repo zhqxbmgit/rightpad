@@ -1,5 +1,7 @@
 # Windows 11 x64 Receiver 试装包
 
+[文档目录](README.md) · [开发与正式路径](DEVELOPMENT_ARTIFACTS.md) · [独立保护与控制恢复](OPERATIONS.md#获授权切换时的核对顺序)
+
 ## 安装与使用
 
 目标电脑需要先安装兼容的 Virtual HID 驱动和 Broker，并完成机器许可激活。启动遇到驱动或许可问题时，Receiver 继续显示原有错误。0.1.0.2 自带 .NET 10 Desktop 10.0.15 和 x64 Virtual HID 桥接，双击 Setup 后同意 UAC 即可安装。

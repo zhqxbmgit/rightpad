@@ -22,7 +22,7 @@ final class TouchSampleLogger {
         previousEventTimeNs = sample.eventTimeNs;
     }
 
-    void logInterruption(long sessionId, int pointerId, String reason) {
+    static void logInterruption(long sessionId, int pointerId, String reason) {
         // Lifecycle and rejected input are diagnostics, not fabricated MotionEvents.
         Log.i(TAG, "session=" + sessionId + " pointer=" + pointerId
                 + " status=INTERRUPTED reason=" + reason);

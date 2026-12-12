@@ -214,7 +214,7 @@ internal static class Program
                     throw new ArgumentException($"{option} requires a positive integer number of milliseconds (1..{int.MaxValue}).");
                 if (option == "--double-tap-interval-ms")
                 {
-                    if (!RuntimeSettings.InRange(value, 50, 1000))
+                    if (!RuntimeSettings.DoubleTapRange.Contains(value))
                         throw new ArgumentException("--double-tap-interval-ms requires 50–1000 whole milliseconds.");
                     doubleTapInterval = (int)value;
                 }

@@ -1,5 +1,7 @@
 # 普通 Touch 明确取消（2026-10-23）
 
+[普通触摸](INPUT_PROTOCOL.md) · [点按与拖动](GESTURE_ENGINE.md) · [静止、丢包与断连](INPUT_STATE_TRANSITIONS.md#静止丢包与断连)
+
 本轮扩展只处理 Android 明确发生的普通鼠标接触取消，不把正常 UP 全部副本丢失
 宣称为已解决。普通 DOWN/MOVE/UP、heartbeat、RPHF、Mode、B/X 的原有字节不变。
 取消不是 UP，不生成 tap、菜单动作或 RPHF。没有 MOVE 的静止按住仍合法。
@@ -42,7 +44,11 @@ sequence 的错误 session/来源不能清理当前接触；较新的未见 DOWN
 `stopCapture` 在仍有普通鼠标 pointer 时调用 `cancelTouch`；ACTION_CANCEL、多指／
 pointer 不匹配、视图分离、输入模态切换和本地 stopCapture 共享该入口。Sender 的
 setForeground(false)、setTarget 和 close 也独立收尾，正确性不依赖 onPause 调用顺序。
-正常 UP 后 pointer 已清除，不会触发普通取消；Mode CANCEL 保留独立协议。
+正常 UP 后视图清除 pointer。Mode CANCEL 保留独立协议。
+
+2026-12-12 源码候选中，[发送器](../android/app/src/main/java/com/rightpad/capture/UdpTouchSender.java)在普通 UP 入队时停止接收该接触的样本，另保留待释放的 session 和原 DOWN 序号。若尚未发出就暂停，转入原有取消确认流程。切换目标或关闭时，旧路由只做下面说明的最终尝试。已出队的旧 UP 也必须通过取消边界检查，快速恢复不会重放它。
+
+普通 UP 的三份报文共用同一序号。某次本地发送报错时继续尝试剩余副本。至少一次成功就结束本次待释放状态。三次均失败且原 UP 仍为最新的原始输入时，按原 DOWN 身份发起取消。后续普通 DOWN 会接管身份，旧 UP 的发送结果不能取消它。系统已接受报文后发生的网络丢包仍无法通过本地发送结果判断。
 
 当前路由最多一项取消。开始后立即清空旧 Touch 队列并围栏 capture；已经出队的旧包
 还会核对 cancelledThrough。原 Sender worker 最多每 100 ms 尝试一次，窗口 1500 ms，

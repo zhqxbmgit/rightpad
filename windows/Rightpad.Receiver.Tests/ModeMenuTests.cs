@@ -13,6 +13,13 @@ using System.Windows.Threading;
 
 namespace Rightpad.Receiver.Tests;
 
+internal static class ModeRoutingTestExtensions
+{
+    internal static void RouteTouch(this ModeSession mode, TouchPacket packet, RuntimeSettings settings,
+        Action movement, Action gestures) =>
+        mode.RouteTouch(packet, settings, (movement, gestures), static s => s.movement(), static s => s.gestures());
+}
+
 internal static class ModeMenuTests
 {
     public static IEnumerable<(string Name,Func<Task> Run)> Cases => new (string,Action)[] {
@@ -46,6 +53,7 @@ internal static class ModeMenuTests
         ,("Mode menu sixty seconds idle with healthy presence lease and presentation",IdleMinute)
         ,("Mode cursor read-only adapter actual authority environment failures",CursorHealth)
         ,("Mode menu observation counters reuse existing reads and expire on close",ObservationCounters)
+        ,("Mode menu final UP samples the cursor once and selects the final position",SingleReadOnUp)
         ,("Mode menu diagnostic metrics distinguish sampling from callback stalls without position output",PresentationMetrics)
     }.Select(t=>(t.Item1,(Func<Task>)(()=> {t.Item2();return Task.CompletedTask;})))
         .Append(("Mode menu WPF render ring at small and scaled viewports",()=>Sta(Render)))
@@ -321,11 +329,10 @@ internal static class ModeMenuTests
         bool attempted=false;
         h.OnFeedback=()=> {
             if(attempted)return;attempted=true;
-            var again=typeof(ModeSession).GetMethod("UnboundTap",BindingFlags.NonPublic|BindingFlags.Instance)!;
-            again.Invoke(h.Mode,new object[]{new ClickFeedback(7,424242,99)});
+            h.Tap();
         };
         h.Tap();
-        Check(h.Feedbacks.Count==1,"only the first unbound selection is accepted");
+        Check(attempted && h.MovementCalls == 4 && h.Feedbacks.Count==1,"both taps routed, only the first unbound selection is accepted");
         Check(h.Logs.Count(l=>l.StartsWith("mode_menu_unbound:"))==1,"second unbound completion is rejected before logging");
         Check(!h.Mode.MenuOpen,"the accepted unbound selection closes the menu once");
         h.Advance(30);
@@ -1299,6 +1306,22 @@ internal static class ModeMenuTests
         v.State=null;v.UpdateLayout();
         Check(arrow.Opacity==0 && !Glyphs(VisualTreeHelper.GetDrawing(v)).Any(),"closed snapshot removes marker and labels");
     }
+    private static void SingleReadOnUp()
+    {
+        using var h = new Harness();
+        h.Down(); h.Up();
+        h.SetCursor(500, 360);
+        h.Route(h.Touch(TouchEventType.Down));
+        var before = h.Mode.MenuObservation!.Value;
+        h.Cursor.Position = new(500,420);
+        h.Route(h.Touch(TouchEventType.Up));
+        var after = h.Mode.MenuObservation!.Value;
+        Check(h.States.Single() == new XboxGamepadState(LeftTrigger:255), "select the final slot, not the old highlight");
+        Check(after.Reads - before.Reads == 1, $"cursor reads on qualifying UP: {after.Reads - before.Reads}");
+        h.Advance(25);
+        Check(!h.Mode.MenuOpen && h.Feedbacks.Count == 1 && h.States.Last() == default, "one release and one confirmation");
+    }
+
     private static void ObservationCounters() {
         using var h=new Harness();h.Down();h.Up();
         var before=h.Mode.MenuObservation!.Value;

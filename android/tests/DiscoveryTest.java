@@ -184,7 +184,7 @@ public final class DiscoveryTest {
                 sender.submit(UdpTouchSenderTest.touch(TouchSample.Action.DOWN));
                 check(sender.queuedForTest() == 0 && !sender.hasTarget(), "no target no queue");
                 noPacket(a); noPacket(b);
-                long none = sender.runIdForTest();
+                long none = sender.getSenderRunId();
                 sender.setTarget(new InetSocketAddress(a.getLocalAddress(), a.getLocalPort()));
                 byte[] hbA = receive(a);
                 check(hbA.length == 10 && hbA[1] == 4, "A first heartbeat");
@@ -219,7 +219,7 @@ public final class DiscoveryTest {
                 receive(b); receive(b);
                 sender.setTarget(null);
                 check(receive(b)[1]==9,"retired B gets final cancel");
-                check(sender.runIdForTest() != runB && sender.queuedForTest() == 0, "B -> none rotates / clears");
+                check(sender.getSenderRunId() != runB && sender.queuedForTest() == 0, "B -> none rotates / clears");
                 sender.submit(UdpTouchSenderTest.touch(TouchSample.Action.DOWN));
                 noPacket(a); noPacket(b);
                 check(sender.queuedForTest() == 0, "none never accumulates stale input");

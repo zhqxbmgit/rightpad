@@ -1,10 +1,14 @@
-# Mode 电脑快捷菜单 — 当前契约 2026-10-22（真实光标可见标记）
+# 右手 M 的六向环形菜单
+
+[文档目录](README.md) · [左手 Ring 和右手 Ring 的区别](INPUT_STATE_TRANSITIONS.md#双手和模式切换)
+
+本页描述右 Ring。左 Ring 由三星确认，另见[左手接触](GAMEPAD_PROTOCOL.md)。右 Ring 的普通键执行一次脉冲，模式开关执行切换，未绑定槽位确认后关闭。下文 B/X 是早期控件名称，旧独立 X 已归回普通触控板。
 
 2026-10-29：手势绑定二档可在正常 UP 打开此同一个 Ring，使用接触 DOWN 对应的完整旧绑定快照。菜单已打开时，手动关闭的 Mode 接触完整消费，UP 不补发手势动作。本文件的原菜单模态、六槽、确认和关闭规则继续保留。见 [固定区域契约](MODE_FIXED_REGIONS.md)。
 
 2026-10-24 本地 PRESS 例外：Mode 新增 Android 本地、接纳后的一次 PRESS 振动，
 复用 B 的 10 ms／255 策略；不代表 Receiver 执行成功。菜单打开和再次点 Mode 手动
-关闭的接触只要被 Android `modeDown()` 接纳，均立即尝试一次；不等待菜单呈现。
+关闭的接触只要被 Android `modeDown(down, finger)` 接纳，均立即尝试一次，无需等待菜单呈现。
 它不使用 RPHF／原始 Touch UP 身份，不替代下述槽位完成确认。自动关闭、Mode UP、
 中央点按及导航不新增本地反馈；既有已绑定／未绑定槽位确认与中央不关闭规则保留。
 见 [Mode 契约](MODE_CONTROL.md) 和[交付证据](MODE_LOCAL_PRESS_DELIVERY_20261024.md)。
@@ -15,8 +19,7 @@
 
 在接收器「右手」页的「Mode 键」中选择「六向环形菜单」，即可在同页编辑完整 Ring。
 槽位顺时针固定为
-上、右上、右下、下、左下、左上。六个槽位使用同一套绑定；点击槽位后选择键盘、
-手柄或未绑定，继续使用原 117 项键盘、16 项手柄目录及编码。基础流程完全用左键，
+上、右上、右下、下、左下、左上。六个槽位使用同一套绑定；点击槽位后选择键盘、手柄（含摇杆方向）、驾驶或攀爬切换，也可留空。基础流程完全用左键，
 不要求键盘录入、右键、滚轮或扫描码；第一版不提供自定义名称，直接显示实际绑定名。
 
 配置完成后点击主窗口底部的「保存设置」。用途、槽位、菜单大小和原单键行为都是草稿，
@@ -100,18 +103,19 @@ B/X GamepadSessionProcessor 立即清除 dwell 并 Neutral；菜单期间只消�
 旧拖动。菜单接触、配置、输出队列与释放维护同属 ModeSession 的锁和生命周期，
 不使用跨代次异步动作回调，也不持有输入锁等待 UI。
 
-## 当前代码位置
+## 代码位置
 
 - `windows/Rightpad.Receiver/WindowsModeMenuCursor.cs`：`GetCursorPos` 读取真实
   系统位置；`MonitorFromPoint`/`GetMonitorInfo`/`GetDpiForMonitor` 固定打开锚点的
   监视器与 DPI；只读，无光标写入或可见性/约束读取。`IModeMenuCursorApi` 只有
   `Position` 与 `Area`，诊断字段为 `actual`/`display`/`win32`。
-- `windows/Rightpad.Receiver/ModeMenu.cs`：`Click` 重新读取最终系统位置；中央
-  返回 -1；已绑定槽位调用 `execute(key, ClickFeedback)`，未绑定槽位调用未绑定
-  完成回调并携带同一合格 UP 的 `ClickFeedback`。
-- `windows/Rightpad.Receiver/ModeSession.cs`：`Pulse`/`CompleteMenuAction` 处理
-  已绑定按下、释放、确认与关闭；`UnboundTap` 处理未绑定一次确认后立即关闭；
-  `CloseMenu` 设置 `freshTouch=true` 并经 `MenuBoundary` 清理 Motion/Gesture。
+- [ModeMenu.Process](../windows/Rightpad.Receiver/ModeMenu.cs) 在移动处理后读取一次系统光标。
+  合格点按使用这次 UP 的位置和 `ClickFeedback`。中心不选槽，维护循环仍独立刷新高亮。
+  [GestureProcessor](../windows/Rightpad.Receiver/GestureProcessor.cs) 在 DOWN 保存本次点按的时限和移动阈值。
+- [ModeSession.SelectMenuSlot](../windows/Rightpad.Receiver/ModeSession.cs) 统一接纳槽位。
+  模式开关先关闭再切换。空槽立即确认，普通键成功释放后确认。两者都经过
+  `CompleteMenuAction`，确认回调期间不接受第二次点按。`CloseMenu` 清除本次选择，
+  设置 `freshTouch=true` 并经 `MenuBoundary` 清理 Motion/Gesture。
 
 ## 外观、焦点与显示
 

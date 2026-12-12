@@ -138,6 +138,144 @@ internal static class RuntimeTests
         Equal(2, h.Events.Count(e => e.Flags == WindowsMouseOutput.MouseLeftUp), "no stale UP callback");
         Equal(2L, h.Runtime.CaptureSnapshot().RunId, "new run alive");
     }
+    public static async Task SingleInputCleanup()
+    {
+        foreach (bool started in new[] { true, false })
+        {
+            var reasons = new List<string>();
+            var receiver = new UdpReceiver(new(IPAddress.Loopback, 0), TextWriter.Null, cancelButtons: reasons.Add);
+            var endpoint = receiver.LocalEndpoint;
+            if (started) await receiver.RunAsync(new CancellationToken(canceled: true));
+            receiver.Dispose();
+            receiver.Dispose();
+            using var probe = new UdpClient(endpoint);
+            Equal(started ? "receiver_stop" : "dispose", string.Join(",", reasons), "one input cleanup per receiver");
+        }
+    }
+    public static async Task SubscriptionLifetime()
+    {
+        var store = new RuntimeSettingsStore();
+        var mouse = new VirtualHidTests.FakeNative();
+        using var touch = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        using var discovery = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var input = (IPEndPoint)touch.Client.LocalEndPoint!;
+        var offers = (IPEndPoint)discovery.Client.LocalEndPoint!;
+        var runtime = new ReceiverRuntime(store, TextWriter.Null, MouseBackend.VirtualHid, input,
+            () => new LibVirtualHidMouseOutput(mouse), discoveryEndpoint: offers, identityFactory: () => new byte[16],
+            motionMode: MotionMode.M_R1, useProductMotionSettings: true,
+            modeKeyboardFactory: () => throw new InvalidOperationException("no keyboard expected"));
+        // Inspect the actual event roots, including a run that failed before publishing its receiver.
+        Action? Subscribers(string name) => (Action?)typeof(RuntimeSettingsStore).GetField(name,
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(store);
+        string[] events = [nameof(store.Published), nameof(store.Cz1Published), nameof(store.Cz1CadencePublished)];
+        void Detached() => Check(events.All(name => Subscribers(name) is null), "no retired run subscription");
+        try
+        {
+            await runtime.StartAsync();
+            Equal(ReceiverState.Error, runtime.CaptureSnapshot().RuntimeState, "occupied input port");
+            Detached();
+            touch.Dispose();
+            await runtime.StartAsync();
+            Equal(ReceiverState.Error, runtime.CaptureSnapshot().RuntimeState, "occupied discovery port");
+            Detached();
+            discovery.Dispose();
+            for (int i = 0; i < 2; i++)
+            {
+                await runtime.StartAsync();
+                Equal(ReceiverState.Running, runtime.CaptureSnapshot().RuntimeState, "new run");
+                var callbacks = events.Select(Subscribers).ToArray();
+                Check(callbacks.All(callback => callback is not null), "new run subscribed");
+                await runtime.StopAsync();
+                await runtime.StopAsync();
+                Detached();
+                store.Publish(store.Current with { TouchMode = TouchMode.C_Z1 });
+                foreach (var callback in callbacks) callback!();
+                Equal(ReceiverState.Stopped, runtime.CaptureSnapshot().RuntimeState, "late publication cannot revive a run");
+                using var inputProbe = new UdpClient(input);
+                using var discoveryProbe = new UdpClient(offers);
+            }
+            Equal(4, mouse.Events.Count(e => e.Kind == "dispose"), "one mouse disposal per attempt");
+        }
+        finally { await runtime.StopAsync(); }
+    }
+    public static async Task WindowRefresh()
+    {
+        await using var h = new Harness();
+        var settings = new SettingsViewModel(h.Settings, new(Path.Combine(Path.GetTempPath(), "unused-display.json")));
+        var model = new MainViewModel(h.Runtime, settings, null!);
+        int notifications = 0;
+        model.PropertyChanged += (_, _) => notifications++;
+        int Measure(string name)
+        {
+            model.Refresh();
+            notifications = 0;
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) model.Refresh();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            Console.WriteLine($"UI refresh {name} ticks=100 mainNotifications={notifications} threadBytes={allocated}");
+            return notifications;
+        }
+        int stopped = Measure("stopped");
+        await model.StartAsync();
+        Check(!model.IsStopped && model.CanToggle, "start refreshes action state");
+        int running = Measure("running");
+        model.CurrentPage = ReceiverPage.Diagnostics;
+        Equal("Running", model.Stats.RuntimeState, "diagnostics is current on entry");
+        int diagnostics = Measure("diagnostics");
+        model.CurrentPage = ReceiverPage.Controls;
+        Check(model.ModeStatus == h.Runtime.ModeStatus, "entering controls refreshes M status immediately");
+        await model.ToggleAsync(() => true);
+        Check(model.IsStopped && model.CanToggle, "stop refreshes action state");
+        Equal(0, stopped + running + diagnostics, "stable main window notifications");
+    }
+    public static void DiagnosticDisplay()
+    {
+        long t = 10 * Stopwatch.Frequency;
+        var vm = new RuntimeStatsViewModel();
+        var snapshot = new RuntimeStatsSnapshot(1, ReceiverState.Running, Presence: new(1, t, true, "127.0.0.1"),
+            LastAcceptedAtTicks: t, LastError: "visible on every page", LeftHandConnected: true, GamepadFailures: 2);
+        vm.Refresh(snapshot, t, diagnostics: false);
+        Equal("Connected", vm.Status, "overview presence");
+        Equal("Connected", vm.LeftStatus, "left-hand page presence");
+        Equal(snapshot.LastError, vm.Error, "footer error");
+        Equal("Never", vm.LastAccepted, "off-page age formatting skipped");
+        Equal(0L, vm.GamepadFailures, "off-page counters deferred");
+        snapshot = snapshot with { AcceptedSamples = 100, ReceivedPackets = 50 };
+        vm.Refresh(snapshot, t + Stopwatch.Frequency / 2);
+        Equal("200.0", vm.SamplesHz, "first diagnostics display retains cross-page history");
+        Equal("100.0", vm.PacketsHz, "packet history");
+        Equal(2L, vm.GamepadFailures, "counters restored");
+        Equal("0.5 s ago", vm.LastAccepted, "age calculated on display");
+        vm.Refresh(snapshot, t + 2 * Stopwatch.Frequency);
+        Equal("Disconnected", vm.Status, "unchanged presence still expires");
+        Equal("2.0 s ago", vm.LastSeen, "clock continues without packets");
+        Equal("0.0", vm.PacketsHz, "rate falls to zero");
+        vm.ResetRates();
+        vm.Refresh(snapshot with { AcceptedSamples = 1200 }, t + 60 * Stopwatch.Frequency);
+        Equal("0.0", vm.SamplesHz, "hidden interval excluded after resume");
+        Equal("1m ago", vm.LastAccepted, "age includes hidden interval");
+    }
+    public static async Task DisplayTimer()
+    {
+        await using var h = new Harness();
+        var model = new MainViewModel(h.Runtime, new(h.Settings, new(Path.Combine(Path.GetTempPath(), "unused-timer.json"))), null!);
+        await h.Runtime.StartAsync();
+        var timer = new System.Windows.Threading.DispatcherTimer();
+        try
+        {
+            MainWindow.UpdateRefreshTimer(timer, model, visible: true, minimized: false);
+            Check(timer.IsEnabled && !model.IsStopped, "visible window refreshes immediately");
+            MainWindow.UpdateRefreshTimer(timer, model, visible: true, minimized: true);
+            Check(!timer.IsEnabled, "minimized");
+            MainWindow.UpdateRefreshTimer(timer, model, visible: false, minimized: false);
+            Check(!timer.IsEnabled, "tray hidden");
+            Equal(ReceiverState.Running, h.Runtime.CaptureSnapshot().RuntimeState, "display pause keeps receiver running");
+            await h.Runtime.StopAsync();
+            MainWindow.UpdateRefreshTimer(timer, model, visible: true, minimized: false);
+            Check(timer.IsEnabled && model.IsStopped, "restore sees changes before next tick");
+        }
+        finally { timer.Stop(); }
+    }
     public static void ActivityAndRates()
     {
         long t = Stopwatch.Frequency * 10;

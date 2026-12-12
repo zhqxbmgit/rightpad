@@ -91,7 +91,26 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
         _ => "Disconnected"
     };
 
-    public void Refresh(RuntimeStatsSnapshot s, long now)
+    private (Cz1Cadence Cadence, Cz1Cadence? Pending, string Algorithm, MotionProfile Profile, double Tau, int Support)? motion;
+    private void RefreshMotion(RuntimeStatsSnapshot s)
+    {
+        var next = (s.ActiveCz1Cadence, s.PendingCz1Cadence, s.ActiveMotionAlgorithm, s.ActiveMotionProfile,
+            s.ActiveMotionTauMs, s.ActiveMotionSupportMs);
+        if (motion == next) return;
+        motion = next;
+        ActiveCz1Cadence = s.PendingCz1Cadence is { } pendingCadence
+            ? $"{Cz1Cadences.Label(s.ActiveCz1Cadence)} ({Cz1Cadences.PeriodMs(s.ActiveCz1Cadence)} ms) → 待切 {Cz1Cadences.Label(pendingCadence)}"
+            : $"{Cz1Cadences.Label(s.ActiveCz1Cadence)} ({Cz1Cadences.PeriodMs(s.ActiveCz1Cadence)} ms)";
+        bool direct = s.ActiveMotionAlgorithm == MotionModes.Mr1Algorithm;
+        MotionAlgorithm = direct || s.ActiveMotionTauMs > 0 ? s.ActiveMotionAlgorithm : "—";
+        ActiveTau = direct ? "N/A" : s.ActiveMotionTauMs > 0 ? FormattableString.Invariant($"{s.ActiveMotionTauMs:G} ms") : "—";
+        ActiveSupport = direct || s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "N/A" : s.ActiveMotionSupportMs > 0 ? $"{s.ActiveMotionSupportMs} ms" : "—";
+        ActiveMotionKernel = direct ? MotionModes.Mr1Algorithm : s.ActiveMotionTauMs == 0 ? "—" : s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic
+            ? (s.ActiveMotionAlgorithm.Contains("Hz nominal", StringComparison.Ordinal) ? s.ActiveMotionAlgorithm : s.ActiveMotionAlgorithm + " · " + Cz1Cadences.StepDescription(s.ActiveCz1Cadence))
+            : $"{s.ActiveMotionAlgorithm} · Tau {s.ActiveMotionTauMs} ms · Support {s.ActiveMotionSupportMs} ms";
+    }
+
+    public void Refresh(RuntimeStatsSnapshot s, long now, bool diagnostics = true)
     {
         Status = Activity(s, now);
         LeftStatus = s.RuntimeState switch
@@ -103,17 +122,11 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
         MotionProfile = s.MotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "C" : "M";
         ActiveMotionProfile = s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "C" : "M";
         NativeOutputCadence = s.NativeOutputCadence;
-        string cz1Step = Cz1Cadences.StepDescription(s.ActiveCz1Cadence);
-        ActiveCz1Cadence = s.PendingCz1Cadence is { } pendingCadence
-            ? $"{Cz1Cadences.Label(s.ActiveCz1Cadence)} ({Cz1Cadences.PeriodMs(s.ActiveCz1Cadence)} ms) → 待切 {Cz1Cadences.Label(pendingCadence)}"
-            : $"{Cz1Cadences.Label(s.ActiveCz1Cadence)} ({Cz1Cadences.PeriodMs(s.ActiveCz1Cadence)} ms)";
-        bool direct = s.ActiveMotionAlgorithm == MotionModes.Mr1Algorithm;
-        MotionAlgorithm = direct || s.ActiveMotionTauMs > 0 ? s.ActiveMotionAlgorithm : "—";
-        ActiveTau = direct ? "N/A" : s.ActiveMotionTauMs > 0 ? FormattableString.Invariant($"{s.ActiveMotionTauMs:G} ms") : "—";
-        ActiveSupport = direct || s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "N/A" : s.ActiveMotionSupportMs > 0 ? $"{s.ActiveMotionSupportMs} ms" : "—";
-        ActiveMotionKernel = direct ? MotionModes.Mr1Algorithm : s.ActiveMotionTauMs == 0 ? "—" : s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic
-            ? (s.ActiveMotionAlgorithm.Contains("Hz nominal", StringComparison.Ordinal) ? s.ActiveMotionAlgorithm : s.ActiveMotionAlgorithm + " · " + cz1Step)
-            : $"{s.ActiveMotionAlgorithm} · Tau {s.ActiveMotionTauMs} ms · Support {s.ActiveMotionSupportMs} ms";
+        RefreshMotion(s);
+        Error = s.LastError ?? "";
+        RefreshRates(s, now, diagnostics);
+        if (!diagnostics) return;
+
         RuntimeState = s.RuntimeState.ToString();
         RemoteIp = s.Presence?.RemoteIp ?? "—";
         LastSeen = s.Presence?.RunId is null ? "Never" :
@@ -132,24 +145,32 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
         GamepadError = s.LastGamepadError ?? "";
         GamepadSuccesses = s.GamepadSuccesses;
         GamepadFailures = s.GamepadFailures;
-        Error = s.LastError ?? "";
         Gap = s.GapCount; Old = s.OldCount; Duplicate = s.DuplicateCount;
         Invalid = s.InvalidCount; Timeouts = s.InputTimeoutCount;
+    }
+
+    internal void ResetRates() => history.Clear();
+
+    private void RefreshRates(RuntimeStatsSnapshot s, long now, bool diagnostics)
+    {
         if (runId != s.RunId) { history.Clear(); runId = s.RunId; }
         if (s.RuntimeState != ReceiverState.Running)
         { history.Clear(); SamplesHz = PacketsHz = "—"; return; }
         while (history.Count > 1 && Stopwatch.GetElapsedTime(history.Peek().Time, now).TotalSeconds > 1)
             history.Dequeue();
+        bool hasPrevious = history.TryPeek(out var previous);
+        history.Enqueue((now, s.AcceptedSamples, s.ReceivedPackets));
+        // Retain the real sampling window across pages, format rates only for diagnostics.
+        if (!diagnostics) return;
         double samples = 0, packets = 0;
-        if (history.TryPeek(out var previous) && now > previous.Time)
+        if (hasPrevious && now > previous.Time)
         {
             double seconds = Stopwatch.GetElapsedTime(previous.Time, now).TotalSeconds;
             samples = Math.Max(0, s.AcceptedSamples - previous.Samples) / seconds;
             packets = Math.Max(0, s.ReceivedPackets - previous.Packets) / seconds;
         }
-        history.Enqueue((now, s.AcceptedSamples, s.ReceivedPackets));
-        SamplesHz = samples.ToString("F1", CultureInfo.InvariantCulture);
-        PacketsHz = packets.ToString("F1", CultureInfo.InvariantCulture);
+        SamplesHz = samples == 0 ? "0.0" : samples.ToString("F1", CultureInfo.InvariantCulture);
+        PacketsHz = packets == 0 ? "0.0" : packets.ToString("F1", CultureInfo.InvariantCulture);
     }
 
     private static string FormatAge(double totalSeconds)

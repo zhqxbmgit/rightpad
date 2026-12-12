@@ -44,7 +44,7 @@ internal sealed class ControlConfigChannel : IDisposable
         lock (gate)
         {
             var p = presence();
-            if (disposed || !p.Connected || request.SenderRunId != p.RunId || source.ToString() != p.RemoteIp) return false;
+            if (disposed || !p.IsConnectedSender(request.SenderRunId, source)) return false;
             // At most one requested snapshot/second, including idempotent confirmations.
             if (lastReply.HasValue && Stopwatch.GetElapsedTime(lastReply.Value, now) < TimeSpan.FromSeconds(1)) return true;
             lastReply = now;

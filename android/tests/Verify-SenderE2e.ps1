@@ -1,9 +1,13 @@
 param(
     [Parameter(Mandatory=$true)][string]$CsvPath,
     [Parameter(Mandatory=$true)][string]$LogcatPath,
-    [Parameter(Mandatory=$true)][string]$ReceiverLogPath
+    [Parameter(Mandatory=$true)][string]$ReceiverLogPath,
+    [switch]$HistoricalV1
 )
 $ErrorActionPreference = 'Stop'
+# Offline measurements only. Never infer the expected version from the log under test.
+$version = if ($HistoricalV1) { '1' } else { '2' }
+$headerBytes = if ($HistoricalV1) { 12 } else { 20 }
 function Assert-Equal($expected, $actual, [string]$label) {
     if ($expected -cne $actual) { throw "$label expected=$expected actual=$actual" }
 }
@@ -44,7 +48,8 @@ for ($i = 0; $i -lt $csv.Count; $i++) {
         if ($row.action -eq 'MOVE') {
             Assert-Equal ($group.Count - 1) ([int]$touch[$i].historySize) 'historical grouping'
         }
-        $expectedPackets.Add(@{ Samples = $group.ToArray(); Action = $row.action; Session = $row.sessionId })
+        $copies = if ($row.action -eq 'MOVE') { 1 } else { 3 }
+        $expectedPackets.Add(@{ Samples = $group.ToArray(); Action = $row.action; Session = $row.sessionId; Copies = $copies })
         $group.Clear()
     }
 }
@@ -66,12 +71,11 @@ $datagram = 0
 $acceptedSamples = 0
 for ($sequence = 0; $sequence -lt $expectedPackets.Count; $sequence++) {
     $expected = $expectedPackets[$sequence]
-    $copies = if ($expected.Action -eq 'MOVE') { 1 } else { 3 }
     $acceptedSamples += $expected.Samples.Count
-    for ($copy = 0; $copy -lt $copies; $copy++) {
+    for ($copy = 0; $copy -lt $expected.Copies; $copy++) {
         if ($datagram -ge $packets.Count) { throw 'Missing UDP datagram' }
         $packet = $packets[$datagram++]
-        Assert-Equal '2' $packet.Header.version 'version'
+        Assert-Equal $version $packet.Header.version 'version'
         Assert-Equal ([string]$sequence) $packet.Header.sequence 'logical sequence'
         Assert-Equal $expected.Session $packet.Header.sessionId 'session'
         Assert-Equal $expected.Action $packet.Header.eventType 'event type'
@@ -99,15 +103,14 @@ $sent = @($logcat | Where-Object { $_ -match 'RightpadUdp.*packet_sent' } | ForE
 Assert-Equal $expectedPackets.Count $sent.Count 'sender logical packets'
 for ($i = 0; $i -lt $sent.Count; $i++) {
     Assert-Equal ([string]$i) $sent[$i].sequence 'sender sequence'
-    Assert-Equal (20 + 16 * $expectedPackets[$i].Samples.Count) ([int]$sent[$i].bytes) 'packet byte length'
-    $copies = if ($expectedPackets[$i].Action -eq 'MOVE') { 1 } else { 3 }
-    Assert-Equal $copies ([int]$sent[$i].copies) 'redundancy copies'
+    Assert-Equal ($headerBytes + 16 * $expectedPackets[$i].Samples.Count) ([int]$sent[$i].bytes) 'packet byte length'
+    Assert-Equal $expectedPackets[$i].Copies ([int]$sent[$i].copies) 'redundancy copies'
 }
 if ($logcat -match 'queue_overflow|send_failed|packet_rejected|sender_open_failed') { throw 'Sender error in capture' }
 $historical = @($csv | Where-Object source -eq 'historical').Count
 if ($historical -eq 0) { throw 'No historical samples observed; repeat with a swipe' }
 $subMillisecond = @($csv | Where-Object { ([long]$_.eventTimeNs % 1000000) -ne 0 }).Count
 if ($subMillisecond -eq 0) { throw 'No non-millisecond sample timestamps observed' }
-Write-Output "PASS CSV/Logcat/Receiver content, float32 bits, nanoseconds, original order and packet grouping"
+Write-Output "PASS v$version CSV/Logcat/Receiver content, float32 bits, nanoseconds, original order and packet grouping"
 Write-Output "PASS sequence, DOWN/UP three copies, duplicate accounting and sender diagnostics"
 Write-Output "samples=$($csv.Count) historical=$historical current=$($csv.Count - $historical) nonMillisecondTimestamps=$subMillisecond logicalPackets=$($expectedPackets.Count) datagrams=$($packets.Count) duplicates=$($packets.Count - $expectedPackets.Count)"

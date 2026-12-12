@@ -10,9 +10,10 @@ internal sealed class ControlSettingsViewModel
     public ControlSettingsViewModel(Func<SlideControlSettings> draft, Action<SlideControlSettings> update, Action changed)
     {
         NumericField Threshold(string label, double value, Action<double> setter) =>
-            new(label, "dp", value, .1, 50, .1, "F1", false, setter, changed, 1);
+            new(label, "dp", value, SlideControlSettings.ThresholdRange, .1, "F1", false, setter, changed, 1);
         NumericField Timing(string label, int value, bool tap, Action<double> setter) =>
-            new(label, "ms", value, tap ? 1 : 50, tap ? 200 : 2000, tap ? 1 : 10, "0", true, setter, changed, 0);
+            new(label, "ms", value, tap ? SlideControlSettings.TapHoldRange : SlideControlSettings.LongPressRange,
+                tap ? 1 : 10, "0", true, setter, changed, 0);
         var b = draft();
         Up = Threshold("上滑阈值", b.SlideUpThresholdDp, v => update(draft() with { SlideUpThresholdDp = v }));
         Down = Threshold("下滑阈值", b.SlideDownThresholdDp, v => update(draft() with { SlideDownThresholdDp = v }));

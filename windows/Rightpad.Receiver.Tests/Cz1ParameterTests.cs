@@ -28,6 +28,8 @@ internal static class Cz1ParameterTests
         ("C safety range corners finite / stable / bounded glide", S(Corners)),
         ("C JSON round-trip invariant culture / unknown settings preserved", Persistence),
         ("C edit Apply Save defaults and unrelated drafts isolated", Editor),
+        ("C Save publishes once and restores disk baseline after temporary Apply", SavePublication),
+        ("C unchanged runtime refresh skips repeated binding notifications", S(RefreshBindings)),
         ("C invalid keyboard text and incomplete draft never apply", S(InvalidText)),
         ("C failed Save retains applied and persisted settings", SaveFailure),
         ("C touching request keeps exact old trajectory through natural stop", S(() => Boundary("touching"))),
@@ -225,6 +227,47 @@ internal static class Cz1ParameterTests
         c.RestoreDefaults();Equal(80000d,c.Draft.MaxAcceleration,"C-only reset draft");Equal(160000d,store.RequestedCz1.MaxAcceleration,"reset needs apply");
         Equal(12d,vm.DraftSettings.SensitivityX,"reset leaves other settings");
         Check(await vm.SaveAsync(),"later other Save");Equal(160000d,store.Current.Cz1.MaxAcceleration,"stale general draft cannot revert C Save");await file.FlushAsync();
+    }
+    private static async Task SavePublication()
+    {
+        using var files = new Files();
+        var store = new RuntimeSettingsStore(Initial);
+        var file = new SettingsFileStore(files.PathName);
+        var vm = new SettingsViewModel(store, file);
+        var c = vm.Cz1;
+        int requests = 0;
+        store.Cz1Published += () => requests++;
+        c.Tau.Text = "42";
+        Check(await c.SaveAsync(), "direct C save");
+        Equal(1, requests, "one runtime request for a changed C save");
+        Equal(store.Current, vm.CommittedSettings, "committed snapshot follows C save");
+        c.Tau.Text = "47";
+        c.Apply();
+        Equal(2, requests, "temporary apply");
+        c.Tau.Restore();
+        Check(await c.SaveAsync(), "return to already saved snapshot");
+        Equal(3, requests, "restore still issues one request");
+        Equal(42d, store.RequestedCz1.TauMs, "temporary override removed");
+        await file.FlushAsync();
+    }
+    private static void RefreshBindings()
+    {
+        using var files = new Files();
+        var store = new RuntimeSettingsStore(Initial);
+        var c = new SettingsViewModel(store, new(files.PathName)).Cz1;
+        c.Refresh(null);
+        var changes = new List<string?>();
+        c.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        c.Refresh(null);
+        Equal(0, changes.Count, "unchanged stopped receiver");
+        var state = (Initial.Cz1, Initial.Cz1, false);
+        c.Refresh(state);
+        Check(changes.Contains(nameof(c.ActiveText)), "first active snapshot updates bindings");
+        changes.Clear();
+        c.Refresh(state);
+        Equal(0, changes.Count, "unchanged running receiver");
+        c.Refresh(state, (Cz1Cadence.Hz500, Cz1Cadence.Hz250, true));
+        Check(changes.Contains(nameof(c.PendingCadenceText)) && c.IsPending500Hz, "pending cadence updates bindings");
     }
     private static void InvalidText()
     {

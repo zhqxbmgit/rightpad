@@ -4,7 +4,8 @@ namespace Rightpad.Receiver;
 
 internal sealed class NumericField : ObservableModel
 {
-    private readonly double min, max, step;
+    private readonly SettingRange range;
+    private readonly double step;
     private readonly bool integer;
     private readonly int? maximumDecimalPlaces;
     private readonly string format;
@@ -39,12 +40,12 @@ internal sealed class NumericField : ObservableModel
             }
             if (!double.TryParse(draft, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
                     CultureInfo.InvariantCulture, out double number) ||
-                !RuntimeSettings.InRange(number, min, max) || (integer && number != Math.Truncate(number)) ||
+                !range.Contains(number) || (integer && number != Math.Truncate(number)) ||
                 !HasValidDecimalPlaces(draft))
             {
                 string precision = integer ? " (whole numbers)" : maximumDecimalPlaces is int places
                     ? $" (up to {places} decimal place{(places == 1 ? "" : "s")})" : "";
-                Error = $"Enter {min.ToString(CultureInfo.InvariantCulture)}–{max.ToString(CultureInfo.InvariantCulture)}{precision}.";
+                Error = $"Enter {range.Min.ToString(CultureInfo.InvariantCulture)}–{range.Max.ToString(CultureInfo.InvariantCulture)}{precision}.";
                 IsCompleteValid = false;
                 stateChanged();
                 return;
@@ -60,11 +61,11 @@ internal sealed class NumericField : ObservableModel
         }
     }
 
-    public NumericField(string label, string unit, double value, double min, double max,
+    public NumericField(string label, string unit, double value, SettingRange range,
         double step, string format, bool integer, Action<double> updateDraft, Action stateChanged,
         int? maximumDecimalPlaces = null)
     {
-        Label = label; Unit = unit; this.value = committedValue = value; this.min = min; this.max = max;
+        Label = label; Unit = unit; this.value = committedValue = value; this.range = range;
         this.step = step; this.format = format; this.integer = integer;
         this.maximumDecimalPlaces = maximumDecimalPlaces;
         this.updateDraft = updateDraft; this.stateChanged = stateChanged;
@@ -78,7 +79,7 @@ internal sealed class NumericField : ObservableModel
     }
     public void Step(int direction)
     {
-        if (IsEnabled) Text = Math.Clamp(Math.Round(value + step * direction, 8), min, max)
+        if (IsEnabled) Text = Math.Clamp(Math.Round(value + step * direction, 8), range.Min, range.Max)
             .ToString(format, CultureInfo.InvariantCulture);
     }
     public void Normalize()
@@ -106,13 +107,17 @@ internal sealed class SettingsViewModel : ObservableModel
     private RuntimeSettings committedSettings;
     private RuntimeSettings draftSettings;
     private string? loadWarning;
-    private string notice = "";
+    private string? layoutError;
     private bool hasUnsavedChanges;
     private bool canSave;
     private bool isSaving;
     private bool isRestarting;
     public RuntimeSettings CommittedSettings => committedSettings;
-    public string Notice { get => notice; private set => Set(ref notice, value); }
+    public string Notice => (layoutError, file.SaveError) switch
+    {
+        ({ } layout, { } save) => $"{save} {layout}",
+        (var layout, var save) => layout ?? save ?? loadWarning ?? ""
+    };
     public bool HasUnsavedChanges { get => hasUnsavedChanges; private set => Set(ref hasUnsavedChanges, value); }
     public bool CanSave { get => canSave; private set => Set(ref canSave, value); }
     public bool IsSaving { get => isSaving; private set => Set(ref isSaving, value); }
@@ -140,7 +145,7 @@ internal sealed class SettingsViewModel : ObservableModel
             Changed(nameof(DrivingOutput));
         }
     }
-    public string DrivingRangeError => DrivingOutput == DrivingOutput.XboxLeftStickX && draftSettings.Driving.DeadZoneDp >= draftSettings.Driving.FullTravelDp ? "满舵距离须大于直行区半宽。" : "";
+    public string DrivingRangeError => draftSettings.Driving.HasTravelConflict ? "满舵距离须大于直行区半宽。" : "";
     public ControlSettingsViewModel BControl { get; }
     public Cz1SettingsViewModel Cz1 { get; }
     public ModeSettingsViewModel Mode { get; }
@@ -261,70 +266,78 @@ internal sealed class SettingsViewModel : ObservableModel
         Mode = new(()=>draftSettings.ModeControl, value=>UpdateDraft(draftSettings with {ModeControl=value}));
         LeftRing = new(() => draftSettings.LeftRing.MenuBinding, value => UpdateDraft(draftSettings with {
             LeftRing = draftSettings.LeftRing with { Slots = value.Slots, MenuSizePercent = value.MenuSizePercent } }));
-        SensitivityX = new("横向灵敏度", "", draftSettings.SensitivityX, .1, 30, .5, "F1", false,
+        SensitivityX = new("横向灵敏度", "", draftSettings.SensitivityX, RuntimeSettings.SensitivityRange, .5, "F1", false,
             x => UpdateDraft(draftSettings with { SensitivityX = x }), Recalculate, 1);
-        SensitivityY = new("纵向灵敏度", "", draftSettings.SensitivityY, .1, 30, .5, "F1", false,
+        SensitivityY = new("纵向灵敏度", "", draftSettings.SensitivityY, RuntimeSettings.SensitivityRange, .5, "F1", false,
             y => UpdateDraft(draftSettings with { SensitivityY = y }), Recalculate, 1);
-        SmoothingTau = new("Smoothing Tau", "ms", draftSettings.SmoothingTauMs, 8, 60, 1, "0", true,
+        SmoothingTau = new("Smoothing Tau", "ms", draftSettings.SmoothingTauMs, RuntimeSettings.SmoothingTauRange, 1, "0", true,
             x => UpdateDraft(draftSettings with { SmoothingTauMs = (int)x }), Recalculate, 0);
-        SmoothingSupport = new("Support", "ms", draftSettings.SmoothingSupportMs, 40, 300, 5, "0", true,
+        SmoothingSupport = new("Support", "ms", draftSettings.SmoothingSupportMs, RuntimeSettings.SmoothingSupportRange, 5, "0", true,
             x => UpdateDraft(draftSettings with { SmoothingSupportMs = (int)x }), Recalculate, 0);
-        TapMaxDuration = new("点按最长时间", "ms", draftSettings.TapMaxDurationMs, 50, 1500, 10, "0", true,
+        TapMaxDuration = new("点按最长时间", "ms", draftSettings.TapMaxDurationMs, RuntimeSettings.TapDurationRange, 10, "0", true,
             x => UpdateDraft(draftSettings with { TapMaxDurationMs = (int)x }), Recalculate);
-        MovementThreshold = new("点按移动阈值", "px", draftSettings.TapMovementThresholdPx, .5, 100, .5, "0.##", false,
+        MovementThreshold = new("点按移动阈值", "px", draftSettings.TapMovementThresholdPx, RuntimeSettings.MovementThresholdRange, .5, "0.##", false,
             x => UpdateDraft(draftSettings with { TapMovementThresholdPx = x }), Recalculate);
-        ClickHold = new("点击按住时间", "ms", draftSettings.ClickHoldMs, 1, 200, 1, "0", true,
+        ClickHold = new("点击按住时间", "ms", draftSettings.ClickHoldMs, RuntimeSettings.ClickHoldRange, 1, "0", true,
             x => UpdateDraft(draftSettings with { ClickHoldMs = (int)x }), Recalculate);
-        DoubleTapInterval = new("双击间隔", "ms", draftSettings.DoubleTapIntervalMs, 50, 1000, 10, "0", true,
+        DoubleTapInterval = new("双击间隔", "ms", draftSettings.DoubleTapIntervalMs, RuntimeSettings.DoubleTapRange, 10, "0", true,
             x => UpdateDraft(draftSettings with { DoubleTapIntervalMs = (int)x }), Recalculate);
         LeftDoubleTapInterval = new("左手双击间隔", "ms", draftSettings.LeftDoubleTapIntervalMs,
-            RuntimeSettings.MinLeftDoubleTapIntervalMs, RuntimeSettings.MaxLeftDoubleTapIntervalMs, 10, "0", true,
+            RuntimeSettings.DoubleTapRange, 10, "0", true,
             x => UpdateDraft(draftSettings with { LeftDoubleTapIntervalMs = (int)x }), Recalculate);
         BControl = new(() => draftSettings.Controls.B,
             value => UpdateDraft(draftSettings with { Controls = draftSettings.Controls with { B = value } }), Recalculate);
-        DrivingDeadZone = new("直行区半宽", "dp", draftSettings.Driving.DeadZoneDp, 0, 50, .5, "0.#", false,
+        DrivingDeadZone = new("直行区半宽", "dp", draftSettings.Driving.DeadZoneDp, DrivingSettings.DeadZoneRange, .5, "0.#", false,
             x => UpdateDraft(draftSettings with { Driving = draftSettings.Driving with { DeadZoneDp = x } }), Recalculate, 1);
-        DrivingFullTravel = new("单侧满舵距离", "dp", draftSettings.Driving.FullTravelDp, 1, 100, .5, "0.#", false,
+        DrivingFullTravel = new("单侧满舵距离", "dp", draftSettings.Driving.FullTravelDp, DrivingSettings.FullTravelRange, .5, "0.#", false,
             x => UpdateDraft(draftSettings with { Driving = draftSettings.Driving with { FullTravelDp = x } }), Recalculate, 1);
         fields = [DrivingDeadZone, DrivingFullTravel, SensitivityX, SensitivityY, SmoothingTau, SmoothingSupport,
             TapMaxDuration, MovementThreshold, ClickHold, DoubleTapInterval, LeftDoubleTapInterval,
             .. BControl.Fields];
-        Cz1 = new(store, file, () => IsSaving || isRestarting, SetSaving, parameters =>
+        Cz1 = new(store, file, () => !CanEditSettings, SetSaving, parameters =>
         {
             committedSettings = committedSettings with { Cz1 = parameters };
             draftSettings = draftSettings with { Cz1 = parameters };
+            Changed(nameof(CommittedSettings));
             Recalculate();
         });
         Recalculate();
-        RefreshNotice();
     }
     private void UpdateDraft(RuntimeSettings settings)
     {
+        bool drivingChanged = settings.Driving != draftSettings.Driving;
+        bool modeChanged = settings.ModeControl != draftSettings.ModeControl;
         draftSettings = settings;
+        if (drivingChanged) Changed(nameof(DrivingRangeError));
+        if (modeChanged && layoutError is not null)
+        {
+            layoutError = null;
+            Changed(nameof(Notice));
+        }
         Recalculate();
     }
     private void Recalculate()
     {
-        if (fields is null) return;
         HasUnsavedChanges = draftSettings != committedSettings ||
             fields.Any(field => !field.IsCompleteValid && field.IsDirty);
-        Changed(nameof(DrivingRangeError));
-        CanSave = HasUnsavedChanges && draftSettings.Driving.IsValid && fields.All(field => field.IsCompleteValid) && !IsSaving && !isRestarting &&
+        CanSave = CanEditSettings && HasUnsavedChanges && draftSettings.Driving.IsValid && fields.All(field => field.IsCompleteValid) &&
             (LeftPurpose != LeftPurpose.Custom || draftSettings.LeftCustomBinding.Selected != null);
     }
     private void SetSaving(bool saving)
     {
         IsSaving = saving;
-        Changed(nameof(CanEditSettings));
-        foreach (var field in fields) field.SetEnabled(!saving && !isRestarting);
-        Cz1.Refresh();
-        Recalculate();
+        RefreshEditing();
+        if (!saving) Changed(nameof(Notice));
     }
     public void SetRestarting(bool restarting)
     {
         isRestarting = restarting;
+        RefreshEditing();
+    }
+    private void RefreshEditing()
+    {
         Changed(nameof(CanEditSettings));
-        foreach (var field in fields) field.SetEnabled(!IsSaving && !restarting);
+        foreach (var field in fields) field.SetEnabled(CanEditSettings);
         Cz1.Refresh();
         Recalculate();
     }
@@ -343,18 +356,20 @@ internal sealed class SettingsViewModel : ObservableModel
         bool checkGeometry = (rightSettings with {
             ModeControl = rightSettings.ModeControl with { MenuSizePercent = committedMode.MenuSizePercent,
                 ClimbButton = committedMode.ClimbButton } }) != committedSettings;
-        if(checkGeometry && ValidateModeGeometry(snapshot.ModeControl) is { } geometryError) {Notice=geometryError;return false;}
+        layoutError = checkGeometry ? ValidateModeGeometry(snapshot.ModeControl) : null;
+        if (layoutError is not null)
+        {
+            Changed(nameof(Notice));
+            return false;
+        }
         SetSaving(true);
         try
         {
-            if (!await file.SaveNowAsync(snapshot))
+            if (!await file.SaveNowAsync(snapshot)) return false;
+            if (checkGeometry && ValidateModeGeometry(snapshot.ModeControl) is { } changedGeometry)
             {
-                Notice = file.SaveError ?? "Settings save failed. Changes were not applied.";
-                return false;
-            }
-            if(checkGeometry && ValidateModeGeometry(snapshot.ModeControl) is { } changedGeometry) {
-                bool restored=await file.SaveNowAsync(committedSettings);
-                Notice=changedGeometry+(restored?"；保存期间几何改变，已保留原正式设置。":"；磁盘恢复失败，行为未发布："+file.SaveError);
+                bool restored = await file.SaveNowAsync(committedSettings);
+                layoutError = changedGeometry + (restored ? "；保存期间几何改变，已保留原正式设置。" : "；磁盘恢复失败，行为未发布。");
                 return false;
             }
             store.Publish(snapshot);
@@ -376,34 +391,27 @@ internal sealed class SettingsViewModel : ObservableModel
             Mode.Committed(snapshot.ModeControl);
             LeftRing.Committed(snapshot.LeftRing.MenuBinding);
             loadWarning = null;
-            Notice = "";
             return true;
         }
         finally { SetSaving(false); }
     }
     public async Task<bool> SelectTouchModeAsync(TouchMode mode)
     {
-        if (!TouchModes.IsValid(mode) || IsSaving || isRestarting) return false;
+        if (!TouchModes.IsValid(mode) || !CanEditSettings) return false;
         if (store.Current.TouchMode == mode) return true;
         // Mode clicks commit only this field. Keep any other Settings draft unsaved.
         var snapshot = store.Current with { TouchMode = mode };
         SetSaving(true);
         try
         {
-            if (!await file.SaveNowAsync(snapshot))
-            {
-                Notice = file.SaveError ?? "Settings save failed. Changes were not applied.";
-                return false;
-            }
+            if (!await file.SaveNowAsync(snapshot)) return false;
             store.Publish(snapshot);
             committedSettings = snapshot;
             draftSettings = draftSettings with { TouchMode = mode };
             loadWarning = null;
-            Notice = "";
             Changed(nameof(CommittedSettings));
             return true;
         }
         finally { SetSaving(false); }
     }
-    public void RefreshNotice() => Notice = file.SaveError ?? loadWarning ?? "";
 }

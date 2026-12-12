@@ -2,6 +2,7 @@ package com.rightpad.capture;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -16,7 +17,7 @@ final class RemoteLayoutProtocol {
             long geometry, long transaction, long request, long next, long serial,
             int remaining, int width, int height, List<Item> items) { }
     static boolean matches(byte[] b, int n) {
-        return n >= 4 && b[0] == 'R' && b[1] == 'P' && b[2] == 'L' && b[3] == 'Y';
+        return n >= 4 && n <= b.length && b[0] == 'R' && b[1] == 'P' && b[2] == 'L' && b[3] == 'Y';
     }
     static Message decode(byte[] bytes, int length) {
         if (length < HEADER || length > MAX || !matches(bytes, length)) return null;
@@ -39,15 +40,21 @@ final class RemoteLayoutProtocol {
                 int flags = Short.toUnsignedInt(b.getShort());
                 ControlRect r = new ControlRect(b.getInt(), b.getInt(), b.getInt(), b.getInt());
                 if (idLength < 1 || idLength > 64 || labelLength > 64 || flags > 1) return null;
-                byte[] id = new byte[idLength], label = new byte[labelLength]; b.get(id); b.get(label);
-                String name = new String(id, StandardCharsets.UTF_8);
-                if (!java.util.Arrays.equals(id, name.getBytes(StandardCharsets.UTF_8)) || !ids.add(name)) return null;
-                items.add(new Item(name, new String(label, StandardCharsets.UTF_8), flags, r));
+                if (b.remaining() < idLength + labelLength) return null;
+                String name = readUtf8(b, idLength);
+                if (!ids.add(name)) return null;
+                items.add(new Item(name, readUtf8(b, labelLength), flags, r));
             }
             if (b.position() != length || ((kind == QUERY || kind == KEEP || kind == REVERT) && count != 0)) return null;
             return new Message(kind, state, error, run, epoch, revision, geometry, txn, request,
                     next, serial, remaining, width, height, List.copyOf(items));
-        } catch (java.nio.BufferUnderflowException | IllegalArgumentException e) { return null; }
+        } catch (java.nio.BufferUnderflowException | IllegalArgumentException | CharacterCodingException e) { return null; }
+    }
+    private static String readUtf8(ByteBuffer source, int length) throws CharacterCodingException {
+        ByteBuffer field = source.slice();
+        field.limit(length);
+        source.position(source.position() + length);
+        return StandardCharsets.UTF_8.newDecoder().decode(field).toString();
     }
     static byte[] encode(Message m) {
         ByteBuffer b = ByteBuffer.allocate(MAX).order(ByteOrder.LITTLE_ENDIAN);

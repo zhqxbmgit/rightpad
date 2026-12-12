@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -36,7 +35,6 @@ final class TouchCaptureView extends View {
         android.util.Log.i("RightpadHaptic", "click_requested effect=CONFIRM performed=" + performed);
     }
     private final TouchpadClickFeedback clickFeedback;
-    private final TouchSampleLogger logger = new TouchSampleLogger();
     private final TouchDiagnostics diagnostics;
     private final UdpTouchSender udpSender;
     private String receiverAddress;
@@ -52,8 +50,7 @@ final class TouchCaptureView extends View {
     private int lastUnbufferedEventIdentity;
     long unbufferedDispatchRequestsForDiagnostics() { return unbufferedDispatchRequests; }
     int lastUnbufferedEventIdentityForDiagnostics() { return lastUnbufferedEventIdentity; }
-    private final PowerGestureTracker settingsGesture = new PowerGestureTracker();
-    private final PowerGestureTracker switchHandGesture = new PowerGestureTracker();
+    private final PowerGestureTracker toolGesture = new PowerGestureTracker();
     private boolean inputModal;
     private final float density;
     private int inputInsetTop,inputInsetBottom;
@@ -82,13 +79,7 @@ final class TouchCaptureView extends View {
     }
     private final float scaledDensity;
 
-    private final Paint backgroundPaint = fillPaint();
-    private final Paint ambientPaint = fillPaint();
-    private final Paint topArcPaint = fillPaint();
-    private final Paint topArcStrokePaint = strokePaint();
-    private final Paint bottomBackPaint = fillPaint();
-    private final Paint bottomMiddlePaint = fillPaint();
-    private final Paint bottomFrontPaint = fillPaint();
+    private final CaptureBackground background;
     private final Paint statusGlowPaint = fillPaint();
     private final Paint statusFillPaint = fillPaint();
     private final Paint statusStrokePaint = strokePaint();
@@ -104,17 +95,12 @@ final class TouchCaptureView extends View {
     private final Paint switchHandPaint = fillPaint();
     private final BatteryPowerPainter batteryPower;
 
-    private final Path bottomBackPath = new Path();
-    private final Path bottomMiddlePath = new Path();
-    private final Path bottomFrontPath = new Path();
     private final Path gearPath = new Path();
     private final RectF wifiOuterArc = new RectF();
     private final RectF wifiInnerArc = new RectF();
-    private final PowerGestureTracker powerGesture = new PowerGestureTracker();
 
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
     private long sessionId;
-    private int safeInsetTop;
     private int safeInsetLeft;
     private int safeInsetRight;
     private float statusCenterX;
@@ -150,6 +136,7 @@ final class TouchCaptureView extends View {
         controls = new ScreenControls(this, udpSender::submitGamepad);
         density = getResources().getDisplayMetrics().density;
         scaledDensity = getResources().getDisplayMetrics().scaledDensity;
+        background = new CaptureBackground(density);
         configurePaints();
         updateContentDescription();
         setOnApplyWindowInsetsListener((view, windowInsets) -> {
@@ -157,9 +144,8 @@ final class TouchCaptureView extends View {
             // Both controls sit outside the centered camera cutout. Preserve side
             // cutout safety without shifting the whole row below its top inset;
             // transient system bars overlay the edge-to-edge surface without a jump.
-            if (inputInsetTop != cutoutSafe.top || inputInsetBottom != cutoutSafe.bottom || safeInsetTop != 0 || safeInsetLeft != cutoutSafe.left
+            if (inputInsetTop != cutoutSafe.top || inputInsetBottom != cutoutSafe.bottom || safeInsetLeft != cutoutSafe.left
                     || safeInsetRight != cutoutSafe.right) {
-                safeInsetTop = 0;
                 inputInsetTop=cutoutSafe.top;inputInsetBottom=cutoutSafe.bottom;
                 safeInsetLeft = cutoutSafe.left;
                 safeInsetRight = cutoutSafe.right;
@@ -212,8 +198,6 @@ final class TouchCaptureView extends View {
         switchHandPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         switchHandPaint.setTextAlign(Paint.Align.CENTER);
         switchHandPaint.setTextSize(Math.min(sp(13), dp(15)));
-        topArcStrokePaint.setColor(Color.argb(90, 66, 82, 111));
-        topArcStrokePaint.setStrokeWidth(dp(0.45f));
     }
 
     @Override
@@ -225,6 +209,7 @@ final class TouchCaptureView extends View {
     @Override
     protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
+        background.resize(width, height);
         prepareGeometry(width, height);
         controls.resize(width, height);
         refreshModeGeometry(true);
@@ -234,61 +219,7 @@ final class TouchCaptureView extends View {
     private void prepareGeometry(int width, int height) {
         if (width <= 0 || height <= 0) return;
 
-        backgroundPaint.setShader(new LinearGradient(0f, 0f, width * 0.72f, height,
-                new int[] {Color.rgb(25, 33, 48), Color.rgb(13, 19, 31), Color.rgb(6, 10, 17)},
-                new float[] {0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
-        ambientPaint.setShader(new RadialGradient(width * 0.37f, height * 0.12f,
-                width * 0.72f,
-                new int[] {Color.argb(112, 42, 57, 83), Color.argb(30, 24, 34, 52), Color.TRANSPARENT},
-                new float[] {0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-
-        float topArcX = width * 1.14f;
-        float topArcY = -width * 0.39f;
-        float topArcRadius = width * 0.67f;
-        topArcPaint.setShader(new RadialGradient(width * 0.72f, -width * 0.04f,
-                width * 0.76f,
-                new int[] {Color.rgb(43, 59, 86), Color.rgb(24, 35, 55), Color.rgb(11, 17, 28)},
-                new float[] {0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
-        topArcPaint.setAlpha(205);
-        topArcStrokePaint.setShader(null);
-        topArcStrokePaint.setColor(Color.argb(86, 69, 87, 119));
-
-        bottomBackPaint.setShader(new LinearGradient(0f, height * 0.72f, width * 0.62f, height,
-                Color.rgb(18, 27, 42), Color.rgb(8, 13, 22), Shader.TileMode.CLAMP));
-        bottomBackPaint.setAlpha(170);
-        bottomMiddlePaint.setShader(new LinearGradient(0f, height * 0.83f, width * 0.73f, height,
-                Color.rgb(18, 27, 43), Color.rgb(9, 15, 25), Shader.TileMode.CLAMP));
-        bottomMiddlePaint.setAlpha(145);
-        bottomFrontPaint.setShader(new LinearGradient(0f, height * 0.85f, width * 0.52f, height,
-                Color.rgb(19, 28, 44), Color.rgb(11, 18, 29), Shader.TileMode.CLAMP));
-        bottomFrontPaint.setAlpha(160);
-
-        bottomBackPath.reset();
-        bottomBackPath.moveTo(0f, height * 0.727f);
-        bottomBackPath.cubicTo(width * 0.19f, height * 0.765f,
-                width * 0.13f, height * 0.875f, width * 0.31f, height * 0.914f);
-        bottomBackPath.cubicTo(width * 0.48f, height * 0.953f,
-                width * 0.58f, height * 0.962f, width * 0.72f, height);
-        bottomBackPath.lineTo(0f, height);
-        bottomBackPath.close();
-
-        bottomMiddlePath.reset();
-        bottomMiddlePath.moveTo(0f, height * 0.856f);
-        bottomMiddlePath.cubicTo(width * 0.22f, height * 0.850f,
-                width * 0.36f, height * 0.902f, width * 0.51f, height * 0.953f);
-        bottomMiddlePath.cubicTo(width * 0.57f, height * 0.973f,
-                width * 0.62f, height * 0.988f, width * 0.66f, height);
-        bottomMiddlePath.lineTo(0f, height);
-        bottomMiddlePath.close();
-
-        bottomFrontPath.reset();
-        bottomFrontPath.moveTo(0f, height * 0.861f);
-        bottomFrontPath.cubicTo(width * 0.18f, height * 0.858f,
-                width * 0.35f, height * 0.903f, width * 0.50f, height);
-        bottomFrontPath.lineTo(0f, height);
-        bottomFrontPath.close();
-
-        float top = Math.max(safeInsetTop, dp(5f)) + dp(14.5f);
+        float top = dp(5f) + dp(14.5f);
         statusRadius = dp(19f);
         statusCenterX = safeInsetLeft + dp(24f) + statusRadius;
         statusCenterY = top + dp(25f);
@@ -319,15 +250,7 @@ final class TouchCaptureView extends View {
 
         prepareGearPath(settingsCenterX, settingsCenterY, dp(9.6f), dp(7.3f));
         gearHoleRadius = dp(3.7f);
-
-        topArcGeometryX = topArcX;
-        topArcGeometryY = topArcY;
-        topArcGeometryRadius = topArcRadius;
     }
-
-    private float topArcGeometryX;
-    private float topArcGeometryY;
-    private float topArcGeometryRadius;
 
     private void prepareGearPath(float centerX, float centerY, float outerRadius, float innerRadius) {
         gearPath.reset();
@@ -382,13 +305,7 @@ final class TouchCaptureView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        canvas.drawRect(0f, 0f, getWidth(), getHeight(), backgroundPaint);
-        canvas.drawRect(0f, 0f, getWidth(), getHeight(), ambientPaint);
-        canvas.drawCircle(topArcGeometryX, topArcGeometryY, topArcGeometryRadius, topArcPaint);
-        canvas.drawCircle(topArcGeometryX, topArcGeometryY, topArcGeometryRadius, topArcStrokePaint);
-        canvas.drawPath(bottomBackPath, bottomBackPaint);
-        canvas.drawPath(bottomMiddlePath, bottomMiddlePaint);
-        canvas.drawPath(bottomFrontPath, bottomFrontPaint);
+        background.draw(canvas, getWidth(), getHeight());
 
         canvas.drawCircle(statusCenterX, statusCenterY, statusGlowRadius, statusGlowPaint);
         canvas.drawCircle(statusCenterX, statusCenterY, statusRadius, statusFillPaint);
@@ -437,8 +354,11 @@ final class TouchCaptureView extends View {
     @SuppressLint({"ClickableViewAccessibility", "NewApi"}) // The right-hand View requires API 34.
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {beforeRemoteDown.run();refreshModeGeometry(false);}
         int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            beforeRemoteDown.run();
+            refreshModeGeometry(false);
+        }
         if (controls.editing()) {
             controls.editTouch(event);
             return true;
@@ -447,33 +367,28 @@ final class TouchCaptureView extends View {
         if (action == MotionEvent.ACTION_DOWN) {
             if(reservedContact && event.getDownTime()<=modeDownTime) return true;
             if (event.getPointerCount() != 1) { stopCapture("new_down"); return true; }
-            boolean settings = settingsGesture.onDown(event.getX(), event.getY(), event.getEventTime(),
-                    settingsCenterX, settingsCenterY, settingsRadius);
-            boolean power = powerGesture.onDown(event.getX(), event.getY(), event.getEventTime(),
-                    powerCenterX, powerCenterY, powerRadius);
-            boolean reserved = !settings && !power && ScreenControlRouter.MODE_ID.equals(
-                    ScreenControlRouter.controlAt(event.getX(), event.getY(), controls.rects()));
+            float x = event.getX(), y = event.getY();
+            boolean settings = PowerGestureTracker.inside(x, y, settingsCenterX, settingsCenterY, settingsRadius);
+            boolean power = PowerGestureTracker.inside(x, y, powerCenterX, powerCenterY, powerRadius);
+            String hit = settings || power ? null : ScreenControlRouter.controlAt(x, y, controls.rects());
+            boolean reserved = ScreenControlRouter.MODE_ID.equals(hit);
             // An idle reserved contact must not emit even a safety Neutral or cancel an X/B tap pulse.
             // Replacing a live input owner still follows the existing lifecycle cancellation.
             if (!reserved || (router.owner() != ScreenControlRouter.Owner.NONE && router.owner() != ScreenControlRouter.Owner.MODE)
                     || activePointerId != MotionEvent.INVALID_POINTER_ID) {
                 stopCapture("new_down");
-                settings = settingsGesture.onDown(event.getX(), event.getY(), event.getEventTime(),
-                        settingsCenterX, settingsCenterY, settingsRadius);
-                power = powerGesture.onDown(event.getX(), event.getY(), event.getEventTime(),
-                        powerCenterX, powerCenterY, powerRadius);
             }
-            boolean switchHand = switchHandGesture.onDown(event.getX(), event.getY(), event.getEventTime(),
-                    settingsCenterX, switchHandCenterY, switchHandRadius);
-            ScreenControlRouter.Owner owner = router.down(event.getX(), event.getY(), event.getPointerId(0),
-                    settings, power, switchHand, udpSender.canCapture() && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER,
-                    controls.rects());
+            boolean switchHand = PowerGestureTracker.inside(x, y, settingsCenterX, switchHandCenterY, switchHandRadius);
+            boolean finger = event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER;
+            ScreenControlRouter.Owner owner = router.down(event.getPointerId(0), settings, power, switchHand,
+                    udpSender.canCapture() && finger, hit);
+            if (owner.isTool()) toolGesture.begin(x, y, event.getEventTime());
             reservedContact = owner == ScreenControlRouter.Owner.MODE;
             if (reservedContact) {
                 modeDownTime = event.getDownTime();
-                var down = new TouchSample(event.getX(),event.getY(),event.getEventTimeNanos(),
+                var down = new TouchSample(x, y, event.getEventTimeNanos(),
                         TouchSample.Action.DOWN,event.getPointerId(0),sessionId+1,false);
-                var admission = udpSender.modeDown(down,event.getToolType(0)==MotionEvent.TOOL_TYPE_FINGER);
+                var admission = udpSender.modeDown(down, finger);
                 aimContact = admission == ModeContactStream.Admission.AIM;
                 if (admission != ModeContactStream.Admission.REJECTED)
                     controls.feedback.emit(ScreenControlFeedback.Event.PRESS, ScreenControlFeedback.Style.STRONG_ONE_SHOT);
@@ -513,6 +428,9 @@ final class TouchCaptureView extends View {
                 }
             }
             else if(action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
+                // Android can reuse a pointer ID. A late sample must not select or
+                // release a newer M contact. Explicit cancellation still wins above.
+                if (event.getDownTime() < modeDownTime) return true;
                 udpSender.modeBeginEvent();
                 for(int i=0;i<event.getHistorySize();i++) udpSender.modeSample(event.getHistoricalX(i),event.getHistoricalY(i),action==MotionEvent.ACTION_MOVE);
                 udpSender.modeSample(event.getX(),event.getY(),action==MotionEvent.ACTION_MOVE);
@@ -536,17 +454,15 @@ final class TouchCaptureView extends View {
             return true;
         }
         ScreenControlRouter.Owner owner = router.owner();
-        if (owner == ScreenControlRouter.Owner.SETTINGS || owner == ScreenControlRouter.Owner.POWER ||
-                owner == ScreenControlRouter.Owner.SWITCH_HAND) {
-            boolean power = owner == ScreenControlRouter.Owner.POWER;
-            boolean switchHand = owner == ScreenControlRouter.Owner.SWITCH_HAND;
-            PowerGestureTracker tracker = switchHand ? switchHandGesture : power ? powerGesture : settingsGesture;
+        if (owner.isTool()) {
             for (int i = 0; i < event.getHistorySize(); i++) {
-                tracker.onMove(event.getHistoricalX(i), event.getHistoricalY(i), dp(8));
+                toolGesture.onMove(event.getHistoricalX(i), event.getHistoricalY(i), dp(8));
             }
-            tracker.onMove(event.getX(), event.getY(), dp(8));
+            toolGesture.onMove(event.getX(), event.getY(), dp(8));
             if (action == MotionEvent.ACTION_UP) {
-                boolean activate = tracker.onUp(event.getX(), event.getY(), event.getEventTime(),
+                boolean power = owner == ScreenControlRouter.Owner.POWER;
+                boolean switchHand = owner == ScreenControlRouter.Owner.SWITCH_HAND;
+                boolean activate = toolGesture.onUp(event.getX(), event.getY(), event.getEventTime(),
                         power ? powerCenterX : settingsCenterX,
                         switchHand ? switchHandCenterY : power ? powerCenterY : settingsCenterY,
                         switchHand ? switchHandRadius : power ? powerRadius : settingsRadius, 300);
@@ -586,12 +502,10 @@ final class TouchCaptureView extends View {
         reservedContact = false;
         controls.cancel();
         router.cancel();
-        powerGesture.onCancel();
-        settingsGesture.onCancel();
-        switchHandGesture.onCancel();
+        toolGesture.onCancel();
         if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
             if (!aimContact) udpSender.cancelTouch();
-            logger.logInterruption(sessionId, activePointerId, reason);
+            TouchSampleLogger.logInterruption(sessionId, activePointerId, reason);
             activePointerId = MotionEvent.INVALID_POINTER_ID;
         }
         aimContact=false;

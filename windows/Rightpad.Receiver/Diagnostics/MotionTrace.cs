@@ -52,9 +52,6 @@ internal sealed class MotionTrace : IDisposable
 
     // A trace export is one Runtime run. Switching cadence starts a fresh segment so
     // events from different fixed configurations can never share ambiguous metadata.
-    public void BeginRuntimeRun(long id, MotionMode activeMode)
-        => BeginRuntimeRun(id, MotionModes.FixedConfiguration(activeMode));
-
     public void BeginRuntimeRun(long id, MotionConfiguration activeConfiguration)
     {
         lock (gate)
@@ -90,7 +87,8 @@ internal sealed class MotionTrace : IDisposable
     {
         start = Stopwatch.GetTimestamp();
         allocationStart = GC.GetTotalAllocatedBytes();
-        cpuStart = Process.GetCurrentProcess().TotalProcessorTime;
+        using var process = Process.GetCurrentProcess();
+        cpuStart = process.TotalProcessorTime;
         gcStart[0] = GC.CollectionCount(0);
         gcStart[1] = GC.CollectionCount(1);
         gcStart[2] = GC.CollectionCount(2);
@@ -136,14 +134,14 @@ internal sealed class MotionTrace : IDisposable
             if (frozen) return;
             frozen = true;
             long end = Stopwatch.GetTimestamp(), allocated = GC.GetTotalAllocatedBytes() - allocationStart;
-            double cpuMs = (Process.GetCurrentProcess().TotalProcessorTime - cpuStart).TotalMilliseconds;
+            using var process = Process.GetCurrentProcess();
+            double cpuMs = (process.TotalProcessorTime - cpuStart).TotalMilliseconds;
             int[] collections = [GC.CollectionCount(0) - gcStart[0], GC.CollectionCount(1) - gcStart[1], GC.CollectionCount(2) - gcStart[2]];
             MotionConfiguration exportedConfiguration = configuration;
             MotionMode exportedMode = exportedConfiguration.Mode;
             long exportedRuntimeRunId = runtimeRunId, exportedStart = start;
             bool cinematic = activeProfile == MotionProfile.Cinematic;
             var exportedCz1 = activeCz1;
-            var exportedCadence = activeCz1Cadence;
             bool mr1 = exportedConfiguration.IsDirectReconstruction;
             bool mf1 = exportedConfiguration.IsFiniteCritical && exportedConfiguration.IsEarnedSettle && exportedConfiguration.PeriodMs == 1;
             var segments = profileSegments.Select(p => new
@@ -157,6 +155,8 @@ internal sealed class MotionTrace : IDisposable
                 PlayoutDelayMs = p.Profile == MotionProfile.Cinematic ? 12 : MotionModes.ReconstructionDelayMs(exportedMode),
                 Quantizer = p.Profile == MotionProfile.Cinematic ? "Java-compatible rounding" : MotionModes.QuantizerName(exportedMode)
             }).ToArray();
+            // The initial segment is always present. The last one describes the active profile.
+            var active = segments[^1];
             export = Task.Run(() =>
             {
                 using var writer = new StreamWriter(Path.Combine(directory, "motion.csv"));
@@ -172,14 +172,9 @@ internal sealed class MotionTrace : IDisposable
                     Mode = cinematic ? "C-Z1" : mr1 ? "M-R1" : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(), RuntimeRunId = exportedRuntimeRunId,
                     Frequency = Stopwatch.Frequency, StartQpc = exportedStart, EndQpc = end,
                     ActiveProfile = cinematic ? "C" : "M", ProfileSegments = segments,
-                    Algorithm = cinematic ? CAlgorithm(exportedCz1, exportedCadence) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
-                    Cz1 = cinematic ? exportedCz1 : null,
-                    Cz1Cadence = cinematic ? Cz1Cadences.Label(exportedCadence) : null,
-                    Quantizer = cinematic ? "Java-compatible rounding" : MotionModes.QuantizerName(exportedMode),
+                    active.Algorithm, active.Cz1, active.Cz1Cadence, active.Quantizer,
                     Events = length, Overwritten = overwritten, AllocatedBytes = allocated, ProcessCpuMs = cpuMs,
-                    PeriodMs = cinematic ? Cz1Cadences.PeriodMs(exportedCadence) : MotionModes.PeriodMs(exportedMode),
-                    CadenceHz = cinematic ? Cz1Cadences.Hz(exportedCadence) : 1000 / Math.Max(1, MotionModes.PeriodMs(exportedMode)),
-                    PlayoutDelayMs = cinematic ? 12 : MotionModes.ReconstructionDelayMs(exportedMode),
+                    active.PeriodMs, active.CadenceHz, active.PlayoutDelayMs,
                     BoxcarWindowMs = MotionModes.BoxcarWindowMs(exportedMode), Pid = Environment.ProcessId,
                     GcCollections = collections, LogicalProcessors = Environment.ProcessorCount,
                     TauMs = cinematic ? exportedCz1.TauMs : mr1 ? (double?)null : exportedConfiguration.FiniteCriticalTauMs,

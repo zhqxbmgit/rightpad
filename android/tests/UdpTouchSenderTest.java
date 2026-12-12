@@ -34,11 +34,10 @@ public final class UdpTouchSenderTest {
             socket.setSoTimeout(2000);
             long firstRun;
             try (UdpTouchSender sender = new UdpTouchSender("127.0.0.1", socket.getLocalPort())) {
-                check(sender.getReceiverAddress().equals("127.0.0.1"), "receiver address accessor");
-                check(sender.getReceiverPort() == socket.getLocalPort(), "receiver port accessor");
                 sender.setForeground(true);
                 byte[] heartbeat = receive(socket); check(heartbeat.length == 10 && heartbeat[1] == 4, "immediate heartbeat");
                 firstRun = run(heartbeat);
+                check(firstRun == sender.getSenderRunId(), "configured endpoint received this sender's heartbeat");
                 sender.submit(touch(TouchSample.Action.DOWN));
                 byte[] down = receive(socket); check(sequence(down) == 0 && run(down) == firstRun, "first seq zero / same run");
                 check(Arrays.equals(down, receive(socket)) && Arrays.equals(down, receive(socket)), "DOWN exact triplicate");

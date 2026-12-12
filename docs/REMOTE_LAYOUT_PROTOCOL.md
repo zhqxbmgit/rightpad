@@ -1,5 +1,13 @@
 # Remote screen layout (RPLY v1)
 
+[协议速查](README.md#协议速查) · [手机端](../android/README.md) · [输入边界](INPUT_STATE_TRANSITIONS.md#待验证边界)
+
+**2026-12-12 源码更新，未部署。** [RemoteLayoutBridge](../android/app/src/main/java/com/rightpad/capture/RemoteLayoutBridge.java) 把实际空闲状态交给事务层。收包和矩形发布均不再全局停止采集。恢复期间 B 和普通触摸沿用原归属。M 几何变化时保留原有安全取消。[主机测试](../android/tests/fixtures/layout/RemoteLayoutBridgeTests.java)使用真实桥接代码、模拟时钟和 View，设备操作仍待验收。
+
+Windows [草稿](../windows/Rightpad.Receiver/Layout/RemoteLayoutDraft.cs)与[操作校验](../windows/Rightpad.Receiver/Layout/RemoteLayoutClient.cs)共同核对发送 Run、布局 Epoch、版本、几何编号和 View 尺寸。即使版本和尺寸相同，Run 或 Epoch 改变时也会更新未编辑的草稿。有修改的草稿保留并冻结，点击「刷新手机现状」会用手机返回的实际布局替换它。「保留此布局」和「立即恢复原布局」只针对界面显示的试用事务。点击前若手机已换到另一笔试用，旧点击不会发出操作，需看清新状态后重新选择。
+
+本地保存和远程试用共用 [LayoutCoverage](../android/app/src/main/java/com/rightpad/capture/LayoutCoverage.java)。控件矩形和固定工具外接矩形可以重叠，但合并后不能占满整个 View。该规则只检查是否还有空白区域，不保证剩余区域足够舒适。已有个人文件不会因加载而被重写。
+
 Android owns the formal layout, `files/screen-controls.properties`. Opening the
 Windows Receiver's **布局** page queries actual View pixels, stable IDs and fixed
 tool bounds. Drafts live in the Receiver until the user starts a trial.
@@ -99,8 +107,11 @@ Record: u8 UTF-8 ID length (1..64), u8 label length (0..64), u16 flags (0 editab
 Try carries exactly all registered editable IDs, no tools. Query/Keep/Revert
 carry no records. Snapshot carries actual effective controls plus tool geometry.
 
-Validate version, kind, reserved, flags, bounds, exact length, UTF-8 IDs, duplicate
-IDs, noncurrent run, epoch/base/geometry, exact known-ID completeness, minimum
+Both decoders reject the entire datagram if an ID or label contains malformed
+UTF-8. Empty labels are valid. Lengths count encoded bytes.
+
+Validate version, kind, reserved, flags, bounds, exact length, duplicate IDs,
+noncurrent run, epoch/base/geometry, exact known-ID completeness, minimum
 20 px size, overflow and View containment. Exact rectangle-union coverage must
 leave some mouse surface; no overlap rule, hit-priority change or arbitrary
 reserved corner is introduced. Existing reserved Mode meaning remains unchanged.

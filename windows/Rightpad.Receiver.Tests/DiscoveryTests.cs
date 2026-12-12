@@ -25,7 +25,7 @@ internal static class DiscoveryTests
         {
             async Task<uint> Probe(ulong nonce)
             {
-                await phone.SendAsync(DiscoveryCodec.Discover(nonce), server.LocalEndpoint);
+                await phone.SendAsync(PhonePackets.Discover(nonce), server.LocalEndpoint);
                 var offer = (await phone.ReceiveAsync(cancel.Token)).Buffer;
                 return BinaryPrimitives.ReadUInt32LittleEndian(offer.AsSpan(36));
             }
@@ -136,10 +136,10 @@ internal static class DiscoveryTests
         using var phone = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         try
         {
-            var request = DiscoveryCodec.Discover(71);
+            var request = PhonePackets.Discover(71);
             await phone.SendAsync(request, server.LocalEndpoint);
             var offer = (await phone.ReceiveAsync(cancel.Token)).Buffer;
-            Check(DiscoveryCodec.TryOffer(offer, 71, out var id) && id.SequenceEqual(Id) &&
+            Check(PhonePackets.TryOffer(offer, 71, out var id) && id.SequenceEqual(Id) &&
                 BinaryPrimitives.ReadUInt32LittleEndian(offer.AsSpan(36)) == DiscoveryCodec.LeftLabelCapability,
                 "legacy offer remains valid and advertises optional left label");
             request[5] = 3;
@@ -176,18 +176,18 @@ internal static class DiscoveryTests
     public static void Codec()
     {
         const ulong nonce = 0xFEDCBA9876543210;
-        byte[] discover = DiscoveryCodec.Discover(nonce), offer = DiscoveryCodec.Offer(nonce, Id);
+        byte[] discover = PhonePackets.Discover(nonce), offer = DiscoveryCodec.Offer(nonce, Id);
         Equal(16, discover.Length, "DISCOVER exact size");
         Equal(40, offer.Length, "OFFER exact size");
         Equal("52504144010100001032547698BADCFE", Convert.ToHexString(discover), "golden LE request");
         Check(DiscoveryCodec.TryDiscover(discover, out ulong decoded) && decoded == nonce, "nonce round trip");
-        Check(DiscoveryCodec.TryOffer(offer, nonce, out var id) && id.SequenceEqual(Id), "opaque ID, port, protocol round trip");
+        Check(PhonePackets.TryOffer(offer, nonce, out var id) && id.SequenceEqual(Id), "opaque ID, port, protocol round trip");
         Equal((ushort)50000, BinaryPrimitives.ReadUInt16LittleEndian(offer.AsSpan(32)), "touch port");
-        Check(!DiscoveryCodec.TryOffer(offer, nonce + 1, out _), "nonce mismatch");
+        Check(!PhonePackets.TryOffer(offer, nonce + 1, out _), "nonce mismatch");
         for (int size = 0; size <= 80; size++)
         {
             if (size != 16) Check(!DiscoveryCodec.TryDiscover(discover.Concat(new byte[80]).Take(size).ToArray(), out _), "bad request size");
-            if (size != 40) Check(!DiscoveryCodec.TryOffer(offer.Concat(new byte[80]).Take(size).ToArray(), nonce, out _), "bad offer size");
+            if (size != 40) Check(!PhonePackets.TryOffer(offer.Concat(new byte[80]).Take(size).ToArray(), nonce, out _), "bad offer size");
         }
         foreach (int offset in new[] { 0, 1, 2, 3, 4, 5, 6, 7 })
         {
@@ -197,10 +197,10 @@ internal static class DiscoveryTests
         foreach (int offset in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 32, 33, 34, 35 })
         {
             var invalid = (byte[])offer.Clone(); invalid[offset] ^= 0x80;
-            Check(!DiscoveryCodec.TryOffer(invalid, nonce, out _), "invalid offer field " + offset);
+            Check(!PhonePackets.TryOffer(invalid, nonce, out _), "invalid offer field " + offset);
         }
         offer[39] = 128;
-        Check(DiscoveryCodec.TryOffer(offer, nonce, out _), "unknown capabilities informational");
+        Check(PhonePackets.TryOffer(offer, nonce, out _), "unknown capabilities informational");
     }
     public static async Task Identity()
     {
@@ -240,18 +240,18 @@ internal static class DiscoveryTests
         await RuntimeTests.Until(() => responder.InvalidPackets == 1);
         for (ulong nonce = 0; nonce < 5; nonce++)
         {
-            await client.SendAsync(DiscoveryCodec.Discover(nonce), responder.LocalEndpoint);
+            await client.SendAsync(PhonePackets.Discover(nonce), responder.LocalEndpoint);
             var received = await client.ReceiveAsync(cancel.Token);
-            Check(DiscoveryCodec.TryOffer(received.Buffer, nonce, out var id) && id.SequenceEqual(Id), "valid response / nonce / stable identity");
+            Check(PhonePackets.TryOffer(received.Buffer, nonce, out var id) && id.SequenceEqual(Id), "valid response / nonce / stable identity");
             Equal(responder.LocalEndpoint, received.RemoteEndPoint, "unicast source");
         }
         Equal(5L, responder.OffersSent, "invalid request ignored");
         using (var transient = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
-            await transient.SendAsync(DiscoveryCodec.Discover(900), responder.LocalEndpoint);
+            await transient.SendAsync(PhonePackets.Discover(900), responder.LocalEndpoint);
         await Task.Delay(100); // The phone may close its reply port on pause before an OFFER arrives.
-        await client.SendAsync(DiscoveryCodec.Discover(901), responder.LocalEndpoint);
+        await client.SendAsync(PhonePackets.Discover(901), responder.LocalEndpoint);
         var afterClosedClient = await client.ReceiveAsync(cancel.Token);
-        Check(DiscoveryCodec.TryOffer(afterClosedClient.Buffer, 901, out _), "closed probe source does not stop responder");
+        Check(PhonePackets.TryOffer(afterClosedClient.Buffer, 901, out _), "closed probe source does not stop responder");
         cancel.Cancel();
         await task;
         using var rebound = new UdpClient(responder.LocalEndpoint);
@@ -267,16 +267,16 @@ internal static class DiscoveryTests
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         // Queue a real DISCOVER before running the loop; its reply port is already closed when OFFER is sent.
         using (var dead = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
-            await dead.SendAsync(DiscoveryCodec.Discover(100), responder.LocalEndpoint);
+            await dead.SendAsync(PhonePackets.Discover(100), responder.LocalEndpoint);
         var loop = responder.RunAsync(cancel.Token);
         try
         {
             await log.WaitFor(s => s.StartsWith("discovery_receive_connection_reset:"));
             Check(!loop.IsCompleted && !cancel.IsCancellationRequested, "real receive loop survives kernel ConnectionReset");
             using var second = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-            await second.SendAsync(DiscoveryCodec.Discover(101), responder.LocalEndpoint);
+            await second.SendAsync(PhonePackets.Discover(101), responder.LocalEndpoint);
             var offer = await second.ReceiveAsync(cancel.Token);
-            Check(DiscoveryCodec.TryOffer(offer.Buffer, 101, out var id) && id.SequenceEqual(Id), "new client gets correct OFFER");
+            Check(PhonePackets.TryOffer(offer.Buffer, 101, out var id) && id.SequenceEqual(Id), "new client gets correct OFFER");
             Equal(responder.LocalEndpoint, offer.RemoteEndPoint, "same responder socket remains bound and serves new client");
             Equal(2L, responder.OffersSent, "dead requester did not kill shared responder");
         }
@@ -317,9 +317,9 @@ internal static class DiscoveryTests
             Equal(ReceiverState.Running, runtime.CaptureSnapshot().RuntimeState, "ready");
             using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             using var deadline = new CancellationTokenSource(3000);
-            await client.SendAsync(DiscoveryCodec.Discover(42), runtime.DiscoveryEndpoint!);
+            await client.SendAsync(PhonePackets.Discover(42), runtime.DiscoveryEndpoint!);
             var offer = await client.ReceiveAsync(deadline.Token);
-            Check(DiscoveryCodec.TryOffer(offer.Buffer, 42, out _), "advertised only with touch bound");
+            Check(PhonePackets.TryOffer(offer.Buffer, 42, out _), "advertised only with touch bound");
             await client.SendAsync(PresenceTests.Heartbeat(22), runtime.LocalEndpoint!);
             await RuntimeTests.Until(() => runtime.CaptureSnapshot().HeartbeatPackets == 1);
             Equal(0L, runtime.CaptureSnapshot().InvalidCount, "discovery does not enter touch decoder");

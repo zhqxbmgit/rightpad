@@ -9,6 +9,7 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
     Func<(long X, long Y)> submittedDisplacement, IModeMenuCursor? cursor = null, Action<string>? log = null,
     ModeSession? menus = null)
 {
+    public const byte Type = 11;
     private enum Phase : byte { Idle, Down, Held, End, Up }
     private enum ContactOwner { None, Face, Move, Ring, Custom, DoubleTap, ClimbJump }
     private readonly LeftMove move = new(cursor ?? new WindowsModeMenuCursor(), submittedDisplacement, submit, menus, log);
@@ -27,7 +28,7 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
 
     public bool Receive(ReadOnlySpan<byte> bytes, IPAddress source, long now)
     {
-        if (bytes.Length != 19 || bytes[0] != 2 || bytes[1] != 11 || bytes[18] > (byte)Phase.Up) return false;
+        if (bytes.Length != 19 || bytes[0] != 2 || bytes[1] != Type || bytes[18] > (byte)Phase.Up) return false;
         var phase = (Phase)bytes[18];
         ulong incoming = BinaryPrimitives.ReadUInt64LittleEndian(bytes[2..]);
         uint serial = BinaryPrimitives.ReadUInt32LittleEndian(bytes[10..]);
@@ -102,7 +103,7 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         var purpose = current.LeftPurpose;
         // While the left Ring is open, its confirmation owns this entire contact.
         if (menus?.ConfirmLeftRing(purpose) == true) return ContactOwner.Ring;
-        if (menus?.BeginClimbJump() == true) return ContactOwner.ClimbJump;
+        if (menus?.BeginClimbJump(now) == true) return ContactOwner.ClimbJump;
         if (purpose == LeftPurpose.MOVE)
         {
             if (move.Begin(now, current.LeftMoveOutput, current.LeftMoveSource, current.LeftMoveAppearance))

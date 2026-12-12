@@ -1,11 +1,17 @@
-# Receiver-owned touch mode (2026-10-08)
+# 接收器本地 M/C 选择
+
+[文档目录](README.md) · [运动引擎](MOTION_ENGINE.md) · [C 参数与频率](C_Z1_RECEIVER_PARAMETERS.md)
+
+「运动」页的 M/C 只提交 `touchMode` 字段，保留其他草稿。正常启动读取已保存的选择。检查 Selected、Pending、Active 时以运行快照为准。手机 M 的用途独立，旧的 Android type 7 只作遥测。
+
+## 版本背景
 
 2026-10-17 update: the screen region `rightpad.input.mode` now has an independent
 single-key binding; it still cannot select Motion. Receiver-local M/C authority
 and persistence described here are unchanged. Historical reserved-no-op wording
 below records the earlier stage. See [MODE_CONTROL.md](MODE_CONTROL.md).
 
-Current status (2026-10-16 source audit): Receiver-local selection was deployed
+Delivery status at the 2026-10-16 audit: Receiver-local selection was deployed
 on 2026-10-10; the Android reserved no-op control was deployed with remote layout
 on 2026-10-15. The implementation and deferred-deployment sections below record
 their original 2026-10-08 stage. The historical layout coordinates are test
@@ -69,13 +75,9 @@ clears reconstruction/ledgers and applies the most recent request at safe idle.
 Cross-mode ApplyRequestedProfile clears C velocity/carry. Missed wakes retain
 the original skip/no-catch-up rules. No motion writer, engine or protocol is added.
 
-ResampledMotion's only algorithm-file addition is a locked observation method;
-RequestProfile, ApplyRequestedProfile, interpolation, Tick/Emit, Clear, C servo,
-rounding, history bookkeeping and release behavior are unchanged. C dynamics and
-all quantizer/kernel/clock source files are unchanged. M keeps direct M8, Q0-C,
-1 ms, reconstruction completion and no glide. C keeps C12, 4 ms/250 Hz, tau35,
-damping1, Amax80000, Vmax15000, deceleration120000, thresholds0.5/2, Java rounding,
-successful-submit ledger, natural carry and true glide.
+M-R1 uses direct M8, Q0-C and 1 ms output opportunities. C-Z1 uses C12
+and true glide. Its manually selected 250 Hz or 500 Hz cadence applies at
+safe idle and lasts for this process only. Saved C parameters are separate.
 
 ## Android reserved control and user layout
 

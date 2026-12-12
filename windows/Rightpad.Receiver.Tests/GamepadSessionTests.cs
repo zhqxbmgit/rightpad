@@ -16,6 +16,7 @@ internal static class GamepadSessionTests
         ("gamepad left face disk-first settings round trip", LeftSettings),
         Sync("authority before admission and source correlation", Authority),
         Sync("Neutral/B/Y/A full replacements", Replacements),
+        Sync("climb directions, slide takeover, late refreshes and disconnect", ClimbDirections),
         Sync("duplicate ignored without lease renewal", Duplicate),
         Sync("stale/out of order do not renew lease", Stale),
         Sync("uint32 wrap and ambiguous half range", Wrap),
@@ -49,6 +50,40 @@ internal static class GamepadSessionTests
         }
         public bool Send(uint seq, XboxGamepadState state, double ms, ulong run = 1, IPAddress? ip = null) =>
             Processor.Process(new(run, seq, state), ip ?? Ip, T(ms));
+    }
+    private static void ClimbDirections()
+    {
+        var f = new Fixture();
+        var p = f.Processor;
+        f.Send(1, B, 0);
+        p.SetClimbLayer(true);
+        f.Send(2, Y, 1);
+        Check(p.State == default, "held B cannot turn into climb even on slide takeover");
+        f.Send(3, default, 2);
+        f.Send(4, B, 3);
+        Equal(new XboxGamepadState(LeftThumbX:short.MaxValue), p.State, "right");
+        f.Send(5, Y, 4);
+        Equal(new XboxGamepadState(LeftThumbY:short.MaxValue), p.State, "forward clears X");
+        f.Send(6, default, 5);
+        f.Send(7, A, 6);
+        Equal(new XboxGamepadState(LeftThumbY:short.MinValue), p.State, "back without A");
+        p.SetClimbLayer(false);
+        f.Send(8, A, 7);
+        Check(p.State == default, "exit blocks late refresh");
+        f.Send(9, default, 8);
+        f.Send(10, A, 9);
+        Equal(A, p.State, "fresh base A");
+        f.Send(11, default, 10);
+        p.SetClimbLayer(true);
+        f.Send(12, B, 11);
+        p.UpdatePresence(new(1,0,false,Ip.ToString()));
+        p.SetClimbLayer(false);
+        p.UpdatePresence(new(1,0,true,Ip.ToString()));
+        f.Send(13, B, 12);
+        Check(p.State == default, "same-run reconnect does not resurrect right as B");
+        f.Send(14, default, 13);
+        f.Send(15, B, 14);
+        Equal(B, p.State, "fresh B restored");
     }
     private static void Authority()
     {
@@ -412,6 +447,7 @@ internal static class GamepadSessionTests
     private static async Task SharedJavaPhones(string java, string classes, TouchMode profile)
     {
         var fnCues = new System.Collections.Concurrent.ConcurrentQueue<bool>();
+        var climbCues = new System.Collections.Concurrent.ConcurrentQueue<bool>();
         var native = new Native();
         var mouse = new VirtualHidTests.FakeNative();
         int created = 0;
@@ -428,7 +464,8 @@ internal static class GamepadSessionTests
             { created++; return new LibVirtualHidXboxGamepad(native); }, leftMoveCursor:cursor,
             motionMode: MotionMode.M_R1, useProductMotionSettings: true,
             modeKeyboardFactory: () => keyboard, feedbackPort: feedbackPort,
-            fnSoundFactory: () => new FnLayerSound(play: active => { fnCues.Enqueue(active); return true; }));
+            fnSoundFactory: () => new FnLayerSound(play: active => { fnCues.Enqueue(active); return true; },
+                playClimb: active => { climbCues.Enqueue(active); return true; }));
         try
         {
             try
@@ -436,6 +473,13 @@ internal static class GamepadSessionTests
                 await runtime.StartAsync();
                 await phones.StandardInput.WriteLineAsync(runtime.LocalEndpoint!.Port.ToString());
                 async Task Send(string command) => await phones.StandardInput.WriteLineAsync(command);
+                async Task WaitForMode()
+                {
+                    await Send("mode-ready");
+                    await Send(runtime.ModeSession!.Generation.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    Equal("mode-ready", await phones.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6)),
+                        "Android received the current M generation");
+                }
                 async Task Swipe(string command)
                 {
                     await Send(command);
@@ -677,8 +721,41 @@ internal static class GamepadSessionTests
                 await RuntimeTests.Until(() => fnCues.Count >= 4);
                 Check(fnCues.SequenceEqual(new[] { true, false, true, false }), "exactly one audio cue per accepted FN switch across both Android senders");
                 Console.WriteLine($"PASS {profile}: FN and base via two Android senders, four ordered sound cues, RB tap, both D-pad slides, LB over fire/aim, continuous ordinary click-drag across toggle");
+                settings.Publish(settings.Current with { ModeControl = new(ModeBindingKind.Climb, "toggle"),
+                    LeftCustomEnabled = false, LeftMoveEnabled = true });
+                await WaitForMode();
+                await Send("climb-switch");
+                await RuntimeTests.Until(() => runtime.ModeSession!.ClimbActive);
+                await WaitForMode();
+                async Task ExpectClimb(short x = 0, short y = 0, bool jump = true) => await RuntimeTests.Until(() =>
+                {
+                    lock (native.States) return native.States.Last() == new XboxGamepadState(
+                        jump ? XboxGamepadButtons.A : XboxGamepadButtons.None, LeftThumbX:x, LeftThumbY:y);
+                });
+                await Send("left-down"); await ExpectClimb();
+                await Send("aim-down"); await ExpectClimb(short.MinValue);
+                await Send("aim-up"); await ExpectClimb();
+                await Send("b-hold"); await ExpectClimb(short.MaxValue);
+                await Send("b-lift"); await ExpectClimb();
+                await Send("b-slide-up"); await ExpectClimb(y:short.MaxValue);
+                await Send("b-lift"); await ExpectClimb();
+                await Send("b-slide-down"); await ExpectClimb(y:short.MinValue);
+                await Send("left-up"); await ExpectClimb(y:short.MinValue,jump:false);
+                await Send("b-lift"); await ExpectClimb(jump:false);
+                await Send("left-down"); await ExpectClimb();
+                await Send("aim-down"); await ExpectClimb(short.MinValue);
+                await Send("climb-exit"); await RuntimeTests.Until(() => !runtime.ModeSession!.ClimbActive);
+                await ExpectClimb(jump:false);
+                await Send("left-up");
+                await Send("b-slide-up"); await Expect(XboxGamepadButtons.Y);
+                await Send("b-lift"); await ExpectClimb(jump:false);
+                Check(!runtime.ModeSession!.FnActive && runtime.LeftMoveView == null, "no MOVE or FN leak");
+                await RuntimeTests.Until(() => climbCues.Count >= 2);
+                Check(climbCues.SequenceEqual(new[]{true,false}), "one climb sound per switch, no replay");
+                Console.WriteLine($"PASS {profile}: climb layer with real B hold and slides, M left, independent Samsung A, swipe exit and base Y");
                 settings.Publish(settings.Current with { ModeControl = new(ModeBindingKind.Driving, "toggle"),
                     LeftCustomEnabled = true, LeftMoveEnabled = false, LeftCustomBinding = new(ModeBindingKind.Gamepad, "RT") });
+                await WaitForMode();
                 async Task ExpectSteering(short x) => await RuntimeTests.Until(() =>
                 {
                     lock (native.States) return native.States.Last() == new XboxGamepadState(RightTrigger:255, LeftThumbX:x);
