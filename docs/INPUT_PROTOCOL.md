@@ -20,7 +20,7 @@ While driving, the Receiver queries about every 100 ms. While a toggle is availa
 
 The Receiver handles the climbing switch from a Samsung custom binding, either Ring, an M single binding or an M gesture region. Each transition releases the previous M output and any Samsung climbing key, starts a fresh RPMD generation and advances its configuration revision. During climbing it advertises the existing raw M purpose (wire value 3) and waits for the phone’s geometry and idle synchronization before accepting type 12 input. Exit advertises the saved M purpose.
 
-In the [2026-12-12 source candidate](RECEIVER_UI.md#攀爬层), M DOWN immediately moves left. An upward M stroke of at least 18 dp with greater vertical than horizontal displacement exits the layer. A stationary tap still moves left. The Receiver maps B gestures to right, forward or backward movement and handles Samsung jump presses independently. Ordinary Xiaomi touchpad packets continue along their usual mouse route. The switch state lives in the Receiver session.
+In the [2026-12-12 daily release](RECEIVER_UI.md#攀爬层), M DOWN immediately moves left. An upward M stroke of at least 18 dp with greater vertical than horizontal displacement exits the layer. A stationary tap still moves left. The Receiver maps B gestures to right, forward or backward movement and handles Samsung jump presses independently. Ordinary Xiaomi touchpad packets continue along their usual mouse route. The switch state lives in the Receiver session.
 
 2026-10-23 adds the narrowly scoped ordinary-contact cancellation barrier in
 [TOUCH_CANCELLATION_PROTOCOL.md](TOUCH_CANCELLATION_PROTOCOL.md). Type9 and its

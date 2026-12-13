@@ -96,7 +96,7 @@ DOWN 一次确定接触归属，移出矩形也不转交。Mode 不调用 Touch 
 也没有按网络状况延长保持。维护检查约每 10 ms 及收包时执行，允许调度造成的正向超时，
 不承诺恰好 25.000 ms。前一次短按仍待释放时，下一次 DOWN 暂不确认，由原有重传重试。
 
-**2026-12-12 源码更新，未部署。** 当 Windows 正在重试创建 Xbox 手柄，且尚无设备可提交时，[ModeSession](../windows/Rightpad.Receiver/ModeSession.cs) 对 M 触发的 Xbox 按下仍按序确认接触，记录 `mode_output_skipped`，不保留按住状态。设备恢复后不会补发之前的按键，需抬手再按。实际尝试提交后发生的输出故障仍保留原有保护，不能借启动恢复自动重放。此规则不改变 M 的键盘或鼠标绑定。
+**2026-12-12 日常版。** 当 Windows 正在重试创建 Xbox 手柄，且尚无设备可提交时，[ModeSession](../windows/Rightpad.Receiver/ModeSession.cs) 对 M 触发的 Xbox 按下仍按序确认接触，记录 `mode_output_skipped`，不保留按住状态。设备恢复后不会补发之前的按键，需抬手再按。实际尝试提交后发生的输出故障仍保留原有保护，不能借启动恢复自动重放。此规则不改变 M 的键盘或鼠标绑定。
 
 键盘提交真实 HID 按下/释放，不运行连点、宏或组合键定时器。Windows 仍可能对保持中的
 键产生常规键盘重复；这与应用自行生成多个按压周期不同。Caps/Num/Scroll Lock、

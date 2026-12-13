@@ -64,7 +64,7 @@ flowchart TB
 | M 单键、固定区域、右 Ring | [ModeContactStream](../android/app/src/main/java/com/rightpad/capture/ModeContactStream.java) 同步代次、矩形、接触边沿和区域选择 | [ModeSession](../windows/Rightpad.Receiver/ModeSession.cs) 在接触开始时确定层及绑定。固定区域在正常 UP 提交，菜单由 [ModeMenu](../windows/Rightpad.Receiver/ModeMenu.cs) 选槽 |
 | M 开火跟瞄、攀爬 | 使用带原始采样的 type 12，原 M 矩形内落指，滑出后沿用原接触 | [原始 M 分流](../windows/Rightpad.Receiver/ModeSession.FireAndAim.cs) 将跟瞄送入同一 Motion 路径，或由[攀爬逻辑](../windows/Rightpad.Receiver/ModeSession.Climb.cs) 处理左移和上滑退出。两者共用线上用途值 3 |
 
-[攀爬层候选](RECEIVER_UI.md#攀爬层)沿用手机协议。切入时接收器撤销旧 MOVE 和 FN，M 的同步代次更新。B 仍由手机识别，Windows 把 type 5 的 B、Y、A 映射为左摇杆右、上、下，切层时阻止旧动作续报。三星新接触独立持有跳跃键，普通 M 抬手不释放它。退出时同时撤销三个来源的攀爬输出，保留保存的普通绑定。
+[攀爬层](RECEIVER_UI.md#攀爬层)沿用手机协议。切入时接收器撤销旧 MOVE 和 FN，M 的同步代次更新。B 仍由手机识别，Windows 把 type 5 的 B、Y、A 映射为左摇杆右、上、下，切层时阻止旧动作续报。三星新接触独立持有跳跃键，普通 M 抬手不释放它。退出时同时撤销三个来源的攀爬输出，保留保存的普通绑定。
 
 手机上的 **M 键**与接收器「运动」页的 **M/C 选择**互相独立。原独立 X 区归普通触控板，Xbox X 仍可绑定。具体动作见[屏幕控件](SCREEN_CONTROLS.md)。
 

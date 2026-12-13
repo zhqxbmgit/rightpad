@@ -1,6 +1,6 @@
 # rightpad 新对话交接
 
-文档导航更新于 **2026-12-12**，最近一次日常版交付记录为 **2026-12-09**。新对话先读到「新对话提示词」。本文保留完整历史，按当轮任务选择专题。
+文档导航更新于 **2026-12-12**，最近一次日常版交付记录为 **2026-12-12**。新对话先读到「新对话提示词」。本文保留完整历史，按当轮任务选择专题。
 
 [文档目录](README.md) · [系统架构](ARCHITECTURE.md) · [输入状态与释放](INPUT_STATE_TRANSITIONS.md) · [运行与恢复](OPERATIONS.md) · [验证选择](VERIFICATION.md) · [历史资料](HISTORY.md) · [旧证据路径](HISTORY.md#旧路径与可用性)
 
@@ -12,19 +12,19 @@
 
 ### 2.4 统一接收器与新版左手方案
 
-两部手机运行同一个 rightpad App，共用 Windows「引力船坞」接收器和一只虚拟 Xbox 360 手柄。以下为 12 月 9 日日常版交接状态。
+两部手机运行同一个 rightpad App，共用 Windows「引力船坞」接收器和一只虚拟 Xbox 360 手柄。下表为 12 月 12 日晚升级时的日常版快照，实际键位以现场为准。
 
 | 操作 | 日常行为 |
 |---|---|
 | 三星 MOVE | 按住三星，以 Windows 光标选向，输出 Xbox 左摇杆；松手锁住方向。停车时先停住小米光标，再原地轻点三星。当前外观为 17 号「极光双弧舵」，可选 13／16／17。 |
 | 三星双击 | 300 毫秒内双击切换 FN。左手环形菜单采用「烟晶透镜」，菜单槽位由用户决定。 |
-| 小米普通层与 FN | 12 月 9 日升级时保存的普通层 M 为鼠标左键、按住生效，B 为 Xbox B。FN 层 M 发 LB，B 发 RB，B 上滑／下滑发十字键上／下。[升级时的配置备份](C:/rightpad-artifacts/test-results/20261209-stick-bindings-daily-r3/recovery/backup-20261209-174457-777/settings.json) |
-| 攀爬 | 日常版按住小米 M 左右横移，同时按三星发 Xbox A。12 月 12 日[新攀爬层](RECEIVER_UI.md#攀爬层)已隔离验证，未部署。开关位置由用户决定。 |
+| 小米普通层与 FN | 普通层 M 为左摇杆向上，按住生效。B 为 Xbox B。FN 层 M 发 LB，B 发 RB，B 上滑／下滑发十字键上／下。与三星共用摇杆时见[优先级](INPUT_STATE_TRANSITIONS.md#共享输出) |
+| 攀爬 | [新攀爬层](RECEIVER_UI.md#攀爬层)已部署，升级时未绑定切换入口。进入后 M 左移，B 右移，B 上滑前进、下滑后退，三星独立跳跃 Xbox A。M 上滑退出，按下至退出前会短暂向左 |
 | 摇杆方向绑定 | 「输出按键 → Xbox 360 手柄」在 RT 后提供左右摇杆各自的上、下、左、右，共八项，可选按住生效或按下切换。[日常版下拉框实测](C:/rightpad-artifacts/test-results/20261209-stick-bindings-daily-r3/evidence/daily-picker.json) |
 
 **日常版验收（12 月 9 日）**：Windows 回归 914/914 通过。升级前后，小米各移动光标 406 像素并完成一次左键按下和松开；保存的设置逐字节一致。待按需真人验收的项目有 Steam 重启后的布局载入、《地平线：西之绝境》的跳跃与转视角、该游戏和《瑞奇与叮当：时空跳转》的八向 WASD，以及 M 开火跟瞄手感。[升级记录](C:/rightpad-artifacts/test-results/20261209-stick-bindings-daily-r3/final.json)
 
-**2026-12-12 只读核对。** 本机正式设置文件当时保存的是三星 MOVE、Windows 系统光标选向、Xbox 左摇杆输出、双击切 FN，小米普通层 M 为左摇杆向上、按住生效。两者共用摇杆时见[优先级](INPUT_STATE_TRANSITIONS.md#共享输出)。这是当天的设置快照，实际键位仍按任务现场核对。文档整理没有更新程序或重新验收。用户反馈[审查记录](INPUT_STATE_TRANSITIONS.md#待验证边界)中前五项日常基本遇不到。
+**12 月 12 日 23:22 三端日常版升级通过。** Windows 与两部手机使用提交 [ecf6ca1](https://github.com/zhqxbmgit/rightpad/commit/ecf6ca10383205ebe21fc5caf30fc97191c3c7b4) 的接收器 DLL 和应用 APK。保留原生桥、启动方式、C-Z1 250 Hz、正式设置与手机布局。已验证小米真实光标移动和左键、三星 MOVE 按住与释放。攀爬开关位置由用户决定，未临时改绑，真机攀爬及游戏手感待验收。[本轮验收](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/final.json) · [七项边界](INPUT_STATE_TRANSITIONS.md#待验证边界)
 
 ## 4. 可能中断输入时的恢复要求
 
@@ -55,7 +55,7 @@
 
 ### 8.2 Git 与项目备份
 
-最近记录的三处完整备份为 12 月 4 日的 `rightpad-20261204-192855.zip`，覆盖提交 `f377bbd`。电脑在 `C:\RightpadBackups`，三星和小米各在「内部存储 → Download → Rightpad备份」。12 月 9 日接收器升级另有当轮恢复包。[整项目备份校验文件](C:/RightpadBackups/rightpad-20261204-192855.zip.sha256) · [升级前恢复包](C:/rightpad-artifacts/test-results/20261209-stick-bindings-daily-r3/recovery/backup-20261209-174457-777/)
+12 月 12 日升级前已将 [rightpad-20261212-230412.zip](C:/RightpadBackups/rightpad-20261212-230412.zip) 保存到电脑及三星、小米的「内部存储 → Download → Rightpad备份」。[三处核验](C:/rightpad-artifacts/test-results/20261212-230340-full-backup/evidence/backup-verification.json)通过。Git 历史覆盖提交 `ecf6ca1`，包内接收器与两部手机 APK 为升级前版本。12 月 4 日备份仍保留。[本轮升级恢复包](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/recovery/)
 
 ## 开发历史
 
@@ -72,6 +72,8 @@
 用户启动游戏并验收手感。明确发起对照后，先核对手机、游戏焦点及分工，再按约定倒计时、按住、松开和停车。失焦或断连时结束该轮并释放测试按键。[倒计时实例](#历史记录-33-桌面倒计时游戏对照)
 
 ## 工程与资料入口
+
+**2026-12-12 第 21 项三端部署，第 22 项 Git 与完整备份均已完成。** 下方各轮的「未部署」仅描述当时状态。独立保护在交互桌面核对备份并[布防](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/armed.json)。原接收器 PID 18384 退出，释放两个端口。新进程 PID 26352、守护 PID 21212，接收器只切换一次，旧小米会话自然重连。先升级三星，再升级小米，Windows Runtime RunId 保持 1。[小米新会话](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/new-run.json)和[三星按住与释放](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/left-run.json)均已确认。通过 ADB 在小米触发滑动和点按，空白窗口在切换前、切换后、两机更新后分别测得 336、338、338 像素和一次完整左键。观察 64.5 秒共 58 个快照，鼠标和手柄失败均为零。[保护放行](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/committed.json)后已核对临时任务退出，未触发实际回滚。
 
 **2026-12-12 第 19 项全局复查完成，已隔离验证，未部署。** [收尾报告](CLEANUP_REVIEW.md)汇总了本轮改动、复测和交付边界。普通 UP 在发出前被暂停打断或本地全部发送失败时，按接触身份走既有取消流程。[旧实现六例中四例失败](C:/rightpad-artifacts/test-results/20261212-221738-review/evidence/release-baseline.log)，[候选重复 180 次通过](C:/rightpad-artifacts/test-results/20261212-223200-final/evidence/release-post.log)。Windows [949/949](C:/rightpad-artifacts/test-results/20261212-223200-final/evidence/windows-tests.log)，Android [主机复测](C:/rightpad-artifacts/test-results/20261212-223200-final/evidence/android-jvm.log)与[双手机模拟回环](C:/rightpad-artifacts/test-results/20261212-223200-final/evidence/shared-phone-loopback.log)通过。本次 Git 交付包含复查发现的 4 个新增正式源码、12 个测试文件和 13 份文档，见[提交前的文件清单](C:/rightpad-artifacts/test-results/20261212-223200-final/evidence/file-status.json)。
 
