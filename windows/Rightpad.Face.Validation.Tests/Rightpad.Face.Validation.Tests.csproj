@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rightpad.Face.Core/Rightpad.Face.Core.csproj" />
+    <ProjectReference Include="../Rightpad.Face.Validation/Rightpad.Face.Validation.csproj" />
+  </ItemGroup>
+</Project>

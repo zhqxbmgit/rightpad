@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('NewTask','BuildWindows','TestWindows','BuildNative','TestAndroidJvm','TestRemoteLayoutJava','TestProtocolsJava','Backup')][string]$Action = 'NewTask',
+    [ValidateSet('NewTask','BuildWindows','TestWindows','BuildFaceValidation','TestFaceValidation','BuildNative','TestAndroidJvm','TestRemoteLayoutJava','TestProtocolsJava','Backup')][string]$Action = 'NewTask',
     [string]$Task = ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-development'),
     [string]$ArtifactRoot = '',
     [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
@@ -18,6 +18,10 @@ function Invoke-Recorded([string]$Command, [string[]]$Arguments, [string]$Name) 
 }
 switch ($Action) {
     'NewTask' { $taskDirectory }
+    { $_ -in 'BuildFaceValidation','TestFaceValidation' } {
+        if ($ReuseDeployedNative -or $TestArguments.Count) { throw 'Face validation has no native reuse or receiver test switches.' }
+        & (Join-Path $PSScriptRoot 'FaceValidation.ps1') -Action $Action -Task $Task -ArtifactRoot $root -Configuration $Configuration
+    }
     'BuildWindows' {
         $candidate = Join-Path $taskDirectory "candidate\$Configuration"
         if (Test-Path -LiteralPath $candidate) { throw "Candidate exists; use a fresh task identity: $candidate" }

@@ -1,6 +1,6 @@
 # rightpad 新对话交接
 
-文档导航更新于 **2026-12-12**，最近一次日常版交付记录为 **2026-12-12**。新对话先读到「新对话提示词」。本文保留完整历史，按当轮任务选择专题。
+文档导航更新于 **2026-12-14**，最近一次日常版交付记录为 **2026-12-12**。新对话先读到「新对话提示词」。本文保留完整历史，按当轮任务选择专题。
 
 [文档目录](README.md) · [系统架构](ARCHITECTURE.md) · [输入状态与释放](INPUT_STATE_TRANSITIONS.md) · [运行与恢复](OPERATIONS.md) · [验证选择](VERIFICATION.md) · [历史资料](HISTORY.md) · [旧证据路径](HISTORY.md#旧路径与可用性)
 
@@ -9,6 +9,8 @@
 **无障碍开发目标。** 用户因瘫痪长期卧床，所有软件开发都是为了让自己能无障碍地操作电脑、玩游戏。用户平时佩戴呼吸机口鼻面罩，头部只能轻微抬起，面部运动基本正常。
 
 **小米 14 是用户控制这台 Windows 电脑的唯一方式。** 右手在竖屏小米上用一根手指，在很小的舒适范围内移动光标、单击和转视角。左手用三星，只能在同一块整屏触控区单击、双击和原地按住，无法滑动。开始前看一眼手机连接状态，使用时只看电脑。设置要能只用鼠标左键完成；玩游戏依靠 Steam Input 映射，须保持启用。[长期操作条件](#21-实际操作方式)
+
+**全项目设计原则（2026-12-14）。** [尽量降低使用者的学习成本](USER_PREFERENCES_AND_WORKFLOW.md#功能设计)。常用功能容易上手，操作方式前后一致，精细调节按需提供。
 
 ### 2.4 统一接收器与新版左手方案
 
@@ -72,6 +74,22 @@
 用户启动游戏并验收手感。明确发起对照后，先核对手机、游戏焦点及分工，再按约定倒计时、按住、松开和停车。失焦或断连时结束该轮并释放测试按键。[倒计时实例](#历史记录-33-桌面倒计时游戏对照)
 
 ## 工程与资料入口
+
+**2026-12-14 面部输入 T04 用户已验收，T05 已完成隔离验证，待用户验收，未部署。** [普通设置、校准和退出规则](VERIFICATION.md#面部验证-t05)在[验证会话](../windows/Rightpad.Face.Validation/ValidationWorkspace.cs)中实现。普通参数即时试用，手动保存，校准单独确认。写入失败保留旧版与草稿，校准保存失败且会话仍有效时可在暂停中直接重试。退出只在普通参数有差异时提供保存、放弃、返回。写入期间再编辑则保留新稿，不自动退出。遇未知数据版本不覆盖原记录。仅在同一进程共享内存存储模拟重开，未写个人配置，未验证真实文件和跨进程保存。
+
+[首轮 68/69](C:/rightpad-artifacts/test-results/20261214-123704-722-face-t05-r1/evidence/face-tests.log)发现新记录的值比较引入 System.Collections。核对程序集元数据后，验证窗口对该库只允许 EqualityComparer<T>，并补测校准重试，[第二轮 70/70](C:/rightpad-artifacts/test-results/20261214-123820-585-face-t05-r2/evidence/face-tests.log)。再检查不兼容项筛选和退出等待期间鼠标保护。[最终构建](C:/rightpad-artifacts/test-results/20261214-123935-036-face-t05-r3/evidence/face-build.log)零警告零错误，[回归 71/71](C:/rightpad-artifacts/test-results/20261214-123935-036-face-t05-r3/evidence/face-tests.log)。[候选](C:/rightpad-artifacts/test-results/20261214-123935-036-face-t05-r3/candidate/face-validation/Release/)七项文件哈希核对通过，三张示例渲染与 T04 相同，[依赖](C:/rightpad-artifacts/test-results/20261214-123935-036-face-t05-r3/evidence/face-dependencies.json)和[加载模块](C:/rightpad-artifacts/test-results/20261214-123935-036-face-t05-r3/evidence/face-app-modules.json)未见正式输入通路。仅虚构信号与内存模拟。未开始 T06，五步窗口没有设置或校准入口。
+
+**2026-12-14 面部输入 T03 用户已验收，T04 已完成隔离验证，待用户验收，未部署。** [现行安全释放规则](FACE_ACTIONS.md#t04-安全释放)和[验证方法](VERIFICATION.md#面部验证-t04)。正常放松立即松开。暂时遮挡默认宽限 300 ms，确认换人、丢失目标或设备故障立即清理。面部鼠标左右键各自计时，共用 30 秒上限。任一到期清空全部面部输出，保留手机持有，等新自然状态再触发。用户不会重复绑定或同时按同一个键，内部保留同键保护，不增加操作。Windows「全部松开」已完成核心命令，按钮留到 T06。
+
+[首轮 51/51](C:/rightpad-artifacts/test-results/20261214-122600-257-face-t04-r1/evidence/face-tests.log)。复查后修正持续遮挡在清空后可能再次启动宽限计时的问题，补测持续遮挡、旧回调与关闭。[最终构建](C:/rightpad-artifacts/test-results/20261214-122728-066-face-t04-r2/evidence/face-build.log)零警告零错误，[回归 53/53](C:/rightpad-artifacts/test-results/20261214-122728-066-face-t04-r2/evidence/face-tests.log)。独立调度在窗口线程停顿且无新帧时生效，本次单击、遮挡、鼠标上限、推理超时回调分别晚 12.05、7.23、5.31、0.52 ms。仅为本机单轮观测。[候选](C:/rightpad-artifacts/test-results/20261214-122728-066-face-t04-r2/candidate/face-validation/Release/)三张示例渲染与 T03 一致，[依赖](C:/rightpad-artifacts/test-results/20261214-122728-066-face-t04-r2/evidence/face-dependencies.json)和[进程模块](C:/rightpad-artifacts/test-results/20261214-122728-066-face-t04-r2/evidence/face-app-modules.json)未见正式输入通路。仅虚构数据和内存模拟，未验证真实硬件与游戏。未开始 T05。
+
+**2026-12-14 面部输入 T03 已完成隔离验证，待用户验收，未部署。** [现行动作设计](FACE_ACTIONS.md)和[回归方法](VERIFICATION.md#面部验证-t03)适用于左右眼闭合、双眉抬起、下巴左右移动。取消冷却时间和释放延时，达到释放线立即结束动作。触发计时允许中途回落到两线之间，最终仍需达标。双眼分类和触发延时并行，确认双眼闭合结束单眼按住。单击默认 25 ms，重叠不补发。缺失信号不能视作自然，保留安全释放。用户单独闭一只眼时另一眼可轻微或明显眯起，几乎不会单独眨眼。个人参数和真实识别效果待测。
+
+[首轮 31/31](C:/rightpad-artifacts/test-results/20261214-120244-069-face-t03-r1/evidence/face-tests.log)。[扩测 33/34](C:/rightpad-artifacts/test-results/20261214-120409-594-face-t03-r2/evidence/face-tests.log)复现等待期间主眼回落、另一眼闭合时误沿用主眼计时。修复并补测双向序列及切换锁定后，[最终构建](C:/rightpad-artifacts/test-results/20261214-120506-608-face-t03-r3/evidence/face-build.log)零警告零错误，[回归 36/36](C:/rightpad-artifacts/test-results/20261214-120506-608-face-t03-r3/evidence/face-tests.log)，含 15 种动作组合和 145 个模拟键。[候选](C:/rightpad-artifacts/test-results/20261214-120506-608-face-t03-r3/candidate/face-validation/Release/)仍显示五步示例，三张渲染与 T02 相同，[离屏进程正常退出](C:/rightpad-artifacts/test-results/20261214-120506-608-face-t03-r3/evidence/face-app-modules.json)。仅人工数据和内存模拟。未开始 T04，未做真实硬件或游戏验证。
+
+**2026-12-14 面部输入 T01 用户已验收，T02 完成隔离验证，待用户验收，未部署。** [人工会话与测试规则](VERIFICATION.md#面部验证-t02)接入原五步示例。会话、采集和判定版本分开核对，按取帧、完成推理和心跳各自的时间检查停滞。旧帧、坏值、失效确认不能触发。故障后清空模拟持有，须另开会话。[首轮 18/18](C:/rightpad-artifacts/test-results/20261214-001154-801-face-t02-r1/evidence/face-tests.log)。复查后清除换版时残留的旧观测并保留原健康期限，增加对应回归。[最终构建](C:/rightpad-artifacts/test-results/20261214-001312-544-face-t02-r2/evidence/face-build.log)零警告零错误，[测试 19/19](C:/rightpad-artifacts/test-results/20261214-001312-544-face-t02-r2/evidence/face-tests.log)，[离屏示例正常退出](C:/rightpad-artifacts/test-results/20261214-001312-544-face-t02-r2/evidence/face-app-modules.json)。准备、按住、完成三张渲染与 T01 最终版哈希一致。[T02 示例](C:/rightpad-artifacts/test-results/20261214-001312-544-face-t02-r2/candidate/face-validation/Release/) · [隔离证据](C:/rightpad-artifacts/test-results/20261214-001312-544-face-t02-r2/evidence/)。仅虚构数据和人工时间，未验证真实进程、相机、本人识别、设备或游戏。未开始 T03。
+
+**2026-12-13 面部输入 T01 完成隔离验证，待用户验收，未部署。** [独立入口](DEVELOPMENT_ARTIFACTS.md#面部验证-t01)仅播放虚构左眼信号，模拟 Xbox A 按下一次、保持、松开一次，忽略过期闭眼消息。可中止，关窗清空。未接入摄像头、识别进程、正式接收器或真实输入。[首轮 7/8](C:/rightpad-artifacts/test-results/20261213-235238-717-face-t01/evidence/face-tests.log)，依赖检查漏列编译器使用的标准库，核对类型并修正后[复测 8/8](C:/rightpad-artifacts/test-results/20261213-235344-618-face-t01-r2/evidence/face-tests.log)。调亮播放中按钮文字并加强加载路径核对后，[最终回归 8/8](C:/rightpad-artifacts/test-results/20261213-235457-296-face-t01-r3/evidence/face-tests.log)，[候选进程正常退出](C:/rightpad-artifacts/test-results/20261213-235457-296-face-t01-r3/evidence/face-app-modules.json)。[最终示例](C:/rightpad-artifacts/test-results/20261213-235457-296-face-t01-r3/candidate/face-validation/Release/) · [隔离证据](C:/rightpad-artifacts/test-results/20261213-235457-296-face-t01-r3/evidence/) · [设计及任务顺序](C:/Users/zhq/.codex/visualizations/2026/12/12/01a26afc-3ace-7e53-92f7-6f95ef6fb747/rightpad-face-design-review-20261213-v1.0/12-Delivery.md)。未做真人识别、设备或游戏验证，未开始 T02。
 
 **2026-12-12 第 21 项三端部署，第 22 项 Git 与完整备份均已完成。** 下方各轮的「未部署」仅描述当时状态。独立保护在交互桌面核对备份并[布防](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/armed.json)。原接收器 PID 18384 退出，释放两个端口。新进程 PID 26352、守护 PID 21212，接收器只切换一次，旧小米会话自然重连。先升级三星，再升级小米，Windows Runtime RunId 保持 1。[小米新会话](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/new-run.json)和[三星按住与释放](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/left-run.json)均已确认。通过 ADB 在小米触发滑动和点按，空白窗口在切换前、切换后、两机更新后分别测得 336、338、338 像素和一次完整左键。观察 64.5 秒共 58 个快照，鼠标和手柄失败均为零。[保护放行](C:/rightpad-artifacts/test-results/20261212-2315-unified-daily/committed.json)后已核对临时任务退出，未触发实际回滚。
 

@@ -69,6 +69,22 @@ Set-Location C:\rightpad\android
 .\gradlew.bat "-PRightpadArtifactScope=$task" -I ..\tools\gradle-paths.init.gradle rightpadArtifactPaths
 ```
 
+## 面部验证 T01
+
+T01～T05 共用以下独立入口。使用仓库指定的 SDK 10.0.404。在仓库根目录选一个新任务，两步使用相同的任务名和配置。
+
+```powershell
+$task = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-face-t05'
+& .\tools\Invoke-Development.ps1 -Action BuildFaceValidation -Task $task
+& .\tools\Invoke-Development.ps1 -Action TestFaceValidation -Task $task
+```
+
+[面部专用脚本](../tools/FaceValidation.ps1)只构建 `Rightpad.Face.Core`、`Rightpad.Face.Validation` 和 `Rightpad.Face.Validation.Tests`。使用本地 SDK 和空包源，不调用接收器构建、原生桥、恢复或正式测试。测试先比对本任务清单和程序集，再运行[隔离验证](VERIFICATION.md#面部验证-t01)。
+
+从 `test-results\<任务>\candidate\face-validation\Release\Rightpad.Face.Validation.exe` 直接打开示例窗口。默认无模拟键，点“开始模拟”自动播放，随时可点“中止模拟”或“关闭窗口”。不需要做表情。配置为 Debug 时选对应目录。
+
+窗口保留五步示例。`TestFaceValidation` 验证[人工时间与故障场景](VERIFICATION.md#面部验证-t02)、[五项动作判定](VERIFICATION.md#面部验证-t03)、[安全释放与独立计时](VERIFICATION.md#面部验证-t04)和[模拟保存与退出](VERIFICATION.md#面部验证-t05)，结果写入当前任务的 `evidence/face-tests.log`。T05 在同一进程内复用虚构存储模拟重新打开，不创建个人设置文件。
+
 ## 路径关系和隔离
 
 | 产物 | 默认路径（根目录下） |
