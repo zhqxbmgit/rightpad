@@ -1,8 +1,10 @@
-# 接收器本地 M/C 选择
+# 接收器本地触控模式选择
 
 [文档目录](README.md) · [运动引擎](MOTION_ENGINE.md) · [C 参数与频率](C_Z1_RECEIVER_PARAMETERS.md)
 
-「运动」页的 M/C 只提交 `touchMode` 字段，保留其他草稿。正常启动读取已保存的选择。检查 Selected、Pending、Active 时以运行快照为准。手机 M 的用途独立，旧的 Android type 7 只作遥测。
+「运动」页的四个按钮只提交 `touchMode` 字段，保留其他草稿。正常启动读取已保存的选择。检查 Selected、Pending、Active 时以运行快照为准。手机 M 的用途独立，旧的 Android type 7 只作遥测。
+
+2026-12-22 起，可单击 M 直接模式、C 重量模式、01 适度减惯性原版或 03 稳速跟手。对应保存值依次为 `M_R1`、`C_Z1`、`ReducedInertia`、`SteadyFollow`。成功写盘后发布，当前接触和未结束的运动保持原档，空闲后自动生效。01 和 03 固定 250 Hz，编辑 C-Z1 参数或选择 500 Hz 只影响 C-Z1。旧版本无法识别两种新保存值，回退时使用配套的设置备份。
 
 ## 版本背景
 

@@ -102,10 +102,10 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
             ? $"{Cz1Cadences.Label(s.ActiveCz1Cadence)} ({Cz1Cadences.PeriodMs(s.ActiveCz1Cadence)} ms) → 待切 {Cz1Cadences.Label(pendingCadence)}"
             : $"{Cz1Cadences.Label(s.ActiveCz1Cadence)} ({Cz1Cadences.PeriodMs(s.ActiveCz1Cadence)} ms)";
         bool direct = s.ActiveMotionAlgorithm == MotionModes.Mr1Algorithm;
-        MotionAlgorithm = direct || s.ActiveMotionTauMs > 0 ? s.ActiveMotionAlgorithm : "—";
-        ActiveTau = direct ? "N/A" : s.ActiveMotionTauMs > 0 ? FormattableString.Invariant($"{s.ActiveMotionTauMs:G} ms") : "—";
+        MotionAlgorithm = s.ActiveMotionProfile.IsLake() || direct || s.ActiveMotionTauMs > 0 ? s.ActiveMotionAlgorithm : "—";
+        ActiveTau = direct || s.ActiveMotionProfile.IsLake() ? "N/A" : s.ActiveMotionTauMs > 0 ? FormattableString.Invariant($"{s.ActiveMotionTauMs:G} ms") : "—";
         ActiveSupport = direct || s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "N/A" : s.ActiveMotionSupportMs > 0 ? $"{s.ActiveMotionSupportMs} ms" : "—";
-        ActiveMotionKernel = direct ? MotionModes.Mr1Algorithm : s.ActiveMotionTauMs == 0 ? "—" : s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic
+        ActiveMotionKernel = s.ActiveMotionProfile.IsLake() ? s.ActiveMotionAlgorithm : direct ? MotionModes.Mr1Algorithm : s.ActiveMotionTauMs == 0 ? "—" : s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic
             ? (s.ActiveMotionAlgorithm.Contains("Hz nominal", StringComparison.Ordinal) ? s.ActiveMotionAlgorithm : s.ActiveMotionAlgorithm + " · " + Cz1Cadences.StepDescription(s.ActiveCz1Cadence))
             : $"{s.ActiveMotionAlgorithm} · Tau {s.ActiveMotionTauMs} ms · Support {s.ActiveMotionSupportMs} ms";
     }
@@ -119,8 +119,8 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
             ReceiverState.Running => "Waiting for Android",
             _ => Status
         };
-        MotionProfile = s.MotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "C" : "M";
-        ActiveMotionProfile = s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "C" : "M";
+        MotionProfile = s.MotionProfile.Code();
+        ActiveMotionProfile = s.ActiveMotionProfile.Code();
         NativeOutputCadence = s.NativeOutputCadence;
         RefreshMotion(s);
         Error = s.LastError ?? "";

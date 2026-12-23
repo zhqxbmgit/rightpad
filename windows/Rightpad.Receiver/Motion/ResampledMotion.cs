@@ -6,7 +6,11 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
 {
     public const int PlayoutDelayMs = 12, MExperimentPlayoutDelayMs = 8, Capacity = 4096;
     private readonly int productionPeriodMs;
-    private int ActivePeriodMsLocked => IsC ? cinematic.PeriodMs : productionPeriodMs;
+    private LakeMotion? lake;
+    private System.Numerics.Vector2 previousLake;
+    private bool IsLake => profileEnabled && activeProfile.IsLake();
+    private bool UsesLongDelay => IsC || IsLake;
+    private int ActivePeriodMsLocked => IsLake ? LakeMotion.PeriodMs : IsC ? cinematic.PeriodMs : productionPeriodMs;
     public int PeriodMs { get { lock (gate) return ActivePeriodMsLocked; } }
     private bool IsC => profileEnabled && activeProfile == MotionProfile.Cinematic;
     private readonly ZhqTrackpadDynamics cinematic = new();
@@ -51,7 +55,9 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
             RecordHitchMotionConfigLocked();
         }
     }
-    private HitchMotionKind ActiveHitchMotionLocked => IsC
+    private HitchMotionKind ActiveHitchMotionLocked => IsLake
+        ? (activeProfile == MotionProfile.ReducedInertia ? HitchMotionKind.ReducedInertia : HitchMotionKind.SteadyFollow)
+        : IsC
         ? (cinematic.Cadence == Cz1Cadence.Hz500 ? HitchMotionKind.Cz1_500Hz : HitchMotionKind.Cz1_250Hz)
         : directReconstruction
             ? HitchMotionKind.Mr1
@@ -73,9 +79,29 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     private readonly Func<long> now;
     private readonly long frequency, period;
     private long delay;
-    public int ReconstructionDelayMs { get { lock (gate) return profileEnabled && !IsC ? MExperimentPlayoutDelayMs : PlayoutDelayMs; } }
+    public int ReconstructionDelayMs { get { lock (gate) return profileEnabled && !UsesLongDelay ? MExperimentPlayoutDelayMs : PlayoutDelayMs; } }
     private readonly double sensitivityX, sensitivityY;
     private readonly LiveSensitivity? liveSensitivity;
+    private readonly ViewFeed? viewFeed;
+    private object? contactPermit;
+
+    internal string SensitivityStatus()
+    {
+        static string Pair(SensitivitySnapshot p) => p.X == p.Y ? $"{p.X:0.0##}" : $"横 {p.X:0.0##}  纵 {p.Y:0.0##}";
+        lock (gate)
+        {
+            if (liveSensitivity == null) return "未启用实时灵敏度";
+            var s = liveSensitivity.Settings;
+            bool held = session != null && !settling;
+            var d = viewFeed?.Fresh(s, now(), !held);
+            bool next = d?.Permit != null && (!held || viewFeed!.Fresh(s, now(), true)?.Permit != null);
+            bool game = held ? contactPermit != null && d?.Permit == contactPermit : next;
+            var label = game ? $"游戏视角 {Pair(s.Game)}" : $"普通鼠标 {Pair(s.Normal)}";
+            if (s.Activation != null && (d == null || d.Fault)) return $"识别暂不可用，使用普通鼠标 {Pair(s.Normal)}";
+            return (held ? "当前 · " : "下次落指 · ") + label +
+                (held && !game && next ? $"　下次落指 · 游戏视角 {Pair(s.Game)}" : "");
+        }
+    }
     private SensitivitySnapshot? lastSensitivity;
     private readonly MotionTrace? trace;
     private readonly HitchTraceRecorder? hitchTrace;
@@ -103,6 +129,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         get { lock (gate) return ActiveAlgorithmLocked(); }
     }
     private (MotionProfile Profile, double TauMs, int SupportMs, string Algorithm) ActiveAlgorithmLocked() =>
+        IsLake ? (activeProfile, 0, LakeMotion.SupportMs, LakeMotion.Description(activeProfile)) :
         IsC
             ? (activeProfile, cinematic.Parameters.TauMs, 0, FormattableString.Invariant(
                 $"C-Z1 · Reconstruction 12 ms · zhq-derived servo · Amax {cinematic.Parameters.MaxAcceleration:G} · Vmax {cinematic.Parameters.MaxVelocity:G} · Tau {cinematic.Parameters.TauMs:G} ms · damping {cinematic.Parameters.DampingRatio:G} · Glide {cinematic.Parameters.GlideDeceleration:G} · Java-compatible rounding · true glide"))
@@ -130,8 +157,8 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         trace?.Profile(activeProfile, cinematic.Parameters, cinematic.Cadence);
         RecordHitchMotionConfigLocked();
     }
-    private bool HasPositionFilter => !IsC && !directReconstruction && (boxcar is not null || finiteCritical is not null);
-    private bool MaintainsCausalHistory => !IsC && keepsCausalHistory;
+    private bool HasPositionFilter => !UsesLongDelay && !directReconstruction && (boxcar is not null || finiteCritical is not null);
+    private bool MaintainsCausalHistory => !UsesLongDelay && keepsCausalHistory;
     private long SupportTicks => boxcar?.WindowTicks ?? finiteCritical!.SupportTicks;
     private long integratedAt;
     private double baseX, baseY, integratedX, integratedY;
@@ -180,7 +207,8 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     public ResampledMotion(Action<int, int> output, double sensitivityX = 1, double sensitivityY = 1,
         Func<long>? monotonicNow = null, long? clockFrequency = null, MotionTrace? trace = null, int boxcarWindowMs = 0,
         MotionMode finiteCriticalMode = MotionMode.RESAMPLED_250HZ, MotionConfiguration? configuration = null,
-        LiveSensitivity? liveSensitivity = null, HitchTraceRecorder? hitchTrace = null, long runtimeRun = 0)
+        LiveSensitivity? liveSensitivity = null, HitchTraceRecorder? hitchTrace = null, long runtimeRun = 0,
+        ViewFeed? viewFeed = null)
     {
         this.output = output; now = monotonicNow ?? Stopwatch.GetTimestamp;
         frequency = clockFrequency ?? Stopwatch.Frequency;
@@ -194,6 +222,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         _ = new RawMotionProcessor(sensitivityX, sensitivityY);
         this.sensitivityX = sensitivityX; this.sensitivityY = sensitivityY; this.trace = trace;
         this.liveSensitivity = liveSensitivity;
+        this.viewFeed = viewFeed;
         this.hitchTrace = hitchTrace;
         this.runtimeRun = runtimeRun;
         waitsForPlayout = activeConfiguration.WaitsForPlayout;
@@ -230,7 +259,9 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
             var h = packet.Header;
             if (h.EventType == TouchEventType.Down)
             {
-                if (IsC && (session is null || run == h.SenderRunId))
+                contactPermit = liveSensitivity?.Settings is { Activation: not null } cfg
+                    ? viewFeed?.Fresh(cfg, receivedAt, true)?.Permit : null;
+                if (UsesLongDelay && (session is null || run == h.SenderRunId))
                 {
                     BeginCContact(packet, receivedAt);
                     return;
@@ -257,7 +288,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                     catch { Clear(now(), aborted: true); throw; }
                 }
                 Clear(receivedAt, aborted: true);
-                if (IsC) { BeginCContact(packet, receivedAt); return; }
+                if (UsesLongDelay) { BeginCContact(packet, receivedAt); return; }
                 session = h.SessionId; run = h.SenderRunId;
                 var s = packet.Samples[0]; androidOrigin = lastAndroid = s.TimestampNs;
                 origin = cadenceOrigin = receivedAt; lastPointTime = origin + delay;
@@ -279,7 +310,10 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                 {
                     if (liveSensitivity is not null)
                     {
-                        var sensitivity = liveSensitivity.Current;
+                        var cfg = liveSensitivity.Settings;
+                        if (contactPermit != null && viewFeed?.StillValid(cfg, now, contactPermit) != true)
+                            contactPermit = null;
+                        var sensitivity = contactPermit == null ? cfg.Normal : cfg.Game;
                         sx = sensitivity.X; sy = sensitivity.Y;
                         if (lastSensitivity != sensitivity)
                         {
@@ -301,7 +335,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                 }
                 if (h.EventType == TouchEventType.Up)
                 {
-                    if (IsC)
+                    if (UsesLongDelay)
                     {
                         settling = true; releaseMarker = lastPointTime;
                         ArmClock(receivedAt); Changed?.Invoke(); return;
@@ -413,7 +447,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     private void ArmClock(long receivedAt)
     {
         if (nextDeadline != 0) return;
-        long period = IsC ? frequency / cinematic.CadenceHz : this.period;
+        long period = UsesLongDelay ? frequency * ActivePeriodMsLocked / 1000 : this.period;
         long baseTime = cadenceOrigin + delay;
         nextDeadline = receivedAt < baseTime ? baseTime : baseTime + ((receivedAt - baseTime) / period + 1) * period;
     }
@@ -439,7 +473,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                 if (actualWake < nextDeadline) return;
                 // A wake sampled before another gate owner ran must not rewind F's causal history.
                 if (MaintainsCausalHistory) actualWake = Math.Max(actualWake, integratedAt);
-                long period = IsC ? frequency / cinematic.CadenceHz : this.period;
+                long period = UsesLongDelay ? frequency * ActivePeriodMsLocked / 1000 : this.period;
                 long deadline = nextDeadline, missed = (actualWake - deadline) / period;
                 MissedTicks += missed; TickCount++;
                 nextDeadline = deadline + (missed + 1) * period;
@@ -451,6 +485,18 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                     PeriodMs: activePeriodMs, CadenceHz: activeCadenceHz));
                 trace?.Write(MotionEventKind.Tick, actualWake, deadline, run, session.Value, a: count,
                     b: (lastPointTime - actualWake) * 1000.0 / frequency, count: missed);
+                if (lake is not null)
+                {
+                    // The reference is a 4 ms discrete filter. Advance each scheduled step
+                    // once, bounded to the trial's 250 ms maximum catch-up window.
+                    if (missed > 62) { Clear(actualWake, aborted: true); return; }
+                    for (long i = 0; i <= missed && lake is not null; i++)
+                    {
+                        nextDeadline = deadline + (i + 1) * period;
+                        TickLake(deadline + i * period);
+                    }
+                    return;
+                }
                 long kernelStarted = HasPositionFilter && finiteCritical is not null && trace is not null ? Stopwatch.GetTimestamp() : 0;
                 if (MaintainsCausalHistory) AdvanceHistory(actualWake);
                 while (count > 1 && At(1).Time <= actualWake) { head = (head + 1) % Capacity; count--; }
@@ -526,7 +572,13 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         androidOrigin = lastAndroid = sample.TimestampNs;
         origin = cadenceOrigin = at; lastPointTime = at + delay;
         rawX = sample.X; rawY = sample.Y;
-        cinematic.Down();
+        if (IsLake)
+        {
+            lake = new LakeMotion(activeProfile);
+            previousLake = default;
+            cinematic.Reset();
+        }
+        else cinematic.Down();
         targetX = playedX = baseX = cinematic.Position.X;
         targetY = playedY = baseY = cinematic.Position.Y;
         integratedX = targetX; integratedY = targetY; integratedAt = at;
@@ -535,6 +587,40 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         Append(new(lastPointTime, targetX, targetY));
         nextDeadline = lastPointTime;
         Changed?.Invoke();
+    }
+
+    private void TickLake(long at)
+    {
+        while (count > 1 && At(1).Time <= at) { head = (head + 1) % Capacity; count--; }
+        var left = At(0);
+        System.Numerics.Vector2 current = new((float)left.X, (float)left.Y);
+        if (count > 1 && left.Time < at)
+        {
+            var right = At(1);
+            float f = (float)((double)(at - left.Time) / (right.Time - left.Time));
+            current += (new System.Numerics.Vector2((float)right.X, (float)right.Y) - current) * f;
+        }
+        bool held = releaseMarker is not long up || at < up;
+        var delta = lake!.Step(current - previousLake, held);
+        previousLake = current;
+        baseX = current.X;
+        baseY = current.Y;
+        trace?.Write(MotionEventKind.Position, at, lastPointTime, run, session!.Value,
+            x: baseX, y: baseY, a: targetX - baseX, b: targetY - baseY, count: generation);
+        if (delta.X != 0 || delta.Y != 0)
+        {
+            output(delta.X, delta.Y);
+            outputEvents++; lastOutput = now(); totalX += delta.X; totalY += delta.Y;
+            playedX += delta.X; playedY += delta.Y;
+        }
+        hitchTrace?.Write(new(HitchKind.Output, Stopwatch.GetTimestamp(), RuntimeRun: runtimeRun,
+            SenderRun: run, Session: session!.Value, Dx: delta.X, Dy: delta.Y,
+            QueueDepth: count, Deadline: nextDeadline, Generation: generation,
+            Motion: ActiveHitchMotionLocked, PeriodMs: LakeMotion.PeriodMs, CadenceHz: 250));
+        trace?.Write(MotionEventKind.Logical, at, run: run, session: session!.Value,
+            x: delta.X, y: delta.Y, a: lake.Residual.X, b: lake.Residual.Y, count: generation);
+        if (!held && nextDeadline > releaseMarker!.Value + frequency * LakeMotion.SupportMs / 1000)
+            Clear(at, aborted: false);
     }
 
     private void TickC(double x, double y, long at)
@@ -598,6 +684,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     private void Clear(long at, bool aborted, bool preserveC = false)
     {
         EndStarvation(at);
+        lake = null;
         if (!preserveC) cinematic.Reset();
         releaseMarker = null;
         double distance = Math.Sqrt(Math.Pow(targetX - playedX, 2) + Math.Pow(targetY - playedY, 2));

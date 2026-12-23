@@ -110,7 +110,10 @@
       <StackPanel Orientation="Horizontal" Margin="0,0,24,6"><TextBlock Text="双击间隔" Style="{StaticResource MetricLabel}"/><TextBlock Style="{StaticResource MetricValue}" Text="{Binding Settings.CommittedSettings.LeftDoubleTapIntervalMs, StringFormat='{}{0} ms'}" AutomationProperties.AutomationId="SavedLeftInterval"/></StackPanel>
       <StackPanel Orientation="Horizontal" Margin="0,0,24,6"><TextBlock Text="已选运动模式" Style="{StaticResource MetricLabel}"/>
         <TextBlock><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource MetricValue}">
-          <Setter Property="Text" Value="M-R1"/><Style.Triggers><DataTrigger Binding="{Binding Settings.CommittedSettings.TouchMode}" Value="{x:Static local:TouchMode.C_Z1}"><Setter Property="Text" Value="C-Z1"/></DataTrigger></Style.Triggers>
+          <Setter Property="Text" Value="M-R1"/><Style.Triggers><DataTrigger Binding="{Binding Settings.CommittedSettings.TouchMode}" Value="{x:Static local:TouchMode.C_Z1}"><Setter Property="Text" Value="C-Z1"/></DataTrigger>
+            <DataTrigger Binding="{Binding Settings.CommittedSettings.TouchMode}" Value="{x:Static local:TouchMode.ReducedInertia}"><Setter Property="Text" Value="01 适度减惯性原版"/></DataTrigger>
+            <DataTrigger Binding="{Binding Settings.CommittedSettings.TouchMode}" Value="{x:Static local:TouchMode.SteadyFollow}"><Setter Property="Text" Value="03 稳速跟手"/></DataTrigger>
+          </Style.Triggers>
         </Style></TextBlock.Style></TextBlock></StackPanel>
       <Button Content="刷新电量" AutomationProperties.AutomationId="RefreshPhoneBatteries"
               ToolTip="打开总览时读取两部手机的电量，点击可重新读取" IsEnabled="{Binding CanRefreshBatteries}"

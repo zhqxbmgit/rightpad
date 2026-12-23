@@ -86,7 +86,10 @@ internal static class SettingsTests
         await store.FlushAsync();
         Equal(value, SettingsFileStore.Load(files.PathName).Settings, "round trip");
         using var doc = JsonDocument.Parse(File.ReadAllText(files.PathName));
-        Equal(23, doc.RootElement.EnumerateObject().Count(), "known settings including MOVE appearance");
+        Equal(26, doc.RootElement.EnumerateObject().Count(), "known settings including both gain pairs");
+        Equal(30d,doc.RootElement.GetProperty("gameSensitivityX").GetDouble(),"game X default");
+        Equal(30d,doc.RootElement.GetProperty("gameSensitivityY").GetDouble(),"game Y default");
+        Check(!doc.RootElement.GetProperty("autoSwitchSensitivity").GetBoolean(),"auto switching off by default");
         Equal(25d, doc.RootElement.GetProperty("driving").GetProperty("fullTravelDp").GetDouble(), "default analog travel");
         Equal((int)LeftDoubleTapAction.Ring, doc.RootElement.GetProperty("leftDoubleTapAction").GetInt32(), "default double-tap action");
         Equal((int)LeftMoveOutputMode.XboxLeftStick, doc.RootElement.GetProperty("leftMoveOutput").GetInt32(), "default MOVE output");
@@ -427,7 +430,8 @@ internal static class SettingsTests
             using var saved = JsonDocument.Parse(File.ReadAllText(files.PathName));
             Check(!saved.RootElement.TryGetProperty("motionCadenceHz", out _),
                 $"legacy cadence {legacyCadence} removed on normal save");
-            Equal(23, saved.RootElement.EnumerateObject().Count(), "saved schema includes MOVE appearance");
+            Equal(26, saved.RootElement.EnumerateObject().Count(), "saved schema includes both gain pairs");
+            Check(!saved.RootElement.GetProperty("autoSwitchSensitivity").GetBoolean(),"legacy save stays off");
             Check(!saved.RootElement.GetProperty("leftRing").TryGetProperty("enabled", out _), "legacy save uses the shared Ring settings");
             Equal("M_R1", saved.RootElement.GetProperty("touchMode").GetString(), "legacy cadence cannot restore M-F1");
         }

@@ -84,7 +84,8 @@ internal sealed class NumericField : ObservableModel
     }
     public void Normalize()
     {
-        if (IsEnabled && IsCompleteValid) Text = value.ToString(format, CultureInfo.InvariantCulture);
+        if (IsEnabled && IsCompleteValid)
+            Set(ref text, value.ToString(format, CultureInfo.InvariantCulture), nameof(Text));
     }
     public void Restore()
     {
@@ -96,10 +97,17 @@ internal sealed class NumericField : ObservableModel
         updateDraft(value);
     }
     public void SetEnabled(bool enabled) => IsEnabled = enabled;
+    internal void SyncValue(double next)
+    {
+        value = next;
+        IsCompleteValid = true;
+        Error = "";
+        Set(ref text, value.ToString(format, CultureInfo.InvariantCulture), nameof(Text));
+    }
     public void SetCommitted(double committed) => committedValue = committed;
 }
 
-internal sealed class SettingsViewModel : ObservableModel
+internal sealed partial class SettingsViewModel : ObservableModel
 {
     private readonly RuntimeSettingsStore store;
     private readonly SettingsFileStore file;
@@ -291,7 +299,8 @@ internal sealed class SettingsViewModel : ObservableModel
             x => UpdateDraft(draftSettings with { Driving = draftSettings.Driving with { DeadZoneDp = x } }), Recalculate, 1);
         DrivingFullTravel = new("单侧满舵距离", "dp", draftSettings.Driving.FullTravelDp, DrivingSettings.FullTravelRange, .5, "0.#", false,
             x => UpdateDraft(draftSettings with { Driving = draftSettings.Driving with { FullTravelDp = x } }), Recalculate, 1);
-        fields = [DrivingDeadZone, DrivingFullTravel, SensitivityX, SensitivityY, SmoothingTau, SmoothingSupport,
+        InitializeSensitivity();
+        fields = [DrivingDeadZone, DrivingFullTravel, SensitivityX, SensitivityY, GameX, GameY, normalPair, gamePair, SmoothingTau, SmoothingSupport,
             TapMaxDuration, MovementThreshold, ClickHold, DoubleTapInterval, LeftDoubleTapInterval,
             .. BControl.Fields];
         Cz1 = new(store, file, () => !CanEditSettings, SetSaving, parameters =>
@@ -308,6 +317,7 @@ internal sealed class SettingsViewModel : ObservableModel
         bool drivingChanged = settings.Driving != draftSettings.Driving;
         bool modeChanged = settings.ModeControl != draftSettings.ModeControl;
         draftSettings = settings;
+        if (!split && !AxesEqual) SetSplit(true);
         if (drivingChanged) Changed(nameof(DrivingRangeError));
         if (modeChanged && layoutError is not null)
         {
@@ -318,6 +328,7 @@ internal sealed class SettingsViewModel : ObservableModel
     }
     private void Recalculate()
     {
+        Changed(nameof(CanChangeAxes));
         HasUnsavedChanges = draftSettings != committedSettings ||
             fields.Any(field => !field.IsCompleteValid && field.IsDirty);
         CanSave = CanEditSettings && HasUnsavedChanges && draftSettings.Driving.IsValid && fields.All(field => field.IsCompleteValid) &&
@@ -378,6 +389,11 @@ internal sealed class SettingsViewModel : ObservableModel
             draftSettings = draftSettings with { Cz1 = snapshot.Cz1 };
             SensitivityX.SetCommitted(snapshot.SensitivityX);
             SensitivityY.SetCommitted(snapshot.SensitivityY);
+            GameX.SetCommitted(snapshot.GameSensitivityX);
+            GameY.SetCommitted(snapshot.GameSensitivityY);
+            normalPair.SetCommitted(snapshot.SensitivityX);
+            gamePair.SetCommitted(snapshot.GameSensitivityX);
+            Changed(nameof(SavedSensitivity));
             SmoothingTau.SetCommitted(snapshot.SmoothingTauMs);
             SmoothingSupport.SetCommitted(snapshot.SmoothingSupportMs);
             TapMaxDuration.SetCommitted(snapshot.TapMaxDurationMs);

@@ -7,14 +7,15 @@ internal enum ReceiverPage { Overview, LeftHand, Controls, Motion, Layout, Diagn
 internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel settings, StartupViewModel startup) : ObservableModel
 {
     public ReceiverRuntime Runtime => runtime;
+    private bool LakeActive => Stats.ActiveMotionProfile is "01" or "03";
     private bool CinematicActive => Stats.ActiveMotionProfile == "C";
     private MotionConfiguration? activeConfiguration;
     private Cz1Parameters? activeCz1;
     private Cz1Cadence activeCz1Cadence = Cz1Cadences.Default;
     private bool DirectReconstruction => activeConfiguration?.IsDirectReconstruction == true;
-    public string MotionQuantizerName => CinematicActive ? "quantizer=Java-compatible rounding" : $"quantizer={MotionModes.QuantizerName(runtime.ActiveMotionMode)}";
+    public string MotionQuantizerName => LakeActive || CinematicActive ? "quantizer=Java-compatible rounding" : $"quantizer={MotionModes.QuantizerName(runtime.ActiveMotionMode)}";
     private string CParametersText => (activeCz1 ?? Settings?.CommittedSettings.Cz1 ?? Cz1Parameters.Default).Description;
-    public string MotionModeName => CinematicActive ? $"C-Z1 / Reconstruction 12 ms / zhq-derived servo / {CParametersText} / {Cz1Cadences.StepDescription(activeCz1Cadence)} / true glide" : runtime.ActiveMotionMode switch
+    public string MotionModeName => LakeActive ? Stats.ActiveMotionKernel : CinematicActive ? $"C-Z1 / Reconstruction 12 ms / zhq-derived servo / {CParametersText} / {Cz1Cadences.StepDescription(activeCz1Cadence)} / true glide" : runtime.ActiveMotionMode switch
     {
         MotionMode.M_R1 => MotionModes.Mr1Algorithm,
         MotionMode.RESAMPLED_250HZ_BOXCAR_4MS => "RESAMPLED_250HZ / BOXCAR 4 ms / quantizer=Q0I",
@@ -30,6 +31,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     {
         get
         {
+            if (LakeActive) return Stats.ActiveMotionKernel;
             if (CinematicActive) return $"C-Z1: fixed zhq-derived servo, {CParametersText}. {Cz1Cadences.StepDescription(activeCz1Cadence)} ({Cz1Cadences.SnapDescription(activeCz1Cadence)}), Java-compatible rounding and true glide after the UP playout marker. Cadence and C parameter changes wait for an idle chain; Sensitivity applies after Save.";
             MotionConfiguration configuration = runtime.ActiveMotionConfiguration;
             return runtime.ActiveMotionMode switch
@@ -78,7 +80,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     public string RestartError => restartError;
     public int? ActiveTauMs => DirectReconstruction ? null : activeConfiguration?.FiniteCriticalTauMs;
     public int? ActiveSupportMs => DirectReconstruction ? null : activeConfiguration?.FiniteCriticalSupportMs;
-    public string ActiveMotionText => CinematicActive ? $"Active C-Z1: Reconstruction 12 ms · zhq-derived servo · {CParametersText} · {Cz1Cadences.StepDescription(activeCz1Cadence)} · Java-compatible rounding · true glide" : ActiveTauMs is int tau
+    public string ActiveMotionText => LakeActive ? Stats.ActiveMotionKernel : CinematicActive ? $"Active C-Z1: Reconstruction 12 ms · zhq-derived servo · {CParametersText} · {Cz1Cadences.StepDescription(activeCz1Cadence)} · Java-compatible rounding · true glide" : ActiveTauMs is int tau
         ? $"Active: Tau {tau} ms · Support {ActiveSupportMs} ms" : DirectReconstruction && running ? "Active: " + MotionModes.Mr1Algorithm + " · Tau N/A · Support N/A" : "Active: Receiver stopped";
     public bool RestartRequired => running && !DirectReconstruction && (ActiveTauMs != Settings.CommittedSettings.SmoothingTauMs ||
         ActiveSupportMs != Settings.CommittedSettings.SmoothingSupportMs);
@@ -162,10 +164,12 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         Settings.Cz1.SelectCadence(cadence);
         Refresh();
     }
+    private string sensitivityStatus = "接收器未运行";
+    public string SensitivityStatus => sensitivityStatus;
     public void Refresh()
     {
         var snapshot = runtime.CaptureSnapshot();
-        bool wasCinematic = CinematicActive;
+        string previousProfile = Stats.ActiveMotionProfile;
         Stats.Refresh(snapshot, Stopwatch.GetTimestamp(), CurrentPage == ReceiverPage.Diagnostics);
         if (windowForeground && CurrentPage == ReceiverPage.Overview) UpdateBatteryView();
         if (CurrentPage == ReceiverPage.Controls) Set(ref modeStatus, runtime.ModeStatus, nameof(ModeStatus));
@@ -177,6 +181,8 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         bool wasRunning = running;
         bool wasStarting = starting;
         running = snapshot.RuntimeState == ReceiverState.Running;
+        if (CurrentPage == ReceiverPage.Motion)
+            Set(ref sensitivityStatus, running ? runtime.SensitivityStatus : "接收器未运行", nameof(SensitivityStatus));
         starting = snapshot.RuntimeState == ReceiverState.Starting;
         if (running != wasRunning || starting != wasStarting) { Changed(nameof(ActionText)); Changed(nameof(IsStopped)); }
         Set(ref canToggle, !busy && snapshot.RuntimeState != ReceiverState.Stopping, nameof(CanToggle));
@@ -186,13 +192,18 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         MotionConfiguration? configuration = running ? runtime.ActiveMotionConfiguration : null;
         var nextCz1 = CinematicActive ? parameters?.Active ?? Settings.CommittedSettings.Cz1 : null;
         var nextCadence = cadence?.Active ?? Settings.Cz1.ActiveCadence;
-        bool motionChanged = configuration != activeConfiguration || nextCz1 != activeCz1 ||
+        bool motionChanged = previousProfile != Stats.ActiveMotionProfile || configuration != activeConfiguration || nextCz1 != activeCz1 ||
             (CinematicActive && nextCadence != activeCz1Cadence);
         activeConfiguration = configuration;
         activeCz1 = nextCz1;
         activeCz1Cadence = nextCadence;
         if (motionChanged) Changed(nameof(ActiveMotionText));
-        if (wasCinematic != CinematicActive) Changed(nameof(MotionQuantizerName));
+        if (previousProfile != Stats.ActiveMotionProfile)
+        {
+            Changed(nameof(MotionQuantizerName));
+            Changed(nameof(MotionModeName));
+            Changed(nameof(MotionExplanation));
+        }
     }
     public async Task StartAsync()
     {

@@ -207,6 +207,8 @@ internal static class HitchTraceExport
 
     internal static string FormatMotion(HitchMotionKind motion, ushort periodMs, ushort cadenceHz) => motion switch
     {
+        HitchMotionKind.ReducedInertia => "01 适度减惯性原版 250 Hz (4 ms)",
+        HitchMotionKind.SteadyFollow => "03 稳速跟手 250 Hz (4 ms)",
         HitchMotionKind.Cz1_250Hz => "C-Z1 250 Hz (4 ms)",
         HitchMotionKind.Cz1_500Hz => "C-Z1 500 Hz (2 ms)",
         HitchMotionKind.Mr1 => "M-R1 1000 Hz (1 ms)",

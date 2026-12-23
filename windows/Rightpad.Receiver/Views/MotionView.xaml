@@ -8,21 +8,75 @@
         <Button Content="M — 直接模式" Click="SelectDirect" AutomationProperties.AutomationId="SelectTouchModeM" Margin="0,0,8,0"/>
         <Button Content="C — 重量模式" Click="SelectCinematic" AutomationProperties.AutomationId="SelectTouchModeC"/>
       </WrapPanel>
-      <TextBlock Text="{Binding SelectedTouchModeText}" AutomationProperties.AutomationId="SelectedTouchMode" Margin="0,10,0,0"/>
-      <TextBlock Text="{Binding ActiveTouchModeText}" AutomationProperties.AutomationId="ActiveTouchMode" Margin="0,4,0,0"/>
+      <WrapPanel Margin="0,8,0,0" IsEnabled="{Binding CanSelectTouchMode}">
+        <Button Content="01  适度减惯性原版" Click="SelectReducedInertia" AutomationProperties.AutomationId="SelectTouchMode01" MinHeight="46" MinWidth="156" Margin="0,0,8,4"/>
+        <Button Content="03  稳速跟手" Click="SelectSteadyFollow" AutomationProperties.AutomationId="SelectTouchMode03" MinHeight="46" MinWidth="144" Margin="0,0,0,4"/>
+      </WrapPanel>
+      <TextBlock Text="{Binding SelectedTouchModeText}" TextWrapping="Wrap" AutomationProperties.AutomationId="SelectedTouchMode" Margin="0,10,0,0"/>
+      <TextBlock Text="{Binding ActiveTouchModeText}" TextWrapping="Wrap" AutomationProperties.AutomationId="ActiveTouchMode" Margin="0,4,0,0"/>
       <TextBlock Text="{Binding PendingTouchModeText}" AutomationProperties.AutomationId="PendingTouchMode" TextWrapping="Wrap" Margin="0,4,0,0"/>
       <TextBlock Text="{Binding TouchModeNotice}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,12"/>
       </StackPanel></Border>
       <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Stretch"><StackPanel>
-        <ContentControl Content="灵敏度" Style="{DynamicResource SectionHeading}"/>
-        <local:NumericEditor DataContext="{Binding Settings.SensitivityX}"/>
-        <local:NumericEditor DataContext="{Binding Settings.SensitivityY}"/>
-        <TextBlock Text="保存后，从下一段实际位移起生效。" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
+        <StackPanel.Resources>
+          <BooleanToVisibilityConverter x:Key="ShowIf"/>
+        </StackPanel.Resources>
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="{Binding Settings.SplitAction}" IsEnabled="{Binding Settings.CanChangeAxes}" Click="ToggleAxes" MinHeight="42" AutomationProperties.AutomationId="SensitivitySplit"/>
+          <ContentControl Content="灵敏度" Style="{DynamicResource SectionHeading}"/>
+        </DockPanel>
+        <DockPanel Margin="0,6,0,0" Visibility="{Binding Settings.SplitAxes,Converter={StaticResource ShowIf}}">
+          <Button DockPanel.Dock="Right" Content="纵向同横向" IsEnabled="{Binding Settings.CanEditSettings}" Click="CopyNormal" MinHeight="40"/>
+          <TextBlock Text="普通鼠标" FontWeight="SemiBold"/>
+        </DockPanel>
+        <local:NumericEditor LargeGain="True" DataContext="{Binding Settings.NormalDisplay}"/>
+        <StackPanel Visibility="{Binding Settings.SplitAxes,Converter={StaticResource ShowIf}}">
+          <local:NumericEditor LargeGain="True" DataContext="{Binding Settings.SensitivityY}"/>
+          <DockPanel Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Content="纵向同横向" IsEnabled="{Binding Settings.CanEditSettings}" Click="CopyGame" MinHeight="40"/>
+            <TextBlock Text="游戏视角" FontWeight="SemiBold"/>
+          </DockPanel>
+        </StackPanel>
+        <local:NumericEditor LargeGain="True" DataContext="{Binding Settings.GameDisplay}"/>
+        <StackPanel Visibility="{Binding Settings.SplitAxes,Converter={StaticResource ShowIf}}">
+          <local:NumericEditor LargeGain="True" DataContext="{Binding Settings.GameY}"/>
+        </StackPanel>
+        <CheckBox IsChecked="{Binding Settings.AutoSwitchSensitivity, Mode=TwoWay}" IsEnabled="{Binding Settings.CanEditSettings}"
+                  Foreground="{DynamicResource TextBrush}" FontSize="15" Background="Transparent"
+                  MinHeight="44" Margin="0,5,0,6" Content="自动切换灵敏度" AutomationProperties.AutomationId="AutoSwitchSensitivity">
+          <CheckBox.Template>
+            <ControlTemplate TargetType="CheckBox">
+              <Border x:Name="Switch" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,0">
+                <DockPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="Choice" DockPanel.Dock="Right" Text="关" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/>
+                  <ContentPresenter VerticalAlignment="Center"/>
+                </DockPanel>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="Choice" Property="Text" Value="已开"/>
+                  <Setter TargetName="Choice" Property="Foreground" Value="{DynamicResource GreenBrush}"/>
+                  <Setter TargetName="Switch" Property="BorderBrush" Value="{DynamicResource GreenBrush}"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Switch" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter TargetName="Switch" Property="Opacity" Value="0.6"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </CheckBox.Template>
+        </CheckBox>
+        <TextBlock Text="{Binding SensitivityStatus}" TextWrapping="Wrap" Foreground="{DynamicResource GreenBrush}" FontSize="15" AutomationProperties.AutomationId="SensitivityStatus"/>
+        <TextBlock Text="{Binding Settings.SavedSensitivity}" Visibility="{Binding Settings.HasUnsavedChanges,Converter={StaticResource ShowIf}}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <TextBlock Text="保存后生效。关闭自动切换时只用普通鼠标灵敏度。" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
       </StackPanel></Border>
     </Grid>
     <TextBlock Text="{Binding ActiveMotionText}" AutomationProperties.AutomationId="ActiveMotion" Style="{StaticResource Muted}" Margin="0,8,0,0"/>
     <Border Style="{StaticResource Card}" DataContext="{Binding Settings.Cz1}" Margin="0,12,0,0"><StackPanel MaxWidth="720" HorizontalAlignment="Left">
       <ContentControl Content="C-Z1 模式参数" Style="{DynamicResource SectionHeading}"/>
+      <TextBlock Text="01 和 03 固定使用 250 Hz，不受以下 C-Z1 参数和档位影响。" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6"/>
       <TextBlock Text="C-Z1 输出档位（点击立即请求切换，仅当前进程有效，重开默认 250 Hz，不写入 settings.json）" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,8"/>
       <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanSelectCadence}" Margin="0,0,0,8">
         <Button Content="250 Hz" Click="SelectCz1Cadence250" AutomationProperties.AutomationId="SelectCz1Cadence250" MinWidth="132" MinHeight="38" Padding="18,8" FontSize="15" FontWeight="SemiBold" Margin="0,0,12,0">

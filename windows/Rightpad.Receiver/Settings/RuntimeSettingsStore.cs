@@ -18,13 +18,14 @@ internal sealed class RuntimeSettingsStore
         current.ValidateCore();
         requestedCz1 = current.Cz1;
         Sensitivity = new(current.SensitivityX, current.SensitivityY);
+        Sensitivity.Publish(current);
     }
     public RuntimeSettings Current => Volatile.Read(ref current);
     public void Publish(RuntimeSettings settings)
     {
         settings.ValidateCore();
         var previous = Interlocked.Exchange(ref current, settings);
-        Sensitivity.Publish(settings.SensitivityX, settings.SensitivityY);
+        Sensitivity.Publish(settings);
         // An unrelated Save must not undo a memory-only C Apply.
         if (previous.Cz1 != settings.Cz1) ApplyCz1(settings.Cz1);
         Published?.Invoke();

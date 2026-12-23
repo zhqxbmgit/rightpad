@@ -4,7 +4,10 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args is ["--lake-replay", var binary]) return LakeReplay.Compare(binary);
         if (DailyRecoveryTests.IsFixture) return DailyRecoveryTests.RunFixture();
+        string? viewArchive = args is ["--with-view-archive", var directory] ? directory : null;
+        if (viewArchive != null) args = [];
         if (args.Length == 3 && args[0] == "--protocols-java")
         {
             try { await ProtocolJavaTests.RunAsync(args[1], args[2]); return 0; }
@@ -89,6 +92,7 @@ internal static class Program
             .. Cz1CadenceSwitchTests.Cases,
             .. ReceiverTouchModeTests.Cases,
             .. MotionUiCleanupTests.Cases,
+            .. DualSensitivityTests.Cases,
             .. NormalGuiStartupTests.Cases,
             .. DailyRecoveryTests.Cases,
             .. HitchTraceTests.Cases,
@@ -394,6 +398,8 @@ internal static class Program
             "C panel bindings keyboard and advanced layout contract" or
             "C panel offline WPF render at narrow page width / advanced error layout" or
             "Mode menu WPF render ring at small and scaled viewports").ToArray();
+        if (viewArchive != null)
+            tests = [("dual gain: historical observation archive", Sync(() => DualSensitivityReplay.Run(viewArchive))), .. tests];
         foreach (var test in tests)
         {
             try

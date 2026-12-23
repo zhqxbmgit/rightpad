@@ -7,6 +7,17 @@ namespace Rightpad.Receiver;
 public partial class NumericEditor : UserControl
 {
     public NumericEditor() => InitializeComponent();
+    public bool LargeGain
+    {
+        get => Content is Grid grid && grid.RowDefinitions[0].MinHeight == 44;
+        set
+        {
+            if (Content is not Grid grid) return;
+            grid.RowDefinitions[0].MinHeight = value ? 44 : 36;
+            grid.ColumnDefinitions[2].Width = grid.ColumnDefinitions[3].Width = new GridLength(value ? 48 : 36);
+            grid.ColumnDefinitions[4].Width = new GridLength(value ? 0 : 28);
+        }
+    }
     private NumericField? Field => DataContext as NumericField;
     private void Decrease(object sender, RoutedEventArgs e) => Field?.Step(-1);
     private void Increase(object sender, RoutedEventArgs e) => Field?.Step(1);

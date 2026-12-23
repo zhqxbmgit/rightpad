@@ -18,7 +18,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     Func<TimeSpan, CancellationToken, Task>? mouseStartupDelay = null,
     Func<long>? mouseStartupTimestamp = null, IModeMenuCursor? leftMoveCursor = null,
     Func<IModeKeyboard>? modeKeyboardFactory = null, int feedbackPort = HapticFeedbackCodec.Port,
-    Func<FnLayerSound>? fnSoundFactory = null)
+    Func<FnLayerSound>? fnSoundFactory = null, Func<long,ViewFrame>? viewSample = null)
 {
     internal static readonly TimeSpan MouseStartupRetryInterval = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan MouseStartupRetryWindow = TimeSpan.FromSeconds(120);
@@ -44,6 +44,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     private long nextRunId;
     private int restarting;
     public SensitivitySnapshot ActiveSensitivity => settings.Sensitivity.Current;
+    internal string SensitivityStatus => Volatile.Read(ref current)?.Motion is ResampledMotion motion
+        ? motion.SensitivityStatus() : "接收器未运行";
     public ActiveRuntimeSnapshot? CaptureActiveRuntimeSnapshot()
     {
         var run = Volatile.Read(ref current);
@@ -107,6 +109,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         public readonly GamepadStateMerger GamepadStates = new();
         public GamepadSessionProcessor? GamepadSession;
         public bool GamepadClosed;
+        public long PadStamp = -1, PadRevision;
+        public XboxGamepadState LastMerged;
         public string? GamepadError;
         public long GamepadFailures;
         public bool GamepadCreating;
@@ -132,7 +136,16 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             if ((runtimeState != ReceiverState.Running && !(runtimeState == ReceiverState.Stopping && state == XboxGamepadState.Neutral))
                 || run.Gamepad is null || run.GamepadClosed || run.GamepadError is not null) return false;
             var merged = run.GamepadStates.Update(source, state, drivingAxis);
-            try { return run.Gamepad.SetState(merged); }
+            try
+            {
+                bool changed = merged != run.LastMerged;
+                if (changed) Volatile.Write(ref run.PadStamp, -1);
+                bool ok = run.Gamepad.SetState(merged);
+                run.LastMerged = merged;
+                if (changed) run.PadRevision++;
+                Volatile.Write(ref run.PadStamp, ok && merged.Buttons == 0 ? run.PadRevision : -1);
+                return ok;
+            }
             catch (Exception e)
             {
                 GamepadFailed(run, "set_state", e);
@@ -176,6 +189,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                         // RPST must not stay red after recovery. Never remove runtime output failures.
                         run.GamepadFailures -= run.GamepadStartupFailures;
                         run.GamepadError = null;
+                        Volatile.Write(ref run.PadStamp, ++run.PadRevision);
                     }
                     else if (created.LastError is { } error) run.GamepadError = error;
                     return true;
@@ -338,6 +352,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         {
             if (run.Gamepad is null || run.GamepadClosed) return;
             run.GamepadClosed = true;
+            Volatile.Write(ref run.PadStamp, -1);
             run.GamepadStates.Clear();
             try { run.Gamepad.SetState(XboxGamepadState.Neutral); }
             catch (Exception e) { GamepadFailed(run, "neutralize", e); }
@@ -489,6 +504,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         MotionClock? motionClock = null;
         CancellationTokenRegistration motionCancellation = default;
         MotionSettingsSubscription? motionSettings = null;
+        WindowsViewObserver? observer = null;
+        ViewFeed? viewFeed = null;
         GestureProcessor? gesture = null;
         HapticFeedbackSender? haptics = null;
         UdpReceiver? receiver = null;
@@ -511,6 +528,9 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 Action<int, int> nativeMove = mouse.Move;
                 Action<int, int> move = motionTrace is null ? nativeMove : (x, y) => motionTrace.Move(nativeMove, x, y);
                 bool canonical = MotionModes.UsesCanonicalQuantizer(motionMode);
+                // Injected output tests may opt into observation only with their own synthetic reader.
+                if (UsesLocalTouchMode && (mouseFactory == null || viewSample != null))
+                    viewFeed = new(Stopwatch.Frequency);
                 motion = motionMode switch
                 {
                     MotionMode.RAW => new TouchSessionProcessor(move, initial.SensitivityX, initial.SensitivityY),
@@ -520,7 +540,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                             boxcarWindowMs: MotionModes.BoxcarWindowMs(motionMode),
                             finiteCriticalMode: canonical ? motionMode : MotionMode.RESAMPLED_250HZ,
                             configuration: canonical ? motionConfiguration : null,
-                            liveSensitivity: settings.Sensitivity, hitchTrace: HitchTrace, runtimeRun: run.Id),
+                            liveSensitivity: settings.Sensitivity, hitchTrace: HitchTrace, runtimeRun: run.Id, viewFeed: viewFeed),
                     _ => throw new ArgumentOutOfRangeException(nameof(motionMode))
                 };
                 if (motion is ResampledMotion resampled)
@@ -613,6 +633,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 run.Discovery = new(discoveryEndpoint ?? new(IPAddress.Any, DiscoveryCodec.Port), id, output, flightRecorder,
                     motion is null ? null : () => settings.Current.LeftBeaconLabel, run.Batteries);
             }
+            if (viewFeed != null) observer = new(settings, viewFeed, () => Volatile.Read(ref run.PadStamp), viewSample);
             Volatile.Write(ref run.State, (int)ReceiverState.Running);
             if (recoverGamepad) run.GamepadStartupRetry = Task.Run(() => RecoverStartupGamepadAsync(run));
             run.Started.TrySetResult(true);
@@ -652,6 +673,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             await run.GamepadStartupRetry.ConfigureAwait(false);
             // Join the motion writer before releasing buttons or disposing the shared native device.
             motionSettings?.Dispose();
+            observer?.Dispose();
             motionCancellation.Dispose();
             motionClock?.Dispose();
             if (motionClock?.Failure is { } clockFailure)
@@ -767,7 +789,7 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 SelectedCz1Cadence = running ? kernel.SelectedCz1Cadence : settings.RequestedCz1Cadence,
                 ActiveCz1Cadence = running ? kernel.ActiveCz1Cadence : settings.RequestedCz1Cadence,
                 PendingCz1Cadence = running && kernel.SelectedCz1Cadence != kernel.ActiveCz1Cadence ? kernel.SelectedCz1Cadence : null,
-                MotionModeName = kernel.Active == MotionProfile.Cinematic ? $"{kernel.Algorithm ?? "C-Z1"} · {Cz1Cadences.StepDescription(kernel.ActiveCz1Cadence)}" : run.MotionConfiguration.IsDirectReconstruction ? MotionModes.Mr1Algorithm : kernel.Algorithm?.StartsWith("M-F1", StringComparison.Ordinal) == true ? "M-F1 / Reconstruction 8 ms / " + snapshot.MotionModeName : snapshot.MotionModeName,
+                MotionModeName = kernel.Active.IsLake() ? kernel.Algorithm ?? LakeMotion.Description(kernel.Active) : kernel.Active == MotionProfile.Cinematic ? $"{kernel.Algorithm ?? "C-Z1"} · {Cz1Cadences.StepDescription(kernel.ActiveCz1Cadence)}" : run.MotionConfiguration.IsDirectReconstruction ? MotionModes.Mr1Algorithm : kernel.Algorithm?.StartsWith("M-F1", StringComparison.Ordinal) == true ? "M-F1 / Reconstruction 8 ms / " + snapshot.MotionModeName : snapshot.MotionModeName,
                 GamepadBackend = gamepad?.BackendName ?? (run.GamepadError is null ? "Not created" : LibVirtualHidXboxGamepad.Backend),
                 GamepadDeviceIdentity = gamepad?.DeviceIdentity,
                 GamepadAvailable = snapshot.RuntimeState == ReceiverState.Running && !run.GamepadClosed && run.GamepadError is null && gamepad?.Available == true,

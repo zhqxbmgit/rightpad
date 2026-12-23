@@ -436,7 +436,9 @@ internal static class Cz1ParameterTests
         var xml=XDocument.Load(Path.Combine(source,"Views","MotionView.xaml"));string text=xml.ToString();
         foreach(string binding in new[]{"Amax","Vmax","Tau","Damping","Glide","PositionStop","VelocityStop","ActiveText","SavedText","StatusText"})Check(text.Contains("{Binding "+binding+"}"),"C field bound: "+binding);
         Check(xml.Descendants().Any(e=>e.Name.LocalName=="Expander"&&e.Descendants().Count(x=>x.Name.LocalName=="Cz1ParameterEditor")==2),"stop thresholds in expandable advanced region");
-        Equal(2,xml.Descendants().Count(e=>e.Name.LocalName=="NumericEditor"),"original two sensitivity editors only");
+        Equal(4,xml.Descendants().Count(e=>e.Name.LocalName=="NumericEditor"),"two sensitivity pairs only");
+        Equal(1,xml.Descendants().Count(e=>e.Name.LocalName=="CheckBox" &&
+            ((string?)e.Attribute("IsChecked"))?.Contains("Settings.AutoSwitchSensitivity")==true),"one automatic switching control");
         var editor=XDocument.Load(Path.Combine(source,"Controls","Cz1ParameterEditor.xaml"));Check(editor.Descendants().Any(e=>e.Name.LocalName=="TextBox"),"keyboard numeric input");
         Check(!text.Contains("Restart"),"no restart action");
     }

@@ -17,9 +17,14 @@ internal static class ReceiverTouchModeTests
         ("Receiver mode disk-first GUI Save / failure / unsaved draft isolation", Save),
         ("Receiver GUI M/C actual runtime / restart / type7 / reconnect / device lifetime", Runtime),
         ("Receiver GUI touching and release Pending/Active truth", Pending),
+        ("dual gain: GUI save through observer, loopback Touch and fake HID", DualSensitivity),
         ("Receiver M/C shared raw Touch produces native Mouse / X-B full state unchanged", InputAndXbox),
         ("Receiver mode safe M-R1 to C-Z1 exact old chain / fresh state", () => Boundary(TouchMode.M_R1)),
         ("Receiver mode safe C-Z1 to M-R1 exact glide / fresh state", () => Boundary(TouchMode.C_Z1)),
+        ("Lake reset, interruption, stale generation, H1 and long stall", LakeReset),
+        ("Lake 01 and 03 live loopback, fixed cadence, C-Z1 restored", LakeLoop),
+        ("Lake 01 to C-Z1 finite completion", () => Boundary(TouchMode.ReducedInertia)),
+        ("Lake 03 to C-Z1 finite completion", () => Boundary(TouchMode.SteadyFollow)),
         ("Receiver mode GUI binding / Selected-Pending-Active contract", Markup)
     ];
 
@@ -42,7 +47,7 @@ internal static class ReceiverTouchModeTests
             Check(loaded.Warning is not null, "invalid mode diagnostic");
             Equal((6.0, 5.0, 13, 85), (loaded.Settings.SensitivityX, loaded.Settings.SensitivityY, loaded.Settings.SmoothingTauMs, loaded.Settings.SmoothingSupportMs), "other saved values retained");
         }
-        Check(!(RuntimeSettings.Default with { TouchMode = (TouchMode)99 }).IsProductValid, "only two product modes");
+        Check(!(RuntimeSettings.Default with { TouchMode = (TouchMode)99 }).IsProductValid, "unknown mode rejected");
         Equal(MotionMode.M_R1, Receiver.Program.NormalGuiMotionMode, "no historical ProductionMode reuse");
         return Task.CompletedTask;
     }
@@ -54,7 +59,7 @@ internal static class ReceiverTouchModeTests
         var file = new SettingsFileStore(files.PathName);
         var vm = new SettingsViewModel(store, file);
         vm.SensitivityX.Text = "8";
-        foreach (var mode in new[] { TouchMode.C_Z1, TouchMode.M_R1 })
+        foreach (var mode in new[] { TouchMode.C_Z1, TouchMode.ReducedInertia, TouchMode.SteadyFollow, TouchMode.M_R1 })
         {
             bool sawDurable = false;
             void Published() => sawDurable = SettingsFileStore.Load(files.PathName).Settings == store.Current;
@@ -67,7 +72,7 @@ internal static class ReceiverTouchModeTests
             Equal(8.0, vm.DraftSettings.SensitivityX, "other draft retained without applying");
             Check(vm.HasUnsavedChanges && vm.CanSave, "unrelated draft still dirty");
             using var json = JsonDocument.Parse(File.ReadAllText(files.PathName));
-            Equal(mode.ToString(), json.RootElement.GetProperty("touchMode").GetString(), "explicit M_R1/C_Z1 JSON identity");
+            Equal(mode.ToString(), json.RootElement.GetProperty("touchMode").GetString(), "explicit product JSON identity");
         }
         Check(await vm.SaveAsync(), "subsequent ordinary Settings Save");
         Equal(TouchMode.M_R1, store.Current.TouchMode, "ordinary Save cannot revert selected mode");
@@ -116,13 +121,13 @@ internal static class ReceiverTouchModeTests
         public readonly FakePad Pad = new();
         public readonly VirtualHidTests.FakeNative Mouse = new();
         public int MouseCreates, PadCreates;
-        public Harness(TouchMode mode)
+        public Harness(TouchMode mode, Func<long,ViewFrame>? viewSample=null)
         {
             Store = new(RuntimeSettings.Default with { TouchMode = mode, SensitivityX = 1, SensitivityY = 1 });
             File = new(Files.PathName);
             R = new(Store, TextWriter.Null, MouseBackend.VirtualHid, new(IPAddress.Loopback, 0),
                 () => { MouseCreates++; return new LibVirtualHidMouseOutput(Mouse); }, motionMode: MotionMode.M_R1,
-                useProductMotionSettings: true, gamepadFactory: () => { PadCreates++; return Pad; });
+                useProductMotionSettings: true, gamepadFactory: () => { PadCreates++; return Pad; }, viewSample:viewSample);
             Gui = new(R, new(Store, File), new(new(new StartupMemory(), @"C:\rightpad\fake.exe")));
         }
         public async Task Send(byte[] bytes) => await Sender.SendAsync(bytes, R.LocalEndpoint!);
@@ -144,15 +149,54 @@ internal static class ReceiverTouchModeTests
         Equal(mode, s.SelectedTouchMode, "local selection"); Equal((TouchMode?)mode, s.ActiveTouchMode, "actual runtime mode");
         Check(s.PendingTouchMode is null, "idle has no pending request");
         Equal(TouchModes.Profile(mode), s.ActiveMotionProfile, "actual engine profile");
-        Check(h.Gui.SelectedTouchModeText.Contains(mode == TouchMode.C_Z1 ? "C-Z1" : "M-R1")
-            && h.Gui.ActiveTouchModeText.Contains(mode == TouchMode.C_Z1 ? "C-Z1" : "M-R1"), "GUI projection matches runtime");
-        if (mode == TouchMode.C_Z1) { Equal(35, s.ActiveMotionTauMs, "real C servo tau"); Equal("250 Hz", s.NativeOutputCadence, "real C step cadence"); }
+        Check(h.Gui.SelectedTouchModeText.Contains(TouchModes.Label(mode))
+            && h.Gui.ActiveTouchModeText.Contains(TouchModes.Label(mode)), "GUI projection matches runtime");
+        if (TouchModes.Profile(mode).IsLake())
+        {
+            Equal("250 Hz", s.NativeOutputCadence, "fixed lake step");
+            Check(s.MotionModeName.StartsWith(TouchModes.Label(mode)) &&
+                h.Gui.ActiveMotionText == s.ActiveMotionAlgorithm, "lake algorithm projection");
+        }
+        else if (mode == TouchMode.C_Z1) { Equal(35, s.ActiveMotionTauMs, "real C servo tau"); Equal("250 Hz", s.NativeOutputCadence, "real C step cadence"); }
         else { Equal(MotionModes.Mr1Algorithm, s.ActiveMotionAlgorithm, "real direct M-R1 algorithm"); Equal("1000 Hz", s.NativeOutputCadence, "real M opportunities"); }
+    }
+    private static async Task DualSensitivity()
+    {
+        int reads=0, menu=0;
+        ViewWindow window = new(1,2,3,new(40,40,840,640),new(0,0,1920,1080));
+        ViewFrame Read(long start)
+        {
+            bool visible=Interlocked.Increment(ref reads)<=5 || Volatile.Read(ref menu)!=0;
+            return new(start,Stopwatch.GetTimestamp(),window,visible ? PointerArea.Free : PointerArea.Client,visible,0,0);
+        }
+        await using var h=new Harness(TouchMode.M_R1,Read);
+        await h.Gui.StartAsync();
+        var vm=h.Gui.Settings;
+        vm.GameDisplay.Text="3.0";
+        vm.AutoSwitchSensitivity=true;
+        await h.Send(PresenceTests.Heartbeat(1));
+        await RuntimeTests.Until(()=>h.R.CaptureSnapshot().Presence?.Connected==true);
+        Equal(0,Volatile.Read(ref reads),"draft does not arm observation");
+        Check(await vm.SaveAsync(),"save through GUI");
+        await RuntimeTests.Until(()=>h.R.SensitivityStatus.Contains("下次落指 · 游戏视角"));
+        await h.Send(PresenceTests.Touch(1,TouchEventType.Down,0));
+        await h.Send(PresenceTests.Touch(1,TouchEventType.Move,1,10,4_000_000));
+        int Total() => h.Mouse.Events.Sum(e=>e.X);
+        await RuntimeTests.Until(()=>Total()==30);
+        Volatile.Write(ref menu,1);
+        await RuntimeTests.Until(()=>h.R.SensitivityStatus.Contains("当前 · 普通鼠标"));
+        await h.Send(PresenceTests.Touch(1,TouchEventType.Up,2,11,8_000_000));
+        await RuntimeTests.Until(()=>Total()==31 && h.R.CaptureSnapshot().ActiveTouchSessionId<0);
+        Equal(1,h.MouseCreates,"live switching keeps fake HID");
+        Equal(1,h.PadCreates,"live switching keeps fake Xbox");
+        vm.AutoSwitchSensitivity=false;
+        Check(await vm.SaveAsync(),"disable by save");
+        Check(h.R.SensitivityStatus.Contains("普通鼠标"),"ordinary after disable");
     }
     private static async Task Runtime()
     {
         await using var h = new Harness(TouchMode.M_R1); await h.Gui.StartAsync();
-        foreach (var mode in new[] { TouchMode.C_Z1, TouchMode.M_R1 })
+        foreach (var mode in new[] { TouchMode.C_Z1, TouchMode.ReducedInertia, TouchMode.SteadyFollow, TouchMode.M_R1 })
         {
             int mouseCreates = h.MouseCreates, padCreates = h.PadCreates;
             Check(await h.Gui.SelectTouchModeAsync(mode), "GUI mode click"); Actual(h, mode);
@@ -200,7 +244,7 @@ internal static class ReceiverTouchModeTests
     }
     private static async Task InputAndXbox()
     {
-        foreach(var mode in new[]{TouchMode.M_R1,TouchMode.C_Z1})
+        foreach(var mode in Enum.GetValues<TouchMode>())
         {
             await using var h=new Harness(mode); await h.Gui.StartAsync();
             await h.Send(PresenceTests.Heartbeat(1));
@@ -223,7 +267,8 @@ internal static class ReceiverTouchModeTests
             }
             Equal(1,h.MouseCreates,"input channels retain Mouse device"); Equal(1,h.PadCreates,"input channels retain Xbox device");
             Equal(0L,h.R.CaptureSnapshot().GamepadFailures,"no Gamepad failures");
-            await Task.Delay(180);
+            // M/C keep their original deadline. 01/03 use 100 fixed 4 ms taps.
+            await Task.Delay(TouchModes.Profile(mode).IsLake() ? LakeMotion.SupportMs + 40 : 180);
             long finished=h.R.CaptureSnapshot().MotionOutputEvents;
             await Task.Delay(25);
             Equal(finished,h.R.CaptureSnapshot().MotionOutputEvents,"released finite input parks without persistent drift");
@@ -267,6 +312,78 @@ internal static class ReceiverTouchModeTests
         Equal(count,changed.Count,"no persistent drift after completion");
         return Task.CompletedTask;
     }
+    private static Task LakeReset()
+    {
+        foreach (var profile in new[] { MotionProfile.ReducedInertia, MotionProfile.SteadyFollow })
+        {
+            long now = 100_000;
+            var h1 = new HitchTraceRecorder(512);
+            using var engine = new ResampledMotion((_, _) => { }, monotonicNow: () => now, clockFrequency: 1_000_000,
+                finiteCriticalMode: MotionMode.M_R1, hitchTrace: h1);
+            engine.RequestProfile(profile);
+            void Touch(TouchEventType e, uint id, int ms, float x)
+            {
+                now = 100_000 + ms * 1000L;
+                engine.Process(new(new(2, e, 1, id, (uint)ms, 1), [new((ulong)ms * 1_000_000, x, 0)]));
+            }
+            Touch(TouchEventType.Down, 1, 0, 10);
+            Touch(TouchEventType.Move, 1, 8, 100);
+            var gen = engine.Schedule.Generation;
+            engine.Tick(now = 120_000, gen);
+            Check(engine.OutputEvents > 0 && engine.MissedTicks == 2, "fixed catch-up steps");
+            Touch(TouchEventType.Up, 1, 24, 100);
+            Touch(TouchEventType.Down, 2, 32, 400);
+            var events = engine.OutputEvents;
+            engine.Tick(now = 160_000, gen);
+            engine.Tick(now, engine.Schedule.Generation);
+            Equal(events, engine.OutputEvents, "no inherited tail");
+            var expected = profile == MotionProfile.SteadyFollow ? HitchMotionKind.SteadyFollow : HitchMotionKind.ReducedInertia;
+            var records = h1.Snapshot().Records.Where(x => x.Kind is HitchKind.Tick or HitchKind.Output).ToArray();
+            Check(records.Length > 3 && records.All(x => x.Motion == expected && x.PeriodMs == 4 && x.CadenceHz == 250), "H1 profile");
+            engine.Tick(now = 500_000, engine.Schedule.Generation);
+            Check(engine.Schedule.Deadline == null && engine.OutputEvents == events, "long stall aborts without burst");
+            Touch(TouchEventType.Down, 3, 500, 20);
+            Touch(TouchEventType.Move, 3, 508, 120);
+            engine.Reset();
+            engine.Tick(now = 620_000, engine.Schedule.Generation);
+            Equal(events, engine.OutputEvents, "cancel discards pending movement");
+            Touch(TouchEventType.Down, 4, 700, 0);
+            Touch(TouchEventType.Move, 4, 708, 100);
+            Touch(TouchEventType.Up, 4, 716, 100);
+            for (int ms = 712; ms < 1128; ms += 4)
+                engine.Tick(now = 100_000 + ms * 1000L, engine.Schedule.Generation);
+            Check(engine.Schedule.Deadline is not null, "reference tail still scheduled");
+            engine.Tick(now = 1_228_000, engine.Schedule.Generation);
+            Check(engine.Schedule.Deadline is null, "finite tail ends exactly 400 ms after release marker");
+        }
+        return Task.CompletedTask;
+    }
+    private static async Task LakeLoop()
+    {
+        await using var h = new Harness(TouchMode.C_Z1);
+        await h.Gui.StartAsync();
+        var id = h.R.CaptureSnapshot().RunId;
+        h.Store.RequestCz1Cadence(Cz1Cadence.Hz500);
+        await h.Send(PresenceTests.Heartbeat(1));
+        await RuntimeTests.Until(() => h.R.CaptureSnapshot().Presence?.Connected == true);
+        uint sid = 0, seq = 0;
+        foreach (var mode in new[] { TouchMode.SteadyFollow, TouchMode.ReducedInertia, TouchMode.SteadyFollow })
+        {
+            Check(await h.Gui.SelectTouchModeAsync(mode), "select on live runtime");
+            Actual(h, mode);
+            var before = h.R.CaptureSnapshot().MotionOutputEvents;
+            await h.Send(PacketDecoderTests.Encode(TouchEventType.Down, ++sid, seq++, new TouchSample(0, 0, 0)));
+            await h.Send(PacketDecoderTests.Encode(TouchEventType.Move, sid, seq++, new TouchSample(8_000_000, 100, 0)));
+            await RuntimeTests.Until(() => h.R.CaptureSnapshot().MotionOutputEvents > before + 3);
+            Check(await h.Gui.SelectTouchModeAsync(TouchMode.C_Z1), "save while held");
+            Equal((TouchMode?)TouchMode.C_Z1, h.R.CaptureSnapshot().PendingTouchMode, "busy chain");
+            await h.Send(PacketDecoderTests.Encode(TouchEventType.Up, sid, seq++, new TouchSample(24_000_000, 100, 0)));
+            await RuntimeTests.Until(() => h.R.CaptureSnapshot().ActiveTouchMode == TouchMode.C_Z1);
+            Equal("500 Hz", h.R.CaptureSnapshot().NativeOutputCadence, "C-Z1 cadence restored");
+            Equal(id, h.R.CaptureSnapshot().RunId, "no runtime restart");
+            Equal(1, h.MouseCreates, "same fake mouse");
+        }
+    }
     private static Task Markup()
     {
         var xml=XDocument.Load(Path.Combine(TestPaths.SourceRoot,"windows","Rightpad.Receiver","Views","MotionView.xaml"));
@@ -274,6 +391,8 @@ internal static class ReceiverTouchModeTests
         foreach(string binding in new[]{"SelectedTouchModeText","ActiveTouchModeText","PendingTouchModeText","CanSelectTouchMode"})
             Check(markup.Contains("{Binding "+binding+"}"),"actual binding "+binding);
         Check(xml.Descendants().Any(x=>(string?)x.Attribute("Click")=="SelectDirect") && xml.Descendants().Any(x=>(string?)x.Attribute("Click")=="SelectCinematic"),"both direct click handlers");
+        foreach (string handler in new[] { "SelectReducedInertia", "SelectSteadyFollow" })
+            Check(xml.Descendants().Any(x => (string?)x.Attribute("Click") == handler), handler);
         return Task.CompletedTask;
     }
 }

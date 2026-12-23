@@ -19,8 +19,9 @@ internal static class MotionUiCleanupTests
         var motion = XDocument.Load(Path.Combine(receiver, "Views", "MotionView.xaml"));
         var editors = motion.Descendants().Where(e => e.Name.LocalName == "NumericEditor")
             .Select(e => (string?)e.Attribute("DataContext")).ToArray();
-        Check(editors.SequenceEqual(new[] { "{Binding Settings.SensitivityX}", "{Binding Settings.SensitivityY}" }),
-            "normal Motion editors retain both sensitivities and exclude Tau/Support entirely");
+        Check(editors.SequenceEqual(new[] { "{Binding Settings.NormalDisplay}", "{Binding Settings.SensitivityY}",
+            "{Binding Settings.GameDisplay}", "{Binding Settings.GameY}" }),
+            "only normal and game sensitivity editors, with separate axes when expanded");
         string markup = motion.ToString();
         foreach (string obsolete in new[] { "Smoothing Tau", "SmoothingTau", "SmoothingSupport", "SavedMotionText", "RestartRequiredText", "require a Receiver restart", "Current baseline:", "12 ms playout" })
             Check(!markup.Contains(obsolete), "no obsolete normal-user control or advice: " + obsolete);

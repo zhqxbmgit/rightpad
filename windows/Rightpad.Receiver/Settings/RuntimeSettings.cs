@@ -68,6 +68,9 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
     int SmoothingSupportMs = RuntimeSettings.DefaultSmoothingSupportMs)
 {
     public TouchMode TouchMode { get; init; } = TouchMode.M_R1;
+    public double GameSensitivityX { get; init; } = 30;
+    public double GameSensitivityY { get; init; } = 30;
+    public bool AutoSwitchSensitivity { get; init; }
     public Cz1Parameters Cz1 { get; init; } = Cz1Parameters.Default;
     public VirtualControlsSettings Controls { get; init; } = VirtualControlsSettings.Default;
     public ModeBinding ModeControl { get; init; } = new();
@@ -114,13 +117,15 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
         ModeControl?.IsValid == true && TouchModes.IsValid(TouchMode) && Cz1?.IsValid == true;
 
     public bool IsProductValid => ValidSharedSettings && SensitivityRange.Contains(SensitivityX) &&
+        SensitivityRange.Contains(GameSensitivityX) && SensitivityRange.Contains(GameSensitivityY) &&
         SensitivityRange.Contains(SensitivityY) && TapDurationRange.Contains(TapMaxDurationMs) &&
         MovementThresholdRange.Contains(TapMovementThresholdPx) && ClickHoldRange.Contains(ClickHoldMs);
 
     public void ValidateCore()
     {
         // Explicit development overrides accept positive values beyond the editor limits.
-        if (!ValidSharedSettings || !double.IsFinite(SensitivityX) || SensitivityX <= 0 ||
+        if (!ValidSharedSettings || !SensitivityRange.Contains(GameSensitivityX) || !SensitivityRange.Contains(GameSensitivityY) ||
+            !double.IsFinite(SensitivityX) || SensitivityX <= 0 ||
             !double.IsFinite(SensitivityY) || SensitivityY <= 0 || TapMaxDurationMs <= 0 ||
             !double.IsFinite(TapMovementThresholdPx) || TapMovementThresholdPx <= 0 || ClickHoldMs <= 0)
             throw new ArgumentOutOfRangeException(nameof(RuntimeSettings));

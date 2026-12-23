@@ -140,6 +140,7 @@ internal sealed class MotionTrace : IDisposable
             MotionConfiguration exportedConfiguration = configuration;
             MotionMode exportedMode = exportedConfiguration.Mode;
             long exportedRuntimeRunId = runtimeRunId, exportedStart = start;
+            var profile = activeProfile;
             bool cinematic = activeProfile == MotionProfile.Cinematic;
             var exportedCz1 = activeCz1;
             bool mr1 = exportedConfiguration.IsDirectReconstruction;
@@ -147,13 +148,13 @@ internal sealed class MotionTrace : IDisposable
             var segments = profileSegments.Select(p => new
             {
                 p.Qpc, Profile = p.Profile.ToString(),
-                Algorithm = p.Profile == MotionProfile.Cinematic ? CAlgorithm(p.Cz1, p.Cadence) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
+                Algorithm = p.Profile.IsLake() ? LakeMotion.Description(p.Profile) : p.Profile == MotionProfile.Cinematic ? CAlgorithm(p.Cz1, p.Cadence) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
                 Cz1 = p.Profile == MotionProfile.Cinematic ? p.Cz1 : null,
                 Cz1Cadence = p.Profile == MotionProfile.Cinematic ? Cz1Cadences.Label(p.Cadence) : null,
-                PeriodMs = p.Profile == MotionProfile.Cinematic ? Cz1Cadences.PeriodMs(p.Cadence) : exportedConfiguration.PeriodMs,
-                CadenceHz = p.Profile == MotionProfile.Cinematic ? Cz1Cadences.Hz(p.Cadence) : 1000 / Math.Max(1, exportedConfiguration.PeriodMs),
-                PlayoutDelayMs = p.Profile == MotionProfile.Cinematic ? 12 : MotionModes.ReconstructionDelayMs(exportedMode),
-                Quantizer = p.Profile == MotionProfile.Cinematic ? "Java-compatible rounding" : MotionModes.QuantizerName(exportedMode)
+                PeriodMs = p.Profile.IsLake() ? LakeMotion.PeriodMs : p.Profile == MotionProfile.Cinematic ? Cz1Cadences.PeriodMs(p.Cadence) : exportedConfiguration.PeriodMs,
+                CadenceHz = p.Profile.IsLake() ? 250 : p.Profile == MotionProfile.Cinematic ? Cz1Cadences.Hz(p.Cadence) : 1000 / Math.Max(1, exportedConfiguration.PeriodMs),
+                PlayoutDelayMs = p.Profile != MotionProfile.Normal ? 12 : MotionModes.ReconstructionDelayMs(exportedMode),
+                Quantizer = p.Profile != MotionProfile.Normal ? "Java-compatible rounding" : MotionModes.QuantizerName(exportedMode)
             }).ToArray();
             // The initial segment is always present. The last one describes the active profile.
             var active = segments[^1];
@@ -169,17 +170,17 @@ internal sealed class MotionTrace : IDisposable
                 }
                 File.WriteAllText(Path.Combine(directory, "metadata.json"), JsonSerializer.Serialize(new
                 {
-                    Mode = cinematic ? "C-Z1" : mr1 ? "M-R1" : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(), RuntimeRunId = exportedRuntimeRunId,
+                    Mode = profile.IsLake() ? active.Algorithm : cinematic ? "C-Z1" : mr1 ? "M-R1" : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(), RuntimeRunId = exportedRuntimeRunId,
                     Frequency = Stopwatch.Frequency, StartQpc = exportedStart, EndQpc = end,
-                    ActiveProfile = cinematic ? "C" : "M", ProfileSegments = segments,
+                    ActiveProfile = profile.Code(), ProfileSegments = segments,
                     active.Algorithm, active.Cz1, active.Cz1Cadence, active.Quantizer,
                     Events = length, Overwritten = overwritten, AllocatedBytes = allocated, ProcessCpuMs = cpuMs,
                     active.PeriodMs, active.CadenceHz, active.PlayoutDelayMs,
                     BoxcarWindowMs = MotionModes.BoxcarWindowMs(exportedMode), Pid = Environment.ProcessId,
                     GcCollections = collections, LogicalProcessors = Environment.ProcessorCount,
-                    TauMs = cinematic ? exportedCz1.TauMs : mr1 ? (double?)null : exportedConfiguration.FiniteCriticalTauMs,
-                    SupportMs = cinematic ? 0 : mr1 ? (int?)null : exportedConfiguration.FiniteCriticalSupportMs,
-                    KernelNormalization = cinematic ? 0 : exportedConfiguration.KernelNormalization,
+                    TauMs = profile.IsLake() ? null : cinematic ? exportedCz1.TauMs : mr1 ? (double?)null : exportedConfiguration.FiniteCriticalTauMs,
+                    SupportMs = profile.IsLake() ? LakeMotion.SupportMs : cinematic ? 0 : mr1 ? (int?)null : exportedConfiguration.FiniteCriticalSupportMs,
+                    KernelNormalization = cinematic || profile.IsLake() ? 0 : exportedConfiguration.KernelNormalization,
                     Scope = "Managed and native-call boundaries; no VHF submit or hardware timestamp. CPU/allocation are whole-process including instrumentation."
                 }, new JsonSerializerOptions { WriteIndented = true }));
             });

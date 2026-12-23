@@ -52,10 +52,22 @@ internal sealed class SettingsFileStore(string path)
             int ReadMs(string name, int defaultValue, SettingRange range, bool optional = false) =>
                 (int)ReadNumber(root, name, defaultValue, range, integer: true, optional: optional);
             var defaults = RuntimeSettings.Default;
+            bool auto = false;
+            if (root.TryGetProperty("autoSwitchSensitivity", out var enabled))
+            {
+                if (enabled.ValueKind == JsonValueKind.True) auto = true;
+                else if (enabled.ValueKind != JsonValueKind.False) fallback = true;
+            }
+            double normalX = ReadNumber(root, "sensitivityX", defaults.SensitivityX, RuntimeSettings.SensitivityRange);
+            double normalY = ReadNumber(root, "sensitivityY", defaults.SensitivityY, RuntimeSettings.SensitivityRange);
+            double gameX = ReadNumber(root, "gameSensitivityX", defaults.GameSensitivityX, RuntimeSettings.SensitivityRange, optional: !auto);
+            double gameY = ReadNumber(root, "gameSensitivityY", defaults.GameSensitivityY, RuntimeSettings.SensitivityRange, optional: !auto);
+            bool invalidSensitivity = fallback;
             var settings = defaults with
             {
-                SensitivityX = ReadNumber(root, "sensitivityX", defaults.SensitivityX, RuntimeSettings.SensitivityRange),
-                SensitivityY = ReadNumber(root, "sensitivityY", defaults.SensitivityY, RuntimeSettings.SensitivityRange),
+                SensitivityX = normalX, SensitivityY = normalY,
+                GameSensitivityX = gameX, GameSensitivityY = gameY,
+                AutoSwitchSensitivity = auto && !invalidSensitivity,
                 TapMaxDurationMs = ReadMs("tapMaxDurationMs", defaults.TapMaxDurationMs, RuntimeSettings.TapDurationRange),
                 TapMovementThresholdPx = ReadNumber(root, "tapMovementThresholdPx", defaults.TapMovementThresholdPx, RuntimeSettings.MovementThresholdRange),
                 ClickHoldMs = ReadMs("clickHoldMs", defaults.ClickHoldMs, RuntimeSettings.ClickHoldRange),
@@ -102,8 +114,9 @@ internal sealed class SettingsFileStore(string path)
             var touchMode = defaults.TouchMode;
             if (root.TryGetProperty("touchMode", out var modeJson))
             {
-                if (modeJson.ValueKind == JsonValueKind.String && modeJson.GetString() is "M_R1" or "C_Z1")
-                    touchMode = modeJson.GetString() == "C_Z1" ? TouchMode.C_Z1 : TouchMode.M_R1;
+                if (modeJson.ValueKind == JsonValueKind.String && Enum.TryParse<TouchMode>(modeJson.GetString(), out var parsedMode)
+                    && TouchModes.IsValid(parsedMode) && modeJson.GetString() == parsedMode.ToString())
+                    touchMode = parsedMode;
                 else fallback = true;
             }
             var cz1 = defaults.Cz1;
@@ -203,6 +216,8 @@ internal sealed class SettingsFileStore(string path)
             };
             string? warning = fallback ? "Some settings were invalid or missing. Defaults were used for those fields." : null;
             if (cz1Fallback) warning = (warning is null ? "" : warning + " ") + "C-Z1 settings were invalid or incomplete; invalid fields use production defaults.";
+            if (invalidSensitivity && (auto || root.TryGetProperty("autoSwitchSensitivity", out _)))
+                warning = "灵敏度设置不完整或无效，已关闭自动切换。请核对后保存。" + warning;
             return (settings, warning);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

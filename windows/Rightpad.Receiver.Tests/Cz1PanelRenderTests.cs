@@ -37,7 +37,13 @@ internal static class Cz1PanelRenderTests
                 foreach(bool advanced in new[]{false,true})
                 {
                     var view = new MotionView { DataContext=model };
-                    if(advanced) settings.Cz1.Glide.Text="NaN";
+                    if(advanced)
+                    {
+                        settings.Cz1.Glide.Text="NaN";
+                        settings.ToggleAxes();
+                        settings.GameY.Text="24.0";
+                        settings.AutoSwitchSensitivity=true;
+                    }
                     view.Measure(new Size(610,double.PositiveInfinity));
                     view.Arrange(new Rect(0,0,610,view.DesiredSize.Height));view.UpdateLayout();
                     foreach(var expander in Descendants(view).OfType<Expander>()) expander.IsExpanded=advanced;

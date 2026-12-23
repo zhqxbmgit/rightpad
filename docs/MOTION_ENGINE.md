@@ -2,10 +2,19 @@
 
 [文档目录](README.md) · [Motion 在输入链路中的位置](ARCHITECTURE.md#共享输出与手感) · [模式选择](RECEIVER_TOUCH_MODE.md)
 
+## 双灵敏度的输入边界
+
+2026-12-23 已更新日常接收器，默认关闭自动切换。见[运动页使用方式](RECEIVER_UI.md#普通鼠标和游戏视角双灵敏度)。四种 Motion 档共用两组灵敏度，`sensitivityX/Y` 仍是普通档。可选的 `gameSensitivityX/Y` 和 `autoSwitchSensitivity` 与普通档按组发布。旧文件不在加载时写回。要求启用但任一必要值缺失或损坏时关闭并提示。
+
+每次运行有独立的观察结果，重新开启开关会更换标识。有效 DOWN 只接受接收时刻前已完成的观察。视角确认后给出的资格对象在一次连续视角期间不变，撤销后永不复用。即使手指静止时完成了整个开菜单、返回过程，旧接触也无法使用新资格。每段真实样本在目标累加前读一次正式快照，资格失效就降到普通档，保留到本笔结束。手动保存新数值从下一段算起。观察线程不参与重建和输出，切换不生成触摸、鼠标位移或按键。
+
+自动回归包含模拟时钟、窗口序列、设置保存、回环和模拟输出。可给 TestWindows 增加 `-TestArguments @('--with-view-archive', '<MenuContinuity 目录>')` 复核已有的十段历史记录。该附加测试校验原始文件摘要，再对照已有标注。其结果只说明 Windows 观察记录的分类，不能证明实际落指时间、现场调度或手感。
+
 ## 日常路径
 
 - 新设置默认 M-R1。固定 M8、直接重建位置、Q0-C、1 ms 输出机会。UP 完成已产生的位移后释放。旧 Tau / Support 字段不参与 M-R1 位置计算。
 - C-Z1 使用 C12、已批准的 true glide 和手动 250／500 Hz 档。参数与档位的生效时机见 [C-Z1 参数](C_Z1_RECEIVER_PARAMETERS.md)。
+- 01 适度减惯性原版和 03 稳速跟手使用 12 ms 重建、4 ms 固定步长，沿用用户指定的[两档试用算法](../windows/Rightpad.Receiver/Motion/LakeMotion.cs)和[权重](../windows/Rightpad.Receiver/Motion/LakeWeights.cs)。两档保留试用版按运动历史进行的有界修正，03 还按输入速度混合滤波权重并修正持续运动。仅在明确选择对应档位时运行。抬手后的有限滤波最多运行到释放标记后 400 ms，新落指中断旧尾段，取消时清空。400 ms 是计算窗口上限，实际非零输出可能更早结束。H1 分别记录 ReducedInertia 和 SteadyFollow。
 - 实际模式来自接收器已保存的选择。手机 M 是单独的触控区。普通触摸取消见 [type 9](TOUCH_CANCELLATION_PROTOCOL.md)。
 - [ResampledMotion](../windows/Rightpad.Receiver/Motion/ResampledMotion.cs) 管理重建和切换，[时钟](../windows/Rightpad.Receiver/Motion/MotionClock.cs) 提供输出机会，[C 动力学](../windows/Rightpad.Receiver/Motion/ZhqTrackpadDynamics.cs) 处理 C-Z1。
 
