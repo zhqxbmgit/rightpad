@@ -1,6 +1,6 @@
 namespace Rightpad.Receiver;
 
-internal enum MotionProfile : byte { Normal = 0, Cinematic = 1, ReducedInertia = 2, SteadyFollow = 3 }
+internal enum MotionProfile : byte { Normal = 0, Cinematic = 1, ReducedInertia = 2, SteadyFollow = 3, SmoothBrake = 4 }
 
 // The additional profiles are local only. Wire type 7 still accepts just 0/1.
 internal static class MotionProfiles
@@ -12,6 +12,7 @@ internal static class MotionProfiles
         MotionProfile.Cinematic => "C",
         MotionProfile.ReducedInertia => "01",
         MotionProfile.SteadyFollow => "03",
+        MotionProfile.SmoothBrake => "SmoothBrake",
         _ => "M"
     };
 }

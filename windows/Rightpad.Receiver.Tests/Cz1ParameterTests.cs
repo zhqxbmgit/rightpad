@@ -44,10 +44,10 @@ internal static class Cz1ParameterTests
         ("C fake Runtime settings publication / no device recreation / cleanup", Runtime),
         ("C panel disk Save through busy fake Runtime / new-run lifecycle boundary", RuntimePanelSave),
         ("C actual diagnostics and trace metadata track applied snapshots", S(Diagnostics)),
-        ("C panel bindings keyboard and advanced layout contract", S(Markup)),
+        ("smooth M panel bindings keyboard and advanced layout contract", S(Markup)),
         .. new[] { "Amax", "Vmax", "Tau", "Damping", "Glide", "Position", "VelocityStop" }
             .Select(name => ("C actual Tick single-variable parameter injection " + name, S(() => TickParameter(name)))),
-        ("C panel offline WPF render at narrow page width / advanced error layout", Cz1PanelRenderTests.Run)
+        ("smooth M panel controls, draft, cadence, runtime, WPF sizes", MotionPanelTests.Run)
     ];
     private sealed class Files : IDisposable
     {
@@ -74,7 +74,7 @@ internal static class Cz1ParameterTests
         Equal((80000d,15000d,35d,1d,120000d,.5,2d), (settings.Cz1.MaxAcceleration,settings.Cz1.MaxVelocity,
             settings.Cz1.TauMs,settings.Cz1.DampingRatio,settings.Cz1.GlideDeceleration,settings.Cz1.PositionThreshold,settings.Cz1.VelocityThreshold), "all seven defaults");
         Equal(.035, settings.Cz1.TauSeconds, "same binary64 production tau");
-        Equal((10d,10d,60,300,TouchMode.C_Z1),(settings.SensitivityX,settings.SensitivityY,settings.SmoothingTauMs,settings.SmoothingSupportMs,settings.TouchMode),"legacy independent fields retained");
+        Equal((10d,10d,60,300,TouchMode.SmoothBrake),(settings.SensitivityX,settings.SensitivityY,settings.SmoothingTauMs,settings.SmoothingSupportMs,settings.TouchMode),"legacy independent fields retained");
         Check(warning is null, "missing entire C object is an ordinary upgrade");
         Equal(old, File.ReadAllText(files.PathName), "Load does not write");
     }
@@ -212,15 +212,15 @@ internal static class Cz1ParameterTests
     {
         using var files=new Files();var store=new RuntimeSettingsStore(Initial);var file=new SettingsFileStore(files.PathName);
         Check(await file.SaveNowAsync(Initial),"initial file");var vm=new SettingsViewModel(store,file);var c=vm.Cz1;
-        vm.SensitivityX.Text="11.0";c.Amax.Text="160000";
+        vm.SensitivityX.Text="11";c.Amax.Text="160000";
         Equal(Cz1Parameters.Default,store.RequestedCz1,"editing does not apply");Equal(Cz1Parameters.Default,store.Current.Cz1,"editing does not save");
         Check(c.CanApply&&c.CanSave,"separate draft buttons");c.Apply();
         Equal(160000d,store.RequestedCz1.MaxAcceleration,"memory apply");Equal(Initial,SettingsFileStore.Load(files.PathName).Settings,"Apply never writes");
         Equal(new SensitivitySnapshot(10,10),store.Sensitivity.Current,"C apply leaves gain10");
         // General Save and mode Save preserve the applied C snapshot, and never save its draft.
         Check(await vm.SaveAsync(),"unrelated sensitivity save");Equal(160000d,store.RequestedCz1.MaxAcceleration,"unrelated Save does not undo C Apply");
-        Check(await vm.SelectTouchModeAsync(TouchMode.C_Z1),"independent mode save");Equal(80000d,store.Current.Cz1.MaxAcceleration,"mode Save excludes C draft");
-        vm.SensitivityX.Text="12.0";Check(await c.SaveAsync(),"C-only save");
+        Check(await vm.SelectTouchModeAsync(TouchMode.SteadyFollow),"independent mode save");Equal(80000d,store.Current.Cz1.MaxAcceleration,"mode Save excludes C draft");
+        vm.SensitivityX.Text="12";Check(await c.SaveAsync(),"C-only save");
         Equal(11d,store.Current.SensitivityX,"C save excludes unrelated draft");Equal(12d,vm.DraftSettings.SensitivityX,"unrelated draft retained");
         Equal(160000d,SettingsFileStore.Load(files.PathName).Settings.Cz1.MaxAcceleration,"C actual disk save");
         Check(!c.CanSave&&!c.CanApply,"saved and requested match");
@@ -395,7 +395,7 @@ internal static class Cz1ParameterTests
     private static async Task RuntimePanelSave()
     {
         using var files = new Files();
-        var store = new RuntimeSettingsStore(Initial with { TouchMode = TouchMode.C_Z1 });
+        var store = new RuntimeSettingsStore(Initial with { TouchMode = TouchMode.SmoothBrake });
         var file = new SettingsFileStore(files.PathName);
         var panel = new SettingsViewModel(store, file).Cz1;
         var fake = new VirtualHidTests.FakeNative(); int creates = 0;
@@ -417,7 +417,7 @@ internal static class Cz1ParameterTests
             Check(panel.StatusText.Contains("待生效"), "UI truthful pending after disk Save");
             Equal(80000d, runtime.CaptureCz1State()!.Value.Active.MaxAcceleration, "old busy snapshot");
             Equal(160000d, SettingsFileStore.Load(files.PathName).Settings.Cz1.MaxAcceleration, "new disk snapshot");
-            Equal(TouchMode.C_Z1, runtime.CaptureSnapshot().ActiveTouchMode, "Save does not switch mode");
+            Equal(TouchMode.SmoothBrake, runtime.CaptureSnapshot().ActiveTouchMode, "Save does not switch mode");
             Equal(new SensitivitySnapshot(10,10), runtime.ActiveSensitivity, "Save preserves sensitivity10");
             // The existing sender-run invalidation aborts old input without output.
             await sender.SendAsync(PresenceTests.Heartbeat(2), endpoint);
@@ -434,12 +434,14 @@ internal static class Cz1ParameterTests
     {
         string source=Path.Combine(TestPaths.SourceRoot,"windows","Rightpad.Receiver");
         var xml=XDocument.Load(Path.Combine(source,"Views","MotionView.xaml"));string text=xml.ToString();
-        foreach(string binding in new[]{"Amax","Vmax","Tau","Damping","Glide","PositionStop","VelocityStop","ActiveText","SavedText","StatusText"})Check(text.Contains("{Binding "+binding+"}"),"C field bound: "+binding);
-        Check(xml.Descendants().Any(e=>e.Name.LocalName=="Expander"&&e.Descendants().Count(x=>x.Name.LocalName=="Cz1ParameterEditor")==2),"stop thresholds in expandable advanced region");
+        foreach(string binding in new[]{"MainFields","Thresholds","Status","CanApply","CanSave"})
+            Check(text.Contains("{Binding "+binding+"}"),"M field binding: "+binding);
+        Check(xml.Descendants().Any(e=>e.Name.LocalName=="Expander" && e.ToString().Contains("{Binding Thresholds}")),"advanced stops");
+        Check(!text.Contains("Glide") && !text.Contains("Cz1") && !text.Contains("LegacyCz1Panel"),"retired editor removed");
         Equal(4,xml.Descendants().Count(e=>e.Name.LocalName=="NumericEditor"),"two sensitivity pairs only");
         Equal(1,xml.Descendants().Count(e=>e.Name.LocalName=="CheckBox" &&
             ((string?)e.Attribute("IsChecked"))?.Contains("Settings.AutoSwitchSensitivity")==true),"one automatic switching control");
-        var editor=XDocument.Load(Path.Combine(source,"Controls","Cz1ParameterEditor.xaml"));Check(editor.Descendants().Any(e=>e.Name.LocalName=="TextBox"),"keyboard numeric input");
+        var editor=XDocument.Load(Path.Combine(source,"Controls","MotionParameterEditor.xaml"));Check(editor.Descendants().Any(e=>e.Name.LocalName=="TextBox"),"keyboard numeric input");
         Check(!text.Contains("Restart"),"no restart action");
     }
     private static void TickParameter(string name)

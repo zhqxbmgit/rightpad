@@ -4,7 +4,7 @@ namespace Rightpad.Receiver;
 
 internal enum HitchKind : byte { Receive, Sample, Tick, Output, NativeSubmit, MotionConfig }
 internal enum HitchStatus : byte { None, Accepted, Invalid, RetiredRun, UnknownRun, Duplicate, Old, Success, Failure }
-internal enum HitchMotionKind : byte { Unspecified = 0, Mr1 = 1, Mf1 = 2, Cz1_250Hz = 3, Cz1_500Hz = 4, Other = 5, ReducedInertia = 6, SteadyFollow = 7 }
+internal enum HitchMotionKind : byte { Unspecified = 0, Mr1 = 1, Mf1 = 2, Cz1_250Hz = 3, Cz1_500Hz = 4, Other = 5, ReducedInertia = 6, SteadyFollow = 7, SmoothBrake = 8 }
 
 internal readonly record struct HitchMotionState(
     long RuntimeRun = 0, HitchMotionKind Motion = HitchMotionKind.Unspecified,

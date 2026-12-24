@@ -19,7 +19,7 @@ internal static class DockWorkspaceTests
         string directory = Directory.CreateTempSubdirectory("rightpad-dock-ui-").FullName;
         string path = Path.Combine(directory, "settings.json");
         var baseline = RuntimeSettings.Default with { LeftMoveEnabled = true, LeftDoubleTapIntervalMs = 300,
-            TouchMode = TouchMode.C_Z1, SensitivityX = 12, SensitivityY = 12, LeftRing = new() { Slots = new() { Top = new(ModeBindingKind.Keyboard, "Esc") } } };
+            TouchMode = TouchMode.SmoothBrake, SensitivityX = 12, SensitivityY = 12, LeftRing = new() { Slots = new() { Top = new(ModeBindingKind.Keyboard, "Esc") } } };
         var store = new RuntimeSettingsStore(baseline);
         var settings = new SettingsViewModel(store, new(path));
         var runtime = new ReceiverRuntime(store, TextWriter.Null, MouseBackend.VirtualHid, new(IPAddress.Loopback, 0),

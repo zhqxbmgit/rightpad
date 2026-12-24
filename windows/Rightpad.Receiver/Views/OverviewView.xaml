@@ -49,7 +49,7 @@
       <Viewbox Stretch="Uniform" MaxHeight="440">
         <Grid Width="1390" Height="389" RenderOptions.BitmapScalingMode="HighQuality">
           <Image Source="/Rightpad.Receiver;component/Resources/SplitWingDock.jpg"
-                 Stretch="Uniform" IsHitTestVisible="False" AutomationProperties.Name="闭舱的 C-Z1 分翼停泊在引力船坞，两个引擎后各有一道蓝金色光环"/>
+                 Stretch="Uniform" IsHitTestVisible="False" AutomationProperties.Name="闭舱的分翼飞船停泊在引力船坞，两个引擎后各有一道蓝金色光环"/>
           <Image Source="/Rightpad.Receiver;component/Resources/SplitWingViews.png"
                  Width="338" Margin="24,24,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                  Stretch="Uniform" IsHitTestVisible="False" AutomationProperties.Name="闭舱分翼的俯视图、侧视图和后视图"/>
@@ -108,13 +108,12 @@
           <Setter Property="Text" Value="Xbox 360 左摇杆"/><Style.Triggers><DataTrigger Binding="{Binding Settings.CommittedSettings.LeftMoveOutput}" Value="{x:Static local:LeftMoveOutputMode.KeyboardWasd}"><Setter Property="Text" Value="键盘 WASD"/></DataTrigger></Style.Triggers>
         </Style></TextBlock.Style></TextBlock></StackPanel>
       <StackPanel Orientation="Horizontal" Margin="0,0,24,6"><TextBlock Text="双击间隔" Style="{StaticResource MetricLabel}"/><TextBlock Style="{StaticResource MetricValue}" Text="{Binding Settings.CommittedSettings.LeftDoubleTapIntervalMs, StringFormat='{}{0} ms'}" AutomationProperties.AutomationId="SavedLeftInterval"/></StackPanel>
-      <StackPanel Orientation="Horizontal" Margin="0,0,24,6"><TextBlock Text="已选运动模式" Style="{StaticResource MetricLabel}"/>
-        <TextBlock><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource MetricValue}">
-          <Setter Property="Text" Value="M-R1"/><Style.Triggers><DataTrigger Binding="{Binding Settings.CommittedSettings.TouchMode}" Value="{x:Static local:TouchMode.C_Z1}"><Setter Property="Text" Value="C-Z1"/></DataTrigger>
-            <DataTrigger Binding="{Binding Settings.CommittedSettings.TouchMode}" Value="{x:Static local:TouchMode.ReducedInertia}"><Setter Property="Text" Value="01 适度减惯性原版"/></DataTrigger>
-            <DataTrigger Binding="{Binding Settings.CommittedSettings.TouchMode}" Value="{x:Static local:TouchMode.SteadyFollow}"><Setter Property="Text" Value="03 稳速跟手"/></DataTrigger>
-          </Style.Triggers>
-        </Style></TextBlock.Style></TextBlock></StackPanel>
+      <StackPanel Margin="0,0,24,6" MaxWidth="480">
+        <TextBlock Text="{Binding SelectedTouchModeText}" Style="{StaticResource Muted}"/>
+        <TextBlock Text="{Binding ActiveTouchModeText}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+        <TextBlock Text="{Binding PendingTouchModeText}" Style="{StaticResource OptionalNotice}" Foreground="{DynamicResource AccentBrush}"/>
+        <TextBlock Text="{Binding SensitivityStatus}" Style="{StaticResource Muted}" Margin="0,3,0,0"/>
+      </StackPanel>
       <Button Content="刷新电量" AutomationProperties.AutomationId="RefreshPhoneBatteries"
               ToolTip="打开总览时读取两部手机的电量，点击可重新读取" IsEnabled="{Binding CanRefreshBatteries}"
               Padding="10,3" Margin="0,0,0,6" Click="RefreshBatteries"/>

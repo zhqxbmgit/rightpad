@@ -5,6 +5,8 @@ internal static class Program
     public static async Task<int> Main(string[] args)
     {
         if (args is ["--lake-replay", var binary]) return LakeReplay.Compare(binary);
+        if (args is ["--smooth-upgrade", var source, var legacy])
+            return await ReceiverTouchModeTests.UpgradeCopy(source, legacy);
         if (DailyRecoveryTests.IsFixture) return DailyRecoveryTests.RunFixture();
         string? viewArchive = args is ["--with-view-archive", var directory] ? directory : null;
         if (viewArchive != null) args = [];
@@ -93,6 +95,7 @@ internal static class Program
             .. ReceiverTouchModeTests.Cases,
             .. MotionUiCleanupTests.Cases,
             .. DualSensitivityTests.Cases,
+            .. SmoothBrakeTests.Cases.Select(test => (test.Name, Sync(test.Run))),
             .. NormalGuiStartupTests.Cases,
             .. DailyRecoveryTests.Cases,
             .. HitchTraceTests.Cases,
@@ -251,7 +254,7 @@ internal static class Program
             ("settings exit flush", SettingsTests.ExitFlush),
             ("settings atomic full snapshot", SettingsTests.AtomicSnapshot),
             ("numeric draft / validity / Escape / precision", SettingsTests.NumericDraft),
-            ("Sensitivity one-decimal precision / fixed step / explicit Save", SettingsTests.SensitivityEditor),
+            ("Sensitivity integers / two-count step / explicit Save", SettingsTests.SensitivityEditor),
             ("Tau/Support schema fallback / independent ranges", Sync(SettingsTests.TauSupportSchema)),
             ("Tau/Support integer editors / steps / draft / Escape", SettingsTests.TauSupportEditor),
             ("Tau/Support explicit Save / JSON / committed baseline", SettingsTests.TauSupportSave),
@@ -340,6 +343,7 @@ internal static class Program
 
         if (motionOnly) tests =
         [
+            .. SmoothBrakeTests.Cases.Select(test => (test.Name, Sync(test.Run))),
             .. Mr1MotionTests.Cases.Select(test => (test.Name, Sync(test.Run))),
             .. TauSupportMotionTests.Cases,
             .. Mf1ReconstructionTests.Cases.Select(test => (test.Name, Sync(test.Run))),

@@ -167,7 +167,7 @@ internal static class RuntimeTests
         // Inspect the actual event roots, including a run that failed before publishing its receiver.
         Action? Subscribers(string name) => (Action?)typeof(RuntimeSettingsStore).GetField(name,
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(store);
-        string[] events = [nameof(store.Published), nameof(store.Cz1Published), nameof(store.Cz1CadencePublished)];
+        string[] events = [nameof(store.Published), nameof(store.SmoothBrakePublished), nameof(store.Cz1Published), nameof(store.Cz1CadencePublished)];
         void Detached() => Check(events.All(name => Subscribers(name) is null), "no retired run subscription");
         try
         {
@@ -188,7 +188,7 @@ internal static class RuntimeTests
                 await runtime.StopAsync();
                 await runtime.StopAsync();
                 Detached();
-                store.Publish(store.Current with { TouchMode = TouchMode.C_Z1 });
+                store.Publish(store.Current with { TouchMode = TouchMode.SteadyFollow });
                 foreach (var callback in callbacks) callback!();
                 Equal(ReceiverState.Stopped, runtime.CaptureSnapshot().RuntimeState, "late publication cannot revive a run");
                 using var inputProbe = new UdpClient(input);

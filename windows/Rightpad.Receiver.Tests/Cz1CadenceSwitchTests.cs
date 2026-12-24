@@ -25,7 +25,7 @@ internal static class Cz1CadenceSwitchTests
         ("C-Z1 cadence same-process fake Runtime keeps MotionClock/UDP/HID/connection alive", RuntimeSameProcessSwitch),
         ("C-Z1 cadence UI ViewModel / Diagnostics / MotionTrace / FlightRecorder truth", DiagnosticsAndViewModels),
         ("C-Z1 cadence H1 single-cadence 500 Hz and cross-switch segmented evidence", S(H1SingleAndCrossSwitch)),
-        ("C-Z1 cadence XAML markup bindings and automation IDs", S(Markup))
+        ("smooth M cadence XAML markup bindings and automation IDs", S(Markup))
     ];
 
     private const long Origin = 100_000;
@@ -144,7 +144,11 @@ internal static class Cz1CadenceSwitchTests
         public void Dispose() => M.Dispose();
     }
 
-    private static void DeterministicOracle(Cz1Cadence cadence)
+    internal sealed record OraclePath(string Name, IReadOnlyList<(long T, TouchEventType Type, float X, float Y)> InputsMs,
+        IReadOnlyList<(long At, int X, int Y)> OutputsUs, long CompletionUs);
+
+    internal static void DeterministicOracle(Cz1Cadence cadence, Cz1Parameters? parameters = null,
+        Action<OraclePath>? verify = null)
     {
         int periodMs = Cz1Cadences.PeriodMs(cadence);
         // Four scenarios: very slow micro (180 counts/s), normal swipe (1200), fast reversal (6200), short fast flick + glide.
@@ -157,10 +161,10 @@ internal static class Cz1CadenceSwitchTests
         };
         foreach (var sc in scenarios)
         {
-            using var h = new H(c: true, cadence: cadence, parameters: TrialParams, gain: 10);
+            using var h = new H(c: true, cadence: cadence, parameters: parameters ?? TrialParams, gain: 10);
             Equal(periodMs, h.M.PeriodMs, $"{sc.Name} period");
             Equal(12, h.M.ReconstructionDelayMs, $"{sc.Name} C12");
-            var oracle = new ReferenceOracle(TrialParams, cadence);
+            var oracle = new ReferenceOracle(parameters ?? TrialParams, cadence);
             var expected = new List<(long At, int X, int Y)>();
             var points = new List<(long T, double X, double Y)>();
             double rawX = 0, rawY = 0, tx = 0, ty = 0;
@@ -248,6 +252,8 @@ internal static class Cz1CadenceSwitchTests
                 }
             }
             Check(expected.Count > 0 && expected.SequenceEqual(h.Output), $"{sc.Name} every native output and timestamp exact");
+            verify?.Invoke(new(sc.Name, inputEvents,
+                expected.Select(e => (e.At - Origin, e.X, e.Y)).ToArray(), h.Now - Origin));
             if (sc.Name == "micro-180")
                 Equal(activeTicks, nonZeroInternalVelocity, "micro-180 never suffers round-1 premature zero-velocity snap");
         }
@@ -536,7 +542,7 @@ internal static class Cz1CadenceSwitchTests
         try
         {
             string settingsPath = Path.Combine(dir, "settings.json");
-            var initial = RuntimeSettings.Default with { TouchMode = TouchMode.C_Z1, SensitivityX = 10, SensitivityY = 10 };
+            var initial = RuntimeSettings.Default with { TouchMode = TouchMode.SmoothBrake, SensitivityX = 10, SensitivityY = 10 };
             var file = new SettingsFileStore(settingsPath);
             Check(await file.SaveNowAsync(initial), "initial save");
             string beforeJson = File.ReadAllText(settingsPath);
@@ -554,7 +560,7 @@ internal static class Cz1CadenceSwitchTests
             Equal(beforeJson, File.ReadAllText(settingsPath), "cadence click never touches settings.json");
 
             // Even after saving an unrelated setting AND saving C parameters, cadence is NOT written to settings.json!
-            vm.SensitivityX.Text = "11.0";
+            vm.SensitivityX.Text = "11";
             Check(await vm.SaveAsync(), "unrelated sensitivity save");
             vm.Cz1.Amax.Text = "160000";
             Check(await vm.Cz1.SaveAsync(), "C parameter save");
@@ -818,14 +824,13 @@ internal static class Cz1CadenceSwitchTests
         string source = Path.Combine(TestPaths.SourceRoot, "windows", "Rightpad.Receiver");
         var motion = XDocument.Load(Path.Combine(source, "Views", "MotionView.xaml"));
         string motionText = motion.ToString();
-        foreach (string binding in new[] { "CanSelectCadence", "IsActive250Hz", "IsActive500Hz", "IsPending250Hz", "IsPending500Hz", "ActiveCadenceText", "PendingCadenceText" })
-            Check(motionText.Contains("{Binding " + binding + "}"), "C cadence bound: " + binding);
-        Check(motion.Descendants().Any(e => (string?)e.Attribute("Click") == "SelectCz1Cadence250"), "250 Hz click handler");
-        Check(motion.Descendants().Any(e => (string?)e.Attribute("Click") == "SelectCz1Cadence500"), "500 Hz click handler");
-        Check(!motionText.Contains("Restart"), "no Restart action string in MotionView");
-
-        var diag = XDocument.Load(Path.Combine(source, "Views", "DiagnosticsView.xaml"));
-        Check(diag.ToString().Contains("{Binding Stats.ActiveCz1Cadence}"), "Diagnostics shows C-Z1 cadence/step");
+        foreach (string binding in new[] { "CanEdit", "Selected250", "Selected500", "PendingTouchModeText", "ActiveTouchModeText" })
+            Check(motionText.Contains("{Binding " + binding + "}"), "M cadence bound: " + binding);
+        foreach (var rate in new[]{"250","500"})
+            Check(motion.Descendants().Any(e => (string?)e.Attribute("Click") == "Select"+rate), "M manual rate "+rate);
+        Check(!motionText.Contains("Restart") && !motionText.Contains("Cz1"), "no obsolete switches");
+        var diag = File.ReadAllText(Path.Combine(source, "Views", "DiagnosticsView.xaml"));
+        Check(diag.Contains("{Binding Stats.NativeOutputCadence}") && !diag.Contains("C-Z1"), "diagnostic rate");
     }
 
     // Runs all historical *.input.csv cases through one single ResampledMotion instance

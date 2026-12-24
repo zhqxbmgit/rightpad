@@ -29,7 +29,8 @@ internal sealed class MotionTrace : IDisposable
     private MotionProfile activeProfile;
     private Cz1Parameters activeCz1 = Cz1Parameters.Default;
     private Cz1Cadence activeCz1Cadence = Cz1Cadences.Default;
-    private readonly List<(long Qpc, MotionProfile Profile, Cz1Parameters Cz1, Cz1Cadence Cadence)> profileSegments = [];
+    private SmoothBrakeConfiguration activeSmooth = SmoothBrakeConfiguration.Default;
+    private readonly List<(long Qpc, MotionProfile Profile, Cz1Parameters Cz1, Cz1Cadence Cadence, SmoothBrakeConfiguration Smooth)> profileSegments = [];
     private long runtimeRunId;
     private long start, allocationStart;
     private TimeSpan cpuStart;
@@ -46,40 +47,47 @@ internal sealed class MotionTrace : IDisposable
         Directory.CreateDirectory(directory);
         events = new MotionTraceEvent[capacity];
         ResetAccounting();
-        profileSegments.Add((start, MotionProfile.Normal, Cz1Parameters.Default, Cz1Cadences.Default));
+        profileSegments.Add((start, MotionProfile.Normal, Cz1Parameters.Default, Cz1Cadences.Default, activeSmooth));
         requests = new(_ => { if (File.Exists(Path.Combine(directory, "freeze.request"))) Freeze(); }, null, 1000, 1000);
     }
 
     // A trace export is one Runtime run. Switching cadence starts a fresh segment so
     // events from different fixed configurations can never share ambiguous metadata.
-    public void BeginRuntimeRun(long id, MotionConfiguration activeConfiguration)
+    public void BeginRuntimeRun(long id, MotionConfiguration activeConfiguration,
+        (MotionProfile Profile, SmoothBrakeConfiguration Smooth)? initialMotion = null)
     {
         lock (gate)
         {
             if (frozen) return;
             runtimeRunId = id;
             configuration = activeConfiguration;
-            activeProfile = MotionProfile.Normal;
+            activeProfile = initialMotion?.Profile ?? MotionProfile.Normal;
             profileSegments.Clear();
             head = length = 0;
             overwritten = 0;
             ResetAccounting();
             activeCz1 = Cz1Parameters.Default;
             activeCz1Cadence = Cz1Cadences.Default;
-            profileSegments.Add((start, MotionProfile.Normal, activeCz1, activeCz1Cadence));
+            activeSmooth = initialMotion?.Smooth ?? SmoothBrakeConfiguration.Default;
+            profileSegments.Add((start, activeProfile, activeCz1, activeCz1Cadence, activeSmooth));
         }
     }
 
-    public void Profile(MotionProfile profile, Cz1Parameters? parameters = null, Cz1Cadence cadence = Cz1Cadences.Default)
+    public void Profile(MotionProfile profile, Cz1Parameters? parameters = null, Cz1Cadence cadence = Cz1Cadences.Default,
+        SmoothBrakeConfiguration? smooth = null)
     {
         lock (gate)
         {
             var next = parameters ?? Cz1Parameters.Default;
-            if (frozen || (activeProfile == profile && (profile != MotionProfile.Cinematic || (activeCz1 == next && activeCz1Cadence == cadence)))) return;
+            smooth ??= SmoothBrakeConfiguration.Default;
+            if (frozen || (activeProfile == profile &&
+                (profile != MotionProfile.Cinematic || (activeCz1 == next && activeCz1Cadence == cadence)) &&
+                (profile != MotionProfile.SmoothBrake || activeSmooth == smooth))) return;
+            activeSmooth = smooth;
             activeProfile = profile;
             activeCz1 = next;
             activeCz1Cadence = cadence;
-            profileSegments.Add((Stopwatch.GetTimestamp(), profile, next, cadence));
+            profileSegments.Add((Stopwatch.GetTimestamp(), profile, next, cadence, smooth));
         }
     }
 
@@ -142,17 +150,22 @@ internal sealed class MotionTrace : IDisposable
             long exportedRuntimeRunId = runtimeRunId, exportedStart = start;
             var profile = activeProfile;
             bool cinematic = activeProfile == MotionProfile.Cinematic;
+            bool smooth = activeProfile == MotionProfile.SmoothBrake;
             var exportedCz1 = activeCz1;
             bool mr1 = exportedConfiguration.IsDirectReconstruction;
             bool mf1 = exportedConfiguration.IsFiniteCritical && exportedConfiguration.IsEarnedSettle && exportedConfiguration.PeriodMs == 1;
             var segments = profileSegments.Select(p => new
             {
                 p.Qpc, Profile = p.Profile.ToString(),
-                Algorithm = p.Profile.IsLake() ? LakeMotion.Description(p.Profile) : p.Profile == MotionProfile.Cinematic ? CAlgorithm(p.Cz1, p.Cadence) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
+                Algorithm = p.Profile == MotionProfile.SmoothBrake ? p.Smooth.Description :
+                    p.Profile.IsLake() ? LakeMotion.Description(p.Profile) : p.Profile == MotionProfile.Cinematic ? CAlgorithm(p.Cz1, p.Cadence) : mr1 ? MotionModes.Mr1Algorithm : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(),
                 Cz1 = p.Profile == MotionProfile.Cinematic ? p.Cz1 : null,
                 Cz1Cadence = p.Profile == MotionProfile.Cinematic ? Cz1Cadences.Label(p.Cadence) : null,
-                PeriodMs = p.Profile.IsLake() ? LakeMotion.PeriodMs : p.Profile == MotionProfile.Cinematic ? Cz1Cadences.PeriodMs(p.Cadence) : exportedConfiguration.PeriodMs,
-                CadenceHz = p.Profile.IsLake() ? 250 : p.Profile == MotionProfile.Cinematic ? Cz1Cadences.Hz(p.Cadence) : 1000 / Math.Max(1, exportedConfiguration.PeriodMs),
+                SmoothBrake = p.Profile == MotionProfile.SmoothBrake ? p.Smooth.Parameters : null,
+                PeriodMs = p.Profile == MotionProfile.SmoothBrake ? p.Smooth.PeriodMs :
+                    p.Profile.IsLake() ? LakeMotion.PeriodMs : p.Profile == MotionProfile.Cinematic ? Cz1Cadences.PeriodMs(p.Cadence) : exportedConfiguration.PeriodMs,
+                CadenceHz = p.Profile == MotionProfile.SmoothBrake ? 1000 / p.Smooth.PeriodMs :
+                    p.Profile.IsLake() ? 250 : p.Profile == MotionProfile.Cinematic ? Cz1Cadences.Hz(p.Cadence) : 1000 / Math.Max(1, exportedConfiguration.PeriodMs),
                 PlayoutDelayMs = p.Profile != MotionProfile.Normal ? 12 : MotionModes.ReconstructionDelayMs(exportedMode),
                 Quantizer = p.Profile != MotionProfile.Normal ? "Java-compatible rounding" : MotionModes.QuantizerName(exportedMode)
             }).ToArray();
@@ -170,17 +183,17 @@ internal sealed class MotionTrace : IDisposable
                 }
                 File.WriteAllText(Path.Combine(directory, "metadata.json"), JsonSerializer.Serialize(new
                 {
-                    Mode = profile.IsLake() ? active.Algorithm : cinematic ? "C-Z1" : mr1 ? "M-R1" : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(), RuntimeRunId = exportedRuntimeRunId,
+                    Mode = smooth || profile.IsLake() ? active.Algorithm : cinematic ? "C-Z1" : mr1 ? "M-R1" : mf1 ? "M-F1 / " + exportedMode : exportedMode.ToString(), RuntimeRunId = exportedRuntimeRunId,
                     Frequency = Stopwatch.Frequency, StartQpc = exportedStart, EndQpc = end,
                     ActiveProfile = profile.Code(), ProfileSegments = segments,
-                    active.Algorithm, active.Cz1, active.Cz1Cadence, active.Quantizer,
+                    active.Algorithm, active.Cz1, active.Cz1Cadence, active.SmoothBrake, active.Quantizer,
                     Events = length, Overwritten = overwritten, AllocatedBytes = allocated, ProcessCpuMs = cpuMs,
                     active.PeriodMs, active.CadenceHz, active.PlayoutDelayMs,
                     BoxcarWindowMs = MotionModes.BoxcarWindowMs(exportedMode), Pid = Environment.ProcessId,
                     GcCollections = collections, LogicalProcessors = Environment.ProcessorCount,
-                    TauMs = profile.IsLake() ? null : cinematic ? exportedCz1.TauMs : mr1 ? (double?)null : exportedConfiguration.FiniteCriticalTauMs,
-                    SupportMs = profile.IsLake() ? LakeMotion.SupportMs : cinematic ? 0 : mr1 ? (int?)null : exportedConfiguration.FiniteCriticalSupportMs,
-                    KernelNormalization = cinematic || profile.IsLake() ? 0 : exportedConfiguration.KernelNormalization,
+                    TauMs = smooth ? active.SmoothBrake!.TauMs : profile.IsLake() ? null : cinematic ? exportedCz1.TauMs : mr1 ? (double?)null : exportedConfiguration.FiniteCriticalTauMs,
+                    SupportMs = smooth ? 0 : profile.IsLake() ? LakeMotion.SupportMs : cinematic ? 0 : mr1 ? (int?)null : exportedConfiguration.FiniteCriticalSupportMs,
+                    KernelNormalization = smooth || cinematic || profile.IsLake() ? 0 : exportedConfiguration.KernelNormalization,
                     Scope = "Managed and native-call boundaries; no VHF submit or hardware timestamp. CPU/allocation are whole-process including instrumentation."
                 }, new JsonSerializerOptions { WriteIndented = true }));
             });

@@ -99,6 +99,16 @@ internal sealed class FlightRecorder : IDisposable
         v["invalid"] = s.InvalidCount; v["outdatedRunPackets"] = s.OutdatedRunPackets; v["presenceTimeouts"] = s.PresenceTimeouts;
         v["inputTimeouts"] = s.InputTimeoutCount; v["activeTouchSessionId"] = s.ActiveTouchSessionId < 0 ? null : s.ActiveTouchSessionId;
         v["motionMode"] = s.MotionModeName; v["motionClockTicks"] = s.MotionClockTicks;
+        if (s.LocalTouchModeEnabled)
+        {
+            v["selectedTouchMode"] = s.SelectedTouchMode.ToString();
+            v["activeTouchMode"] = s.ActiveTouchMode?.ToString();
+            v["pendingTouchMode"] = s.PendingTouchMode?.ToString();
+            v["nativeOutputCadence"] = s.NativeOutputCadence;
+            v["smoothBrake"] = s.ActiveSmooth?.Parameters;
+            v["pendingSmoothBrake"] = s.RuntimeState == ReceiverState.Running &&
+                s.SelectedTouchMode == TouchMode.SmoothBrake && s.ActiveSmooth != s.SelectedSmooth ? s.SelectedSmooth : null;
+        }
         v["missedMotionClockTicks"] = s.MissedMotionClockTicks;
         v["motionOutputEvents"] = s.MotionOutputEvents; v["sendInputSuccesses"] = s.SendInputSuccesses;
         v["sendInputFailures"] = s.SendInputFailures; v["lastError"] = s.LastError;

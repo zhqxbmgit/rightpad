@@ -7,21 +7,25 @@ public partial class MotionView : UserControl
     private void ToggleAxes(object sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.Settings.ToggleAxes();
     private void CopyNormal(object sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.Settings.CopyHorizontal(false);
     private void CopyGame(object sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.Settings.CopyHorizontal(true);
-    private static Cz1SettingsViewModel? CModel(object sender) => (sender as FrameworkElement)?.DataContext as Cz1SettingsViewModel;
-    private void Cz1Baseline(object sender, RoutedEventArgs e) { if (CModel(sender) is { } c) c.Amax.Text = "80000"; }
-    private void Cz1Reversal(object sender, RoutedEventArgs e) { if (CModel(sender) is { } c) c.Amax.Text = "160000"; }
-    private void ApplyCz1(object sender, RoutedEventArgs e) => CModel(sender)?.Apply();
-    private async void SaveCz1(object sender, RoutedEventArgs e) { if (CModel(sender) is { } c) await c.SaveAsync(); }
-    private void RestoreCz1(object sender, RoutedEventArgs e) => CModel(sender)?.RestoreDefaults();
-    private void SelectCz1Cadence250(object sender, RoutedEventArgs e)
+    private MainViewModel? Model => DataContext as MainViewModel;
+    private void Select250(object sender, RoutedEventArgs e) => SelectRate(Cz1Cadence.Hz250);
+    private void Select500(object sender, RoutedEventArgs e) => SelectRate(Cz1Cadence.Hz500);
+    private void SelectRate(Cz1Cadence cadence)
     {
-        if (DataContext is MainViewModel model) model.SelectCz1Cadence(Cz1Cadence.Hz250);
-        else CModel(sender)?.SelectCadence(Cz1Cadence.Hz250);
+        Model?.Settings.SmoothBrake.SelectCadence(cadence);
+        Model?.Refresh();
     }
-    private void SelectCz1Cadence500(object sender, RoutedEventArgs e)
+    private void RestoreSmooth(object sender, RoutedEventArgs e) => Model?.Settings.SmoothBrake.Restore();
+    private void ApplySmooth(object sender, RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel model) model.SelectCz1Cadence(Cz1Cadence.Hz500);
-        else CModel(sender)?.SelectCadence(Cz1Cadence.Hz500);
+        Model?.Settings.SmoothBrake.Apply();
+        Model?.Refresh();
+    }
+    private async void SaveSmooth(object sender, RoutedEventArgs e)
+    {
+        if (Model is not { } model) return;
+        await model.Settings.SmoothBrake.SaveAsync();
+        model.Refresh();
     }
     private async void SelectReducedInertia(object sender, RoutedEventArgs e)
     {
@@ -31,12 +35,8 @@ public partial class MotionView : UserControl
     {
         if (DataContext is MainViewModel model) await model.SelectTouchModeAsync(TouchMode.SteadyFollow);
     }
-    private async void SelectDirect(object sender, RoutedEventArgs e)
+    private async void SelectSmoothBrake(object sender, RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel model) await model.SelectTouchModeAsync(TouchMode.M_R1);
-    }
-    private async void SelectCinematic(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainViewModel model) await model.SelectTouchModeAsync(TouchMode.C_Z1);
+        if (DataContext is MainViewModel model) await model.SelectTouchModeAsync(TouchMode.SmoothBrake);
     }
 }

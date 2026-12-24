@@ -24,25 +24,27 @@ internal sealed partial class SettingsViewModel
             Changed(nameof(AutoSwitchSensitivity));
         }
     }
-    private static string Pair(double x, double y) => x == y ? $"{x:0.0##}" : $"横 {x:0.0##} 纵 {y:0.0##}";
+    private static string Pair(double x, double y) => x == y ? $"{x:G}" : $"横 {x:G} 纵 {y:G}";
     public string SavedSensitivity => $"已保存  普通 {Pair(committedSettings.SensitivityX, committedSettings.SensitivityY)}" +
         $"　视角 {Pair(committedSettings.GameSensitivityX, committedSettings.GameSensitivityY)}" +
         (committedSettings.AutoSwitchSensitivity ? "　自动切换已开" : "　自动切换已关");
 
+    // The editor accepts whole counts. Keep the settings reader's wider range for existing profiles.
+    private NumericField SensitivityField(string label, double initial, Action<double> change) =>
+        new(label, "", initial, new(1, RuntimeSettings.SensitivityRange.Max), 2, "G", true, change, Recalculate, 0);
+
     private void InitializeSensitivity()
     {
         split = !AxesEqual;
-        NumericField Field(string label, double initial, Action<double> change) =>
-            new(label, "", initial, RuntimeSettings.SensitivityRange, .5, "F1", false, change, Recalculate, 1);
-        GameX = Field("横向灵敏度", draftSettings.GameSensitivityX, v => UpdateDraft(draftSettings with { GameSensitivityX = v }));
-        GameY = Field("纵向灵敏度", draftSettings.GameSensitivityY, v => UpdateDraft(draftSettings with { GameSensitivityY = v }));
-        normalPair = Field("普通鼠标灵敏度", draftSettings.SensitivityX, v =>
+        GameX = SensitivityField("横向灵敏度", draftSettings.GameSensitivityX, v => UpdateDraft(draftSettings with { GameSensitivityX = v }));
+        GameY = SensitivityField("纵向灵敏度", draftSettings.GameSensitivityY, v => UpdateDraft(draftSettings with { GameSensitivityY = v }));
+        normalPair = SensitivityField("普通鼠标灵敏度", draftSettings.SensitivityX, v =>
         {
             SensitivityX.SyncValue(v);
             SensitivityY.SyncValue(v);
             UpdateDraft(draftSettings with { SensitivityX = v, SensitivityY = v });
         });
-        gamePair = Field("游戏视角灵敏度", draftSettings.GameSensitivityX, v =>
+        gamePair = SensitivityField("游戏视角灵敏度", draftSettings.GameSensitivityX, v =>
         {
             GameX.SyncValue(v);
             GameY.SyncValue(v);

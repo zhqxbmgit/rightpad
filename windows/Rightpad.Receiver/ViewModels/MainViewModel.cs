@@ -7,15 +7,15 @@ internal enum ReceiverPage { Overview, LeftHand, Controls, Motion, Layout, Diagn
 internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel settings, StartupViewModel startup) : ObservableModel
 {
     public ReceiverRuntime Runtime => runtime;
-    private bool LakeActive => Stats.ActiveMotionProfile is "01" or "03";
+    private bool LocalKernelActive => Stats.ActiveMotionProfile is "01" or "03" or "SmoothBrake";
     private bool CinematicActive => Stats.ActiveMotionProfile == "C";
     private MotionConfiguration? activeConfiguration;
     private Cz1Parameters? activeCz1;
     private Cz1Cadence activeCz1Cadence = Cz1Cadences.Default;
     private bool DirectReconstruction => activeConfiguration?.IsDirectReconstruction == true;
-    public string MotionQuantizerName => LakeActive || CinematicActive ? "quantizer=Java-compatible rounding" : $"quantizer={MotionModes.QuantizerName(runtime.ActiveMotionMode)}";
+    public string MotionQuantizerName => LocalKernelActive || CinematicActive ? "quantizer=Java-compatible rounding" : $"quantizer={MotionModes.QuantizerName(runtime.ActiveMotionMode)}";
     private string CParametersText => (activeCz1 ?? Settings?.CommittedSettings.Cz1 ?? Cz1Parameters.Default).Description;
-    public string MotionModeName => LakeActive ? Stats.ActiveMotionKernel : CinematicActive ? $"C-Z1 / Reconstruction 12 ms / zhq-derived servo / {CParametersText} / {Cz1Cadences.StepDescription(activeCz1Cadence)} / true glide" : runtime.ActiveMotionMode switch
+    public string MotionModeName => LocalKernelActive ? Stats.ActiveMotionKernel : CinematicActive ? $"C-Z1 / Reconstruction 12 ms / zhq-derived servo / {CParametersText} / {Cz1Cadences.StepDescription(activeCz1Cadence)} / true glide" : runtime.ActiveMotionMode switch
     {
         MotionMode.M_R1 => MotionModes.Mr1Algorithm,
         MotionMode.RESAMPLED_250HZ_BOXCAR_4MS => "RESAMPLED_250HZ / BOXCAR 4 ms / quantizer=Q0I",
@@ -31,7 +31,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     {
         get
         {
-            if (LakeActive) return Stats.ActiveMotionKernel;
+            if (LocalKernelActive) return Stats.ActiveMotionKernel;
             if (CinematicActive) return $"C-Z1: fixed zhq-derived servo, {CParametersText}. {Cz1Cadences.StepDescription(activeCz1Cadence)} ({Cz1Cadences.SnapDescription(activeCz1Cadence)}), Java-compatible rounding and true glide after the UP playout marker. Cadence and C parameter changes wait for an idle chain; Sensitivity applies after Save.";
             MotionConfiguration configuration = runtime.ActiveMotionConfiguration;
             return runtime.ActiveMotionMode switch
@@ -80,7 +80,7 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     public string RestartError => restartError;
     public int? ActiveTauMs => DirectReconstruction ? null : activeConfiguration?.FiniteCriticalTauMs;
     public int? ActiveSupportMs => DirectReconstruction ? null : activeConfiguration?.FiniteCriticalSupportMs;
-    public string ActiveMotionText => LakeActive ? Stats.ActiveMotionKernel : CinematicActive ? $"Active C-Z1: Reconstruction 12 ms · zhq-derived servo · {CParametersText} · {Cz1Cadences.StepDescription(activeCz1Cadence)} · Java-compatible rounding · true glide" : ActiveTauMs is int tau
+    public string ActiveMotionText => LocalKernelActive ? Stats.ActiveMotionKernel : CinematicActive ? $"Active C-Z1: Reconstruction 12 ms · zhq-derived servo · {CParametersText} · {Cz1Cadences.StepDescription(activeCz1Cadence)} · Java-compatible rounding · true glide" : ActiveTauMs is int tau
         ? $"Active: Tau {tau} ms · Support {ActiveSupportMs} ms" : DirectReconstruction && running ? "Active: " + MotionModes.Mr1Algorithm + " · Tau N/A · Support N/A" : "Active: Receiver stopped";
     public bool RestartRequired => running && !DirectReconstruction && (ActiveTauMs != Settings.CommittedSettings.SmoothingTauMs ||
         ActiveSupportMs != Settings.CommittedSettings.SmoothingSupportMs);
@@ -141,18 +141,38 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
     public bool CanToggle => canToggle;
     public bool IsStopped => !running && !starting;
     public bool CanSelectTouchMode => runtime.UsesLocalTouchMode && !Settings.IsSaving && !busy && !IsRestarting;
-    public string SelectedTouchModeText => "Selected：" + TouchModes.Label(Settings.CommittedSettings.TouchMode);
+    public string SelectedTouchModeText => "已选择　" + TouchModes.Label(Settings.CommittedSettings.TouchMode);
     private bool lastCanSelectTouchMode;
     private TouchMode? lastSelection;
-    private (TouchMode? Active, ReceiverState State, string? Override) activeTouch;
-    private TouchMode? pendingTouch;
-    public string ActiveTouchModeText => "Active：" + (activeTouch.Active is { } active ? TouchModes.Label(active) :
-        activeTouch.Override is { } name ? "开发模式 " + name : activeTouch.State.ToString());
-    public string PendingTouchModeText => pendingTouch is { } pending
-        ? "Pending：" + TouchModes.Label(pending) + "（等待当前运动完成）" : "";
-    public string TouchModeNotice => runtime.UsesLocalTouchMode
-        ? "选择后自动保存；触摸或未完成运动期间，将在安全空闲时生效。"
-        : "当前使用显式开发模式覆盖；生产触控模式选择器未启用。";
+    private string activeTouch = "接收器未运行", pendingTouch = "";
+    public string ActiveTouchModeText => activeTouch;
+    public string PendingTouchModeText => pendingTouch;
+    public string TouchModeNotice => !runtime.UsesLocalTouchMode ? "开发模式已接管运动引擎。" :
+        Settings.CommittedSettings.TouchMode == TouchMode.SmoothBrake
+            ? "选择模式自动保存，当前动作结束后切换。"
+            : "此模式固定使用 250 Hz。切回 M 可继续编辑草稿。";
+    private void RefreshTouchMode(RuntimeStatsSnapshot s)
+    {
+        Settings.SmoothBrake.Observe(s);
+        string active = s.ActiveTouchMode is { } mode
+            ? $"正在使用　{TouchModes.Label(mode)} · {s.NativeOutputCadence}"
+            : s.RuntimeState != ReceiverState.Running ? "接收器未运行"
+            : !s.LocalTouchModeEnabled ? "开发模式　" + s.MotionModeName : "等待运动引擎启动";
+        string pending = s.PendingTouchMode is { } next
+            ? "等待生效　" + TouchModes.Label(next) + (next == TouchMode.SmoothBrake && s.SelectedSmooth is { } m
+                ? " · " + Cz1Cadences.Label(m.Cadence) : " · 250 Hz")
+            : s.ActiveSmooth is { } current && s.SelectedSmooth is { } request && current != request
+                ? "等待生效　" + Cz1Cadences.Label(request.Cadence) +
+                    (current.Parameters != request.Parameters ? " · 新 M 参数" : "") : "";
+        Set(ref activeTouch, active, nameof(ActiveTouchModeText));
+        Set(ref pendingTouch, pending, nameof(PendingTouchModeText));
+        if (lastSelection != Settings.CommittedSettings.TouchMode)
+        {
+            lastSelection = Settings.CommittedSettings.TouchMode;
+            Changed(nameof(SelectedTouchModeText));
+            Changed(nameof(TouchModeNotice));
+        }
+    }
     public async Task<bool> SelectTouchModeAsync(TouchMode mode)
     {
         if (!CanSelectTouchMode) return false;
@@ -164,25 +184,23 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         Settings.Cz1.SelectCadence(cadence);
         Refresh();
     }
-    private string sensitivityStatus = "接收器未运行";
+    private string sensitivityStatus = "";
     public string SensitivityStatus => sensitivityStatus;
     public void Refresh()
     {
         var snapshot = runtime.CaptureSnapshot();
         string previousProfile = Stats.ActiveMotionProfile;
+        string previousKernel = Stats.ActiveMotionKernel;
         Stats.Refresh(snapshot, Stopwatch.GetTimestamp(), CurrentPage == ReceiverPage.Diagnostics);
         if (windowForeground && CurrentPage == ReceiverPage.Overview) UpdateBatteryView();
         if (CurrentPage == ReceiverPage.Controls) Set(ref modeStatus, runtime.ModeStatus, nameof(ModeStatus));
-        Set(ref activeTouch, (snapshot.ActiveTouchMode, snapshot.RuntimeState,
-            runtime.UsesLocalTouchMode ? null : snapshot.MotionModeName), nameof(ActiveTouchModeText));
-        Set(ref pendingTouch, snapshot.PendingTouchMode, nameof(PendingTouchModeText));
-        Set(ref lastSelection, Settings.CommittedSettings.TouchMode, nameof(SelectedTouchModeText));
+        RefreshTouchMode(snapshot);
         Set(ref lastCanSelectTouchMode, CanSelectTouchMode, nameof(CanSelectTouchMode));
         bool wasRunning = running;
         bool wasStarting = starting;
         running = snapshot.RuntimeState == ReceiverState.Running;
-        if (CurrentPage == ReceiverPage.Motion)
-            Set(ref sensitivityStatus, running ? runtime.SensitivityStatus : "接收器未运行", nameof(SensitivityStatus));
+        if (CurrentPage is ReceiverPage.Motion or ReceiverPage.Diagnostics or ReceiverPage.Overview)
+            Set(ref sensitivityStatus, running ? runtime.SensitivityStatus : "", nameof(SensitivityStatus));
         starting = snapshot.RuntimeState == ReceiverState.Starting;
         if (running != wasRunning || starting != wasStarting) { Changed(nameof(ActionText)); Changed(nameof(IsStopped)); }
         Set(ref canToggle, !busy && snapshot.RuntimeState != ReceiverState.Stopping, nameof(CanToggle));
@@ -192,13 +210,13 @@ internal sealed class MainViewModel(ReceiverRuntime runtime, SettingsViewModel s
         MotionConfiguration? configuration = running ? runtime.ActiveMotionConfiguration : null;
         var nextCz1 = CinematicActive ? parameters?.Active ?? Settings.CommittedSettings.Cz1 : null;
         var nextCadence = cadence?.Active ?? Settings.Cz1.ActiveCadence;
-        bool motionChanged = previousProfile != Stats.ActiveMotionProfile || configuration != activeConfiguration || nextCz1 != activeCz1 ||
+        bool motionChanged = previousKernel != Stats.ActiveMotionKernel || previousProfile != Stats.ActiveMotionProfile || configuration != activeConfiguration || nextCz1 != activeCz1 ||
             (CinematicActive && nextCadence != activeCz1Cadence);
         activeConfiguration = configuration;
         activeCz1 = nextCz1;
         activeCz1Cadence = nextCadence;
         if (motionChanged) Changed(nameof(ActiveMotionText));
-        if (previousProfile != Stats.ActiveMotionProfile)
+        if (motionChanged)
         {
             Changed(nameof(MotionQuantizerName));
             Changed(nameof(MotionModeName));

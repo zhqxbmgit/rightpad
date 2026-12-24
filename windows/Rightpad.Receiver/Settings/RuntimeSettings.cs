@@ -67,7 +67,8 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
     int SmoothingTauMs = RuntimeSettings.DefaultSmoothingTauMs,
     int SmoothingSupportMs = RuntimeSettings.DefaultSmoothingSupportMs)
 {
-    public TouchMode TouchMode { get; init; } = TouchMode.M_R1;
+    public TouchMode TouchMode { get; init; } = TouchMode.SmoothBrake;
+    public SmoothBrakeParameters SmoothBrake { get; init; } = SmoothBrakeParameters.Default;
     public double GameSensitivityX { get; init; } = 30;
     public double GameSensitivityY { get; init; } = 30;
     public bool AutoSwitchSensitivity { get; init; }
@@ -114,9 +115,9 @@ internal sealed record RuntimeSettings(double SensitivityX, double SensitivityY,
     private bool ValidSharedSettings => ValidLeftHand && Driving?.IsValid == true &&
         DoubleTapRange.Contains(DoubleTapIntervalMs) && SmoothingTauRange.Contains(SmoothingTauMs) &&
         SmoothingSupportRange.Contains(SmoothingSupportMs) && Controls?.IsValid == true &&
-        ModeControl?.IsValid == true && TouchModes.IsValid(TouchMode) && Cz1?.IsValid == true;
+        ModeControl?.IsValid == true && Enum.IsDefined(TouchMode) && Cz1?.IsValid == true && SmoothBrake?.IsValid == true;
 
-    public bool IsProductValid => ValidSharedSettings && SensitivityRange.Contains(SensitivityX) &&
+    public bool IsProductValid => ValidSharedSettings && TouchModes.IsValid(TouchMode) && SensitivityRange.Contains(SensitivityX) &&
         SensitivityRange.Contains(GameSensitivityX) && SensitivityRange.Contains(GameSensitivityY) &&
         SensitivityRange.Contains(SensitivityY) && TapDurationRange.Contains(TapMaxDurationMs) &&
         MovementThresholdRange.Contains(TapMovementThresholdPx) && ClickHoldRange.Contains(ClickHoldMs);

@@ -49,6 +49,7 @@
           <TextBlock><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
             <Setter Property="Text" Value="设置已保存"/>
             <Style.Triggers>
+              <DataTrigger Binding="{Binding Settings.SmoothBrake.HasDraft}" Value="True"><Setter Property="Text" Value="M 参数有未保存的更改，请在运动页单独保存"/><Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/></DataTrigger>
               <DataTrigger Binding="{Binding Settings.HasUnsavedChanges}" Value="True"><Setter Property="Text" Value="有未保存的设置"/><Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/></DataTrigger>
               <DataTrigger Binding="{Binding Settings.IsSaving}" Value="True"><Setter Property="Text" Value="正在保存…"/></DataTrigger>
             </Style.Triggers>

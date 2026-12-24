@@ -1,5 +1,7 @@
 # Manual Touchpad Hitch Flight Recorder H1
 
+2026-12-24 起日常运动模式为 SmoothBrake、SteadyFollow、ReducedInertia。H1 按实际模式与输出周期核对各段，M 可为 4 或 2 ms，03 和 01 固定 4 ms。滚动快照对照 `selectedTouchMode`、`pendingTouchMode`、`activeTouchMode`、`nativeOutputCadence`、`smoothBrake` 和 `pendingSmoothBrake`。[混合频率回归](../windows/Rightpad.Receiver.Tests/SmoothBrakeDiagnosticsTests.cs) · [当前模式](RECEIVER_TOUCH_MODE.md)。旧 M-R1、C-Z1 示例供历史日志对照。
+
 [日常滚动日志](OPERATIONS.md#日志怎么看) · [导出到独立任务](DEVELOPMENT_ARTIFACTS.md) · [运动引擎](MOTION_ENGINE.md)
 
 H1 is always-on, bounded, in-memory instrumentation in the Windows Receiver.

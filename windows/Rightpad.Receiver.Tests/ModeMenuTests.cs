@@ -835,7 +835,7 @@ internal static class ModeMenuTests
                 LowerLeft=new(ModeBindingKind.Keyboard,"RightCtrl"),UpperLeft=new(ModeBindingKind.Gamepad,"RB")};
             var fixture=RuntimeSettings.Default with {
                 SensitivityX=12,SensitivityY=9.5,TapMaxDurationMs=280,TapMovementThresholdPx=6.5,ClickHoldMs=18,
-                DoubleTapIntervalMs=140,SmoothingTauMs=20,SmoothingSupportMs=100,TouchMode=TouchMode.C_Z1,
+                DoubleTapIntervalMs=140,SmoothingTauMs=20,SmoothingSupportMs=100,TouchMode=TouchMode.SmoothBrake,
                 Cz1=new(160000,12000,30,1,90000,.75,1.5),
                 Controls=VirtualControlsSettings.Default with {B=new(.8,3.2,30,450),X=new(13,2.5,1.8,28,380)},
                 ModeControl=new ModeBinding(ModeBindingKind.Keyboard,"G",ModePressBehavior.Toggle) {

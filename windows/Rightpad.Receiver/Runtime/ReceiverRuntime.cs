@@ -62,6 +62,12 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     public MotionConfiguration ActiveMotionConfiguration => Volatile.Read(ref current)?.MotionConfiguration ??
         ResolveMotionConfiguration(settings.Current);
     public bool UsesLocalTouchMode => useProductMotionSettings && motionMode == MotionMode.M_R1;
+    public (SmoothBrakeConfiguration Selected, SmoothBrakeConfiguration Active, bool Pending)? CaptureSmoothBrakeState()
+    {
+        var run = Volatile.Read(ref current);
+        return UsesLocalTouchMode && run is not null && (ReceiverState)Volatile.Read(ref run.State) == ReceiverState.Running &&
+            Volatile.Read(ref run.Motion) is ResampledMotion motion ? motion.CaptureSmoothBrakeState() : null;
+    }
     public (Cz1Parameters Selected, Cz1Parameters Active, bool Pending)? CaptureCz1State()
     {
         var run = Volatile.Read(ref current);
@@ -465,7 +471,11 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         {
             store.Cz1Published += ParametersChanged;
             store.Cz1CadencePublished += CadenceChanged;
-            if (localMode) store.Published += ProfileChanged;
+            if (localMode)
+            {
+                store.Published += ProfileChanged;
+                store.SmoothBrakePublished += ProfileChanged;
+            }
             ParametersChanged();
             CadenceChanged();
             if (localMode) ProfileChanged();
@@ -481,12 +491,21 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         }
         private void ProfileChanged()
         {
-            lock (gate) if (!disposed) motion.RequestProfile(TouchModes.Profile(store.Current.TouchMode));
+            lock (gate)
+            {
+                if (disposed) return;
+                var requested = store.RequestedMotion;
+                motion.RequestSmoothBrake(requested.Smooth, requested.Profile);
+            }
         }
 
         public void Dispose()
         {
-            if (localMode) store.Published -= ProfileChanged;
+            if (localMode)
+            {
+                store.Published -= ProfileChanged;
+                store.SmoothBrakePublished -= ProfileChanged;
+            }
             store.Cz1Published -= ParametersChanged;
             store.Cz1CadencePublished -= CadenceChanged;
             // Join callbacks in progress and fence delegates already captured by a publisher.
@@ -512,7 +531,9 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         ModeSession? mode = null;
         try
         {
-            motionTrace?.BeginRuntimeRun(run.Id, motionConfiguration);
+            var initialMotion = UsesLocalTouchMode ? settings.RequestedMotion :
+                ((MotionProfile Profile, SmoothBrakeConfiguration Smooth)?)null;
+            motionTrace?.BeginRuntimeRun(run.Id, motionConfiguration, initialMotion);
             var initial = run.InitialSettings;
             flightRecorder?.Event("runtime_start", ("runtimeRunId", run.Id));
             mouse = rawMouse ? await CreateMouseWithStartupRecoveryAsync(run).ConfigureAwait(false) : null;
@@ -540,7 +561,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                             boxcarWindowMs: MotionModes.BoxcarWindowMs(motionMode),
                             finiteCriticalMode: canonical ? motionMode : MotionMode.RESAMPLED_250HZ,
                             configuration: canonical ? motionConfiguration : null,
-                            liveSensitivity: settings.Sensitivity, hitchTrace: HitchTrace, runtimeRun: run.Id, viewFeed: viewFeed),
+                            liveSensitivity: settings.Sensitivity, hitchTrace: HitchTrace, runtimeRun: run.Id, viewFeed: viewFeed,
+                            initialMotion: initialMotion),
                     _ => throw new ArgumentOutOfRangeException(nameof(motionMode))
                 };
                 if (motion is ResampledMotion resampled)
@@ -551,9 +573,16 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                     motionClock = new(resampled, run.Cancellation.Cancel);
                 }
             }
-            output.WriteLine($"motion_mode: name={motionMode} quantizer={MotionModes.QuantizerName(motionMode)} periodMs={MotionModes.PeriodMs(motionMode)} playoutDelayMs={MotionModes.ReconstructionDelayMs(motionMode)} boxcarWindowMs={MotionModes.BoxcarWindowMs(motionMode)} trace={(motionTrace is null ? "off" : "on")}");
-            if (motionConfiguration.IsDirectReconstruction) output.WriteLine($"motion_algorithm: {MotionModes.Mr1Algorithm}; Active Tau=N/A; Active Support=N/A");
-            flightRecorder?.Event("motion_configuration", ("runtimeRunId", run.Id), ("mode", motionMode.ToString()), ("quantizer", MotionModes.QuantizerName(motionMode)));
+            var local = UsesLocalTouchMode ? (motion as ResampledMotion)?.CaptureProfileState() : null;
+            bool longDelay = local is { Active: not MotionProfile.Normal };
+            string name = longDelay ? local!.Value.Active.ToString() : motionMode.ToString();
+            string quantizer = longDelay ? "Java-compatible" : MotionModes.QuantizerName(motionMode);
+            int periodMs = local?.ActivePeriodMs ?? MotionModes.PeriodMs(motionMode);
+            int delayMs = longDelay ? ResampledMotion.PlayoutDelayMs : MotionModes.ReconstructionDelayMs(motionMode);
+            output.WriteLine($"motion_mode: name={name} quantizer={quantizer} periodMs={periodMs} playoutDelayMs={delayMs} boxcarWindowMs={MotionModes.BoxcarWindowMs(motionMode)} trace={(motionTrace is null ? "off" : "on")}");
+            if (longDelay) output.WriteLine($"motion_algorithm: {local!.Value.Algorithm}");
+            else if (motionConfiguration.IsDirectReconstruction) output.WriteLine($"motion_algorithm: {MotionModes.Mr1Algorithm}; Active Tau=N/A; Active Support=N/A");
+            flightRecorder?.Event("motion_configuration", ("runtimeRunId", run.Id), ("mode", name), ("quantizer", quantizer), ("periodMs", periodMs));
             if (MotionModes.IsFiniteCritical(motionMode))
             {
                 output.WriteLine(FormattableString.Invariant($"finite_critical: tauMs={motionConfiguration.FiniteCriticalTauMs} supportMs={motionConfiguration.FiniteCriticalSupportMs} normalization={motionConfiguration.KernelNormalization:R} quantizer=Q0C sensitivity=live-committed-per-sample"));
@@ -727,7 +756,8 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
         var run = Volatile.Read(ref current);
         string selectedName = rawMouse ? MouseOutputFactory.Name(backend) : "None (diagnostics)";
         if (run is null) return new(0, ReceiverState.Stopped, MouseBackend: selectedName,
-            MotionModeName: ActiveMotionMode.ToString(), SelectedTouchMode: settings.Current.TouchMode,
+            MotionModeName: UsesLocalTouchMode ? "—" : ActiveMotionMode.ToString(), SelectedTouchMode: settings.Current.TouchMode,
+            NativeOutputCadence: "—", SelectedSmooth: UsesLocalTouchMode ? settings.RequestedMotion.Smooth : null,
             LocalTouchModeEnabled: UsesLocalTouchMode,
             SelectedCz1Cadence: settings.RequestedCz1Cadence, ActiveCz1Cadence: settings.RequestedCz1Cadence);
         var state = (ReceiverState)Volatile.Read(ref run.State);
@@ -779,9 +809,11 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 AndroidMotionProfile = Volatile.Read(ref run.Receiver)?.CurrentMotionProfile ?? MotionProfile.Normal,
                 SelectedTouchMode = selected,
                 ActiveTouchMode = active,
+                SelectedSmooth = UsesLocalTouchMode ? running ? kernel.SelectedSmooth : settings.RequestedMotion.Smooth : null,
+                ActiveSmooth = active == TouchMode.SmoothBrake ? kernel.ActiveSmooth : null,
                 PendingTouchMode = active is not null && active != selected ? selected : null,
                 LocalTouchModeEnabled = UsesLocalTouchMode,
-                NativeOutputCadence = running && kernel.ActivePeriodMs > 0 ? $"{1000 / kernel.ActivePeriodMs} Hz" : activeMotion?.NativeOutputCadence ?? "—",
+                NativeOutputCadence = running && kernel.ActivePeriodMs > 0 ? $"{1000 / kernel.ActivePeriodMs} Hz" : "—",
                 ActiveMotionProfile = kernel.Active,
                 ActiveMotionTauMs = kernel.TauMs,
                 ActiveMotionSupportMs = kernel.SupportMs,
@@ -789,7 +821,9 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 SelectedCz1Cadence = running ? kernel.SelectedCz1Cadence : settings.RequestedCz1Cadence,
                 ActiveCz1Cadence = running ? kernel.ActiveCz1Cadence : settings.RequestedCz1Cadence,
                 PendingCz1Cadence = running && kernel.SelectedCz1Cadence != kernel.ActiveCz1Cadence ? kernel.SelectedCz1Cadence : null,
-                MotionModeName = kernel.Active.IsLake() ? kernel.Algorithm ?? LakeMotion.Description(kernel.Active) : kernel.Active == MotionProfile.Cinematic ? $"{kernel.Algorithm ?? "C-Z1"} · {Cz1Cadences.StepDescription(kernel.ActiveCz1Cadence)}" : run.MotionConfiguration.IsDirectReconstruction ? MotionModes.Mr1Algorithm : kernel.Algorithm?.StartsWith("M-F1", StringComparison.Ordinal) == true ? "M-F1 / Reconstruction 8 ms / " + snapshot.MotionModeName : snapshot.MotionModeName,
+                MotionModeName = UsesLocalTouchMode && !running ? "—" :
+                    kernel.Active == MotionProfile.SmoothBrake ? kernel.Algorithm ?? "M — 平滑轻刹" :
+                    kernel.Active.IsLake() ? kernel.Algorithm ?? LakeMotion.Description(kernel.Active) : kernel.Active == MotionProfile.Cinematic ? $"{kernel.Algorithm ?? "C-Z1"} · {Cz1Cadences.StepDescription(kernel.ActiveCz1Cadence)}" : run.MotionConfiguration.IsDirectReconstruction ? MotionModes.Mr1Algorithm : kernel.Algorithm?.StartsWith("M-F1", StringComparison.Ordinal) == true ? "M-F1 / Reconstruction 8 ms / " + snapshot.MotionModeName : snapshot.MotionModeName,
                 GamepadBackend = gamepad?.BackendName ?? (run.GamepadError is null ? "Not created" : LibVirtualHidXboxGamepad.Backend),
                 GamepadDeviceIdentity = gamepad?.DeviceIdentity,
                 GamepadAvailable = snapshot.RuntimeState == ReceiverState.Running && !run.GamepadClosed && run.GamepadError is null && gamepad?.Available == true,

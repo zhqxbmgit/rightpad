@@ -49,7 +49,7 @@ internal static class LiveSensitivityRestartTests
         Send(TouchEventType.Down, 0, 0);
         Send(TouchEventType.Move, 1, 10);
         Equal((90d, 90d), motion.Pending, "first MOVE times nine");
-        vm.SensitivityX.Text = "3.0"; vm.SensitivityY.Text = "3.0";
+        vm.SensitivityX.Text = "3"; vm.SensitivityY.Text = "3";
         vm.SmoothingTau.Text = "18"; vm.SmoothingSupport.Text = "90";
         Send(TouchEventType.Move, 2, 20);
         Equal((180d, 180d), motion.Pending, "draft does not change live input");
@@ -84,7 +84,7 @@ internal static class LiveSensitivityRestartTests
         string before = File.ReadAllText(files.PathName);
         var store = new RuntimeSettingsStore(Initial);
         var vm = new SettingsViewModel(store, file);
-        vm.SensitivityX.Text = "3.0"; vm.SensitivityY.Text = "3.0";
+        vm.SensitivityX.Text = "3"; vm.SensitivityY.Text = "3";
         Directory.CreateDirectory(files.PathName + ".tmp");
         Check(!await vm.SaveAsync(), "blocked temporary file fails Save");
         Equal(before, File.ReadAllText(files.PathName), "disk unchanged");
@@ -189,7 +189,7 @@ internal static class LiveSensitivityRestartTests
         {
             await vm.StartAsync();
             Check(!vm.RestartRequired && !vm.CanRestart, "matching config disables restart");
-            settings.SensitivityX.Text = "3.0"; settings.SensitivityY.Text = "3.0";
+            settings.SensitivityX.Text = "3"; settings.SensitivityY.Text = "3";
             settings.SmoothingTau.Text = "18"; settings.SmoothingSupport.Text = "90";
             Check(await settings.SaveAsync(), "commit new gain and smoothing");
             vm.Refresh();
@@ -252,7 +252,7 @@ internal static class LiveSensitivityRestartTests
             await sender.SendAsync(PresenceTests.Touch(77, TouchEventType.Down, 0, 0, 0), endpoint);
             await sender.SendAsync(PresenceTests.Touch(77, TouchEventType.Move, 1, 10, 1_000_000), endpoint);
             await RuntimeTests.Until(() => runtime.CaptureSnapshot().IntendedRelativeDxTotal == 90);
-            settings.SensitivityX.Text = "3.0"; settings.SensitivityY.Text = "3.0";
+            settings.SensitivityX.Text = "3"; settings.SensitivityY.Text = "3";
             Check(await settings.SaveAsync(), "live runtime Save");
             await sender.SendAsync(PresenceTests.Touch(77, TouchEventType.Move, 2, 20, 200_000_000), endpoint);
             await RuntimeTests.Until(() => runtime.CaptureSnapshot().IntendedRelativeDxTotal == 120);

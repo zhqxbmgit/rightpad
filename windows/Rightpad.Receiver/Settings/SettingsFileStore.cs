@@ -112,12 +112,40 @@ internal sealed class SettingsFileStore(string path)
                 }
             }
             var touchMode = defaults.TouchMode;
-            if (root.TryGetProperty("touchMode", out var modeJson))
+            bool hasMode = root.TryGetProperty("touchMode", out var modeJson);
+            string? code = modeJson.ValueKind == JsonValueKind.String ? modeJson.GetString() : null;
+            bool legacy = code is nameof(TouchMode.M_R1) or nameof(TouchMode.C_Z1);
+            bool invalidMode = false;
+            if (hasMode && !legacy)
             {
-                if (modeJson.ValueKind == JsonValueKind.String && Enum.TryParse<TouchMode>(modeJson.GetString(), out var parsedMode)
-                    && TouchModes.IsValid(parsedMode) && modeJson.GetString() == parsedMode.ToString())
+                if (Enum.TryParse<TouchMode>(code, out var parsedMode) &&
+                    TouchModes.IsValid(parsedMode) && code == parsedMode.ToString())
                     touchMode = parsedMode;
-                else fallback = true;
+                else invalidMode = true;
+            }
+            // A legacy M/C file starts at the recommendation, even after a downgrade
+            // left a newer parameter block behind. Lake selections keep their M preset.
+            var smooth = defaults.SmoothBrake;
+            var invalidFields = new List<string>();
+            if (hasMode && !legacy && (root.TryGetProperty("smoothBrake", out var block) ||
+                code == nameof(TouchMode.SmoothBrake)))
+            {
+                double Field(string name, string label, double defaultValue, SettingRange range)
+                {
+                    if (block.ValueKind == JsonValueKind.Object && block.TryGetProperty(name, out var item) &&
+                        item.ValueKind == JsonValueKind.Number && item.TryGetDouble(out double value) &&
+                        range.Contains(value)) return value;
+                    invalidFields.Add(label);
+                    return defaultValue;
+                }
+                smooth = new(
+                    Field("maxAcceleration", "最大加速度", smooth.MaxAcceleration, SmoothBrakeParameters.AccelerationRange),
+                    Field("maxVelocity", "最大速度", smooth.MaxVelocity, SmoothBrakeParameters.VelocityRange),
+                    Field("tauMs", "平滑时间", smooth.TauMs, SmoothBrakeParameters.TauRange),
+                    Field("dampingRatio", "阻尼比", smooth.DampingRatio, SmoothBrakeParameters.DampingRange),
+                    Field("brake", "制动力度", smooth.Brake, SmoothBrakeParameters.BrakeRange),
+                    Field("positionThreshold", "位置停止阈值", smooth.PositionThreshold, SmoothBrakeParameters.PositionRange),
+                    Field("velocityThreshold", "速度停止阈值", smooth.VelocityThreshold, SmoothBrakeParameters.StopVelocityRange));
             }
             var cz1 = defaults.Cz1;
             bool cz1Fallback = false;
@@ -212,9 +240,11 @@ internal sealed class SettingsFileStore(string path)
                 } catch(JsonException) { fallback=true; }
             }
             settings = settings with {
-                Controls = controls, TouchMode = touchMode, Cz1 = cz1, ModeControl = modeControl
+                Controls = controls, TouchMode = touchMode, SmoothBrake = smooth, Cz1 = cz1, ModeControl = modeControl
             };
             string? warning = fallback ? "Some settings were invalid or missing. Defaults were used for those fields." : null;
+            if (invalidMode) warning = "无法识别触控模式，已选择 M — 平滑轻刹。" + warning;
+            if (invalidFields.Count > 0) warning = $"平滑轻刹的{string.Join("、", invalidFields)}无效或缺失，已使用对应推荐值。" + warning;
             if (cz1Fallback) warning = (warning is null ? "" : warning + " ") + "C-Z1 settings were invalid or incomplete; invalid fields use production defaults.";
             if (invalidSensitivity && (auto || root.TryGetProperty("autoSwitchSensitivity", out _)))
                 warning = "灵敏度设置不完整或无效，已关闭自动切换。请核对后保存。" + warning;
@@ -319,12 +349,18 @@ internal sealed class SettingsFileStore(string path)
                         try { merged = JsonNode.Parse(await File.ReadAllTextAsync(target).ConfigureAwait(false)) as JsonObject ?? new(); }
                         catch (JsonException) { }
                     }
+                    // Keep an exact rollback file on the first upgrade only. A
+                    // restored legacy file gets its own backup on re-upgrade.
+                    bool migrating = File.Exists(target) && (merged["smoothBrake"] is not JsonObject ||
+                        merged["touchMode"] is not JsonValue mode || !mode.TryGetValue<string>(out var code) ||
+                        code is not (nameof(TouchMode.SmoothBrake) or nameof(TouchMode.SteadyFollow) or nameof(TouchMode.ReducedInertia)));
                     Merge(merged, known);
                     // Remove retired fields on Save while retaining unrelated extensions.
                     merged.Remove("motionCadenceHz");
                     if (merged["leftRing"] is JsonObject leftRing) leftRing.Remove("enabled");
                     string json = merged.ToJsonString(FileOptions);
                     await File.WriteAllTextAsync(temporary, json).ConfigureAwait(false);
+                    if (migrating) File.Copy(target, target + $".before-smooth-brake-{Guid.NewGuid():N}.bak");
                     File.Move(temporary, target, overwrite: true);
                 }
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }

@@ -104,8 +104,8 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
         bool direct = s.ActiveMotionAlgorithm == MotionModes.Mr1Algorithm;
         MotionAlgorithm = s.ActiveMotionProfile.IsLake() || direct || s.ActiveMotionTauMs > 0 ? s.ActiveMotionAlgorithm : "—";
         ActiveTau = direct || s.ActiveMotionProfile.IsLake() ? "N/A" : s.ActiveMotionTauMs > 0 ? FormattableString.Invariant($"{s.ActiveMotionTauMs:G} ms") : "—";
-        ActiveSupport = direct || s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic ? "N/A" : s.ActiveMotionSupportMs > 0 ? $"{s.ActiveMotionSupportMs} ms" : "—";
-        ActiveMotionKernel = s.ActiveMotionProfile.IsLake() ? s.ActiveMotionAlgorithm : direct ? MotionModes.Mr1Algorithm : s.ActiveMotionTauMs == 0 ? "—" : s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic
+        ActiveSupport = direct || s.ActiveMotionProfile is Rightpad.Receiver.MotionProfile.Cinematic or Rightpad.Receiver.MotionProfile.SmoothBrake ? "N/A" : s.ActiveMotionSupportMs > 0 ? $"{s.ActiveMotionSupportMs} ms" : "—";
+        ActiveMotionKernel = s.ActiveMotionProfile.IsLake() || s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.SmoothBrake ? s.ActiveMotionAlgorithm : direct ? MotionModes.Mr1Algorithm : s.ActiveMotionTauMs == 0 ? "—" : s.ActiveMotionProfile == Rightpad.Receiver.MotionProfile.Cinematic
             ? (s.ActiveMotionAlgorithm.Contains("Hz nominal", StringComparison.Ordinal) ? s.ActiveMotionAlgorithm : s.ActiveMotionAlgorithm + " · " + Cz1Cadences.StepDescription(s.ActiveCz1Cadence))
             : $"{s.ActiveMotionAlgorithm} · Tau {s.ActiveMotionTauMs} ms · Support {s.ActiveMotionSupportMs} ms";
     }
@@ -119,8 +119,8 @@ internal sealed class RuntimeStatsViewModel : ObservableModel
             ReceiverState.Running => "Waiting for Android",
             _ => Status
         };
-        MotionProfile = s.MotionProfile.Code();
-        ActiveMotionProfile = s.ActiveMotionProfile.Code();
+        MotionProfile = s.LocalTouchModeEnabled ? TouchModes.Profile(s.SelectedTouchMode).Code() : s.MotionProfile.Code();
+        ActiveMotionProfile = s.LocalTouchModeEnabled && s.ActiveTouchMode == null ? "—" : s.ActiveMotionProfile.Code();
         NativeOutputCadence = s.NativeOutputCadence;
         RefreshMotion(s);
         Error = s.LastError ?? "";

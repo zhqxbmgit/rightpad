@@ -9,20 +9,25 @@ using static Rightpad.Receiver.Tests.Program;
 
 namespace Rightpad.Receiver.Tests;
 
-internal static class ReceiverTouchModeTests
+internal static partial class ReceiverTouchModeTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases =>
     [
         ("Receiver mode defaults / strict fallback / settings preservation", Schema),
+        ("Smooth M migration, field repair and rollback backup", Migrate),
+        ("Smooth M disk failure and independent temporary application", SaveSmooth),
+        ("Smooth M latest request through hold, reconnect and runtime restart", SwitchSmooth),
+        ("Smooth M and Lake pairwise tail and first contact parity", Pairwise),
+        ("Smooth M startup, mixed-rate flight log and trace export", SmoothDiagnostics),
         ("Receiver mode disk-first GUI Save / failure / unsaved draft isolation", Save),
-        ("Receiver GUI M/C actual runtime / restart / type7 / reconnect / device lifetime", Runtime),
+        ("Receiver GUI M/03/01 actual runtime / restart / type7 / reconnect / device lifetime", Runtime),
         ("Receiver GUI touching and release Pending/Active truth", Pending),
         ("dual gain: GUI save through observer, loopback Touch and fake HID", DualSensitivity),
         ("Receiver M/C shared raw Touch produces native Mouse / X-B full state unchanged", InputAndXbox),
         ("Receiver mode safe M-R1 to C-Z1 exact old chain / fresh state", () => Boundary(TouchMode.M_R1)),
         ("Receiver mode safe C-Z1 to M-R1 exact glide / fresh state", () => Boundary(TouchMode.C_Z1)),
         ("Lake reset, interruption, stale generation, H1 and long stall", LakeReset),
-        ("Lake 01 and 03 live loopback, fixed cadence, C-Z1 restored", LakeLoop),
+        ("Lake 01 and 03 live loopback, fixed cadence, smooth M restored", LakeLoop),
         ("Lake 01 to C-Z1 finite completion", () => Boundary(TouchMode.ReducedInertia)),
         ("Lake 03 to C-Z1 finite completion", () => Boundary(TouchMode.SteadyFollow)),
         ("Receiver mode GUI binding / Selected-Pending-Active contract", Markup)
@@ -38,12 +43,12 @@ internal static class ReceiverTouchModeTests
     private static Task Schema()
     {
         using var files = new Files();
-        Equal(TouchMode.M_R1, SettingsFileStore.Load(files.PathName).Settings.TouchMode, "first launch M-R1");
+        Equal(TouchMode.SmoothBrake, SettingsFileStore.Load(files.PathName).Settings.TouchMode, "first launch smooth M");
         foreach (string value in new[] { "\"M_F1\"", "\"unknown\"", "1", "null", "true", "\"C\"", "{}" })
         {
             File.WriteAllText(files.PathName, "{\"sensitivityX\":6,\"sensitivityY\":5,\"tapMaxDurationMs\":300,\"tapMovementThresholdPx\":8,\"clickHoldMs\":25,\"smoothingTauMs\":13,\"smoothingSupportMs\":85,\"touchMode\":" + value + "}");
             var loaded = SettingsFileStore.Load(files.PathName);
-            Equal(TouchMode.M_R1, loaded.Settings.TouchMode, "invalid mode safely falls back to direct M-R1");
+            Equal(TouchMode.SmoothBrake, loaded.Settings.TouchMode, "invalid mode safely falls back to smooth M");
             Check(loaded.Warning is not null, "invalid mode diagnostic");
             Equal((6.0, 5.0, 13, 85), (loaded.Settings.SensitivityX, loaded.Settings.SensitivityY, loaded.Settings.SmoothingTauMs, loaded.Settings.SmoothingSupportMs), "other saved values retained");
         }
@@ -59,7 +64,7 @@ internal static class ReceiverTouchModeTests
         var file = new SettingsFileStore(files.PathName);
         var vm = new SettingsViewModel(store, file);
         vm.SensitivityX.Text = "8";
-        foreach (var mode in new[] { TouchMode.C_Z1, TouchMode.ReducedInertia, TouchMode.SteadyFollow, TouchMode.M_R1 })
+        foreach (var mode in new[] { TouchMode.ReducedInertia, TouchMode.SteadyFollow, TouchMode.SmoothBrake })
         {
             bool sawDurable = false;
             void Published() => sawDurable = SettingsFileStore.Load(files.PathName).Settings == store.Current;
@@ -75,7 +80,7 @@ internal static class ReceiverTouchModeTests
             Equal(mode.ToString(), json.RootElement.GetProperty("touchMode").GetString(), "explicit product JSON identity");
         }
         Check(await vm.SaveAsync(), "subsequent ordinary Settings Save");
-        Equal(TouchMode.M_R1, store.Current.TouchMode, "ordinary Save cannot revert selected mode");
+        Equal(TouchMode.SmoothBrake, store.Current.TouchMode, "ordinary Save cannot revert selected mode");
         Equal(8.0, store.Current.SensitivityX, "only explicit Save commits other draft");
         await file.FlushAsync();
         string blocked = Path.Combine(files.DirectoryPath, "blocked"); Directory.CreateDirectory(blocked);
@@ -83,9 +88,9 @@ internal static class ReceiverTouchModeTests
         var badVm = new SettingsViewModel(store, badFile);
         badVm.Mode.Purpose(ModePurpose.GestureBinding);
         Check(!await badVm.SaveAsync() && badVm.Notice.Contains("尚未同步"), "unsynced layout blocks general save");
-        Check(!await badVm.SelectTouchModeAsync(TouchMode.C_Z1), "failed mode Save reported");
-        Equal(TouchMode.M_R1, store.Current.TouchMode, "failed Save cannot select or apply mode");
-        Equal(TouchMode.M_R1, badVm.CommittedSettings.TouchMode, "failed GUI remains truthful");
+        Check(!await badVm.SelectTouchModeAsync(TouchMode.SteadyFollow), "failed mode Save reported");
+        Equal(TouchMode.SmoothBrake, store.Current.TouchMode, "failed Save cannot select or apply mode");
+        Equal(TouchMode.SmoothBrake, badVm.CommittedSettings.TouchMode, "failed GUI remains truthful");
         Check(badVm.Notice.Contains("save failed") && badVm.Notice.Contains("尚未同步"),
             "an unrelated layout rejection cannot mask the mode write error");
         badVm.Mode.Purpose(ModePurpose.SingleBinding);
@@ -157,6 +162,12 @@ internal static class ReceiverTouchModeTests
             Check(s.MotionModeName.StartsWith(TouchModes.Label(mode)) &&
                 h.Gui.ActiveMotionText == s.ActiveMotionAlgorithm, "lake algorithm projection");
         }
+        else if (mode == TouchMode.SmoothBrake)
+        {
+            Equal(16d, s.ActiveMotionTauMs, "new M tau");
+            Equal("250 Hz", s.NativeOutputCadence, "M default");
+            Equal(SmoothBrakeConfiguration.Default.Description, h.Gui.ActiveMotionText, "M engine identity");
+        }
         else if (mode == TouchMode.C_Z1) { Equal(35, s.ActiveMotionTauMs, "real C servo tau"); Equal("250 Hz", s.NativeOutputCadence, "real C step cadence"); }
         else { Equal(MotionModes.Mr1Algorithm, s.ActiveMotionAlgorithm, "real direct M-R1 algorithm"); Equal("1000 Hz", s.NativeOutputCadence, "real M opportunities"); }
     }
@@ -169,10 +180,10 @@ internal static class ReceiverTouchModeTests
             bool visible=Interlocked.Increment(ref reads)<=5 || Volatile.Read(ref menu)!=0;
             return new(start,Stopwatch.GetTimestamp(),window,visible ? PointerArea.Free : PointerArea.Client,visible,0,0);
         }
-        await using var h=new Harness(TouchMode.M_R1,Read);
+        await using var h=new Harness(TouchMode.SmoothBrake,Read);
         await h.Gui.StartAsync();
         var vm=h.Gui.Settings;
-        vm.GameDisplay.Text="3.0";
+        vm.GameDisplay.Text="3";
         vm.AutoSwitchSensitivity=true;
         await h.Send(PresenceTests.Heartbeat(1));
         await RuntimeTests.Until(()=>h.R.CaptureSnapshot().Presence?.Connected==true);
@@ -195,8 +206,8 @@ internal static class ReceiverTouchModeTests
     }
     private static async Task Runtime()
     {
-        await using var h = new Harness(TouchMode.M_R1); await h.Gui.StartAsync();
-        foreach (var mode in new[] { TouchMode.C_Z1, TouchMode.ReducedInertia, TouchMode.SteadyFollow, TouchMode.M_R1 })
+        await using var h = new Harness(TouchMode.SmoothBrake); await h.Gui.StartAsync();
+        foreach (var mode in new[] { TouchMode.ReducedInertia, TouchMode.SteadyFollow, TouchMode.SmoothBrake })
         {
             int mouseCreates = h.MouseCreates, padCreates = h.PadCreates;
             Check(await h.Gui.SelectTouchModeAsync(mode), "GUI mode click"); Actual(h, mode);
@@ -225,18 +236,18 @@ internal static class ReceiverTouchModeTests
     }
     private static async Task Pending()
     {
-        foreach (var old in new[] { TouchMode.M_R1, TouchMode.C_Z1 })
+        foreach (var old in new[] { TouchMode.SmoothBrake, TouchMode.SteadyFollow, TouchMode.ReducedInertia })
         {
             await using var h = new Harness(old); await h.Gui.StartAsync();
-            var next = old == TouchMode.C_Z1 ? TouchMode.M_R1 : TouchMode.C_Z1;
+            var next = old == TouchMode.SmoothBrake ? TouchMode.SteadyFollow : TouchMode.SmoothBrake;
             await h.Send(PresenceTests.Touch(1, TouchEventType.Down, 0));
             await RuntimeTests.Until(() => h.R.CaptureSnapshot().ActiveTouchSessionId >= 0);
             Check(await h.Gui.SelectTouchModeAsync(next), "select while touching");
             var s = h.R.CaptureSnapshot();
             Equal(next, s.SelectedTouchMode, "Selected updates after disk Save"); Equal((TouchMode?)next, s.PendingTouchMode, "Pending retains desired mode");
             Equal((TouchMode?)old, s.ActiveTouchMode, "stationary held touch retains old algorithm");
-            Check(h.Gui.PendingTouchModeText.Contains(next.ToString().Replace('_', '-')), "GUI pending is visible");
-            Check(h.Gui.ActiveTouchModeText.Contains(old.ToString().Replace('_', '-')), "GUI shows old Active truthfully");
+            Check(h.Gui.PendingTouchModeText.Contains(TouchModes.Label(next)), "GUI pending is visible");
+            Check(h.Gui.ActiveTouchModeText.Contains(TouchModes.Label(old)), "GUI shows old Active truthfully");
             await h.Send(PresenceTests.Touch(1, TouchEventType.Up, 1, 0, 2_000_000));
             await RuntimeTests.Until(() => h.R.CaptureSnapshot().ActiveTouchMode == next);
             Actual(h, next); Equal(1, h.MouseCreates, "safe boundary preserves HID"); Equal(1, h.PadCreates, "safe boundary preserves Xbox");
@@ -274,10 +285,10 @@ internal static class ReceiverTouchModeTests
             Equal(finished,h.R.CaptureSnapshot().MotionOutputEvents,"released finite input parks without persistent drift");
         }
     }
-    private static Task Boundary(TouchMode old)
+    private static Task Boundary(TouchMode old, TouchMode? target = null)
     {
         long now = 100_000; const long frequency = 1_000_000;
-        var next = old == TouchMode.C_Z1 ? TouchMode.M_R1 : TouchMode.C_Z1;
+        var next = target ?? (old == TouchMode.C_Z1 ? TouchMode.M_R1 : TouchMode.C_Z1);
         List<(long, int, int)> changed = [], reference = [], fresh = [];
         ResampledMotion Engine(List<(long, int, int)> outputs) => new((x,y) => outputs.Add((now,x,y)),
             monotonicNow: () => now, clockFrequency: frequency, finiteCriticalMode: MotionMode.M_R1);
@@ -360,10 +371,10 @@ internal static class ReceiverTouchModeTests
     }
     private static async Task LakeLoop()
     {
-        await using var h = new Harness(TouchMode.C_Z1);
+        await using var h = new Harness(TouchMode.SmoothBrake);
         await h.Gui.StartAsync();
         var id = h.R.CaptureSnapshot().RunId;
-        h.Store.RequestCz1Cadence(Cz1Cadence.Hz500);
+        h.Store.RequestSmoothBrakeCadence(Cz1Cadence.Hz500);
         await h.Send(PresenceTests.Heartbeat(1));
         await RuntimeTests.Until(() => h.R.CaptureSnapshot().Presence?.Connected == true);
         uint sid = 0, seq = 0;
@@ -375,11 +386,11 @@ internal static class ReceiverTouchModeTests
             await h.Send(PacketDecoderTests.Encode(TouchEventType.Down, ++sid, seq++, new TouchSample(0, 0, 0)));
             await h.Send(PacketDecoderTests.Encode(TouchEventType.Move, sid, seq++, new TouchSample(8_000_000, 100, 0)));
             await RuntimeTests.Until(() => h.R.CaptureSnapshot().MotionOutputEvents > before + 3);
-            Check(await h.Gui.SelectTouchModeAsync(TouchMode.C_Z1), "save while held");
-            Equal((TouchMode?)TouchMode.C_Z1, h.R.CaptureSnapshot().PendingTouchMode, "busy chain");
+            Check(await h.Gui.SelectTouchModeAsync(TouchMode.SmoothBrake), "save while held");
+            Equal((TouchMode?)TouchMode.SmoothBrake, h.R.CaptureSnapshot().PendingTouchMode, "busy chain");
             await h.Send(PacketDecoderTests.Encode(TouchEventType.Up, sid, seq++, new TouchSample(24_000_000, 100, 0)));
-            await RuntimeTests.Until(() => h.R.CaptureSnapshot().ActiveTouchMode == TouchMode.C_Z1);
-            Equal("500 Hz", h.R.CaptureSnapshot().NativeOutputCadence, "C-Z1 cadence restored");
+            await RuntimeTests.Until(() => h.R.CaptureSnapshot().ActiveTouchMode == TouchMode.SmoothBrake);
+            Equal("500 Hz", h.R.CaptureSnapshot().NativeOutputCadence, "new M cadence restored");
             Equal(id, h.R.CaptureSnapshot().RunId, "no runtime restart");
             Equal(1, h.MouseCreates, "same fake mouse");
         }
@@ -390,7 +401,7 @@ internal static class ReceiverTouchModeTests
         string markup=xml.ToString();
         foreach(string binding in new[]{"SelectedTouchModeText","ActiveTouchModeText","PendingTouchModeText","CanSelectTouchMode"})
             Check(markup.Contains("{Binding "+binding+"}"),"actual binding "+binding);
-        Check(xml.Descendants().Any(x=>(string?)x.Attribute("Click")=="SelectDirect") && xml.Descendants().Any(x=>(string?)x.Attribute("Click")=="SelectCinematic"),"both direct click handlers");
+        Check(xml.Descendants().Any(x=>(string?)x.Attribute("Click")=="SelectSmoothBrake") && !markup.Contains("SelectCinematic") && !markup.Contains("SelectDirect"),"only current M selectable");
         foreach (string handler in new[] { "SelectReducedInertia", "SelectSteadyFollow" })
             Check(xml.Descendants().Any(x => (string?)x.Attribute("Click") == handler), handler);
         return Task.CompletedTask;

@@ -10,7 +10,7 @@ internal static class DualSensitivityTests
         ("dual gain: legacy migration, save isolation and failure", Settings),
         ("dual gain: full desktop click sequence and time boundaries", Full),
         ("dual gain: window identity, clip, suppression, expiry and quiet gaps", Windows),
-        ("dual gain: hold through menu, tiny first sample and final UP in four modes", Contact),
+        ("dual gain: hold through menu, tiny first sample and final UP in all profiles", Contact),
         ("dual gain: activation, late recognition, live edits, stale observation", Lifecycle),
         ("dual gain: exact output and release parity including both C cadences", Parity),
         ("dual gain: isolated observer start, fault, re-enable and shutdown", Observer)
@@ -37,11 +37,16 @@ internal static class DualSensitivityTests
             var vm = new SettingsViewModel(store, new(path));
             Check(vm.SplitAxes && !vm.CanChangeAxes && !vm.HasUnsavedChanges, "different axes expanded");
             vm.SensitivityX.Normalize();
-            vm.GameY.Text = "24.0";
+            Equal(("6.954","8.1234"),(vm.SensitivityX.Text,vm.SensitivityY.Text),"legacy values stay exact until changed");
+            vm.SensitivityX.Step(1);
+            Equal("9",vm.SensitivityX.Text,"stepping legacy gain enters integer range");
+            vm.SensitivityX.Restore();
+            Equal("6.954",vm.SensitivityX.Text,"restore preserves legacy precision");
+            vm.GameY.Text = "24";
             vm.AutoSwitchSensitivity = true;
-            Check(await vm.SelectTouchModeAsync(TouchMode.C_Z1), "save mode alone");
-            store.RequestCz1Cadence(Cz1Cadence.Hz500);
-            store.ApplyCz1(store.Current.Cz1);
+            Check(await vm.SelectTouchModeAsync(TouchMode.SteadyFollow), "save mode alone");
+            store.RequestSmoothBrakeCadence(Cz1Cadence.Hz500);
+            store.ApplySmoothBrake(store.Current.SmoothBrake);
             Check(!SettingsFileStore.Load(path).Settings.AutoSwitchSensitivity &&
                 store.Sensitivity.Settings.Activation == null && vm.HasUnsavedChanges, "other writes preserve draft");
             Equal(30d,store.Current.GameSensitivityY,"new game value is only a draft");
@@ -59,11 +64,11 @@ internal static class DualSensitivityTests
             vm.CopyHorizontal(false);
             vm.ToggleAxes();
             Check(!vm.SplitAxes, "explicit copy allows collapsing");
-            vm.NormalDisplay.Text = "10.0";
+            vm.NormalDisplay.Text = "10";
             vm.GameDisplay.Step(-1);
             vm.AutoSwitchSensitivity = false;
             Check(await vm.SaveAsync(), "compact edits");
-            Equal((10d,10d,29.5,29.5,false),(store.Current.SensitivityX,store.Current.SensitivityY,
+            Equal((10d,10d,28d,28d,false),(store.Current.SensitivityX,store.Current.SensitivityY,
                 store.Current.GameSensitivityX,store.Current.GameSensitivityY,store.Current.AutoSwitchSensitivity),"paired edits");
             foreach (string suffix in new[]{"",",\"gameSensitivityY\":31",",\"gameSensitivityY\":\"bad\""})
             {
@@ -275,7 +280,7 @@ internal static class DualSensitivityTests
     private static Task Parity()
     {
         foreach (var profile in Enum.GetValues<MotionProfile>())
-        foreach (var cadence in profile==MotionProfile.Cinematic ? Enum.GetValues<Cz1Cadence>() : [Cz1Cadences.Default])
+        foreach (var cadence in profile is MotionProfile.Cinematic or MotionProfile.SmoothBrake ? Enum.GetValues<Cz1Cadence>() : [Cz1Cadences.Default])
         foreach (bool high in new[]{false,true})
         {
             var fixedGain=Enabled with {AutoSwitchSensitivity=false,SensitivityX=high?30:10,SensitivityY=high?20:9};
@@ -283,7 +288,9 @@ internal static class DualSensitivityTests
             using var actual=new Rig(profile,high?Enabled:fixedGain);
             foreach(var r in new[]{reference,actual})
             {
-                r.Motion.RequestCz1Cadence(cadence);
+                if (profile == MotionProfile.SmoothBrake)
+                    r.Motion.RequestSmoothBrake(new(SmoothBrakeParameters.Default, cadence));
+                else r.Motion.RequestCz1Cadence(cadence);
                 var p=new object();
                 for(int i=0;i<=30;i++)
                 {

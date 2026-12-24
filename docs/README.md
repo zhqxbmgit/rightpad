@@ -10,7 +10,7 @@
 | 设置按键、双击、MOVE、菜单、驾驶、攀爬 | [接收器界面](RECEIVER_UI.md) | [输入状态与释放](INPUT_STATE_TRANSITIONS.md) · [右手 B 和 FN](SCREEN_CONTROLS.md) |
 | 跟踪一次操作的源码 | [系统架构](ARCHITECTURE.md) | [Android 端](../android/README.md) · [Windows 端](../windows/README.md) |
 | 检查本轮清理与交付范围 | [第 19 项全局复查](CLEANUP_REVIEW.md) | [各轮证据](NEW_CHAT_HANDOFF.md#工程与资料入口) · [七项输入边界](INPUT_STATE_TRANSITIONS.md#待验证边界) |
-| 点击、拖动、移动手感 | [手势判定](GESTURE_ENGINE.md) · [Motion](MOTION_ENGINE.md) | [接收器 M/C](RECEIVER_TOUCH_MODE.md) · [C-Z1 参数](C_Z1_RECEIVER_PARAMETERS.md) |
+| 点击、拖动、移动手感 | [手势判定](GESTURE_ENGINE.md) · [Motion](MOTION_ENGINE.md) | [接收器 M／03／01](RECEIVER_TOUCH_MODE.md) · [旧 C-Z1 参数](C_Z1_RECEIVER_PARAMETERS.md) |
 | 配置手机 M 与右 Ring | [M 的用途](MODE_CONTROL.md) · [固定三区域](MODE_FIXED_REGIONS.md) | [右手菜单](MODE_SHORTCUT_MENU.md) · [已撤销的 Mode 声音](MODE_SOUND.md) |
 | 编辑手机控件位置 | [布局试用、保留与恢复](REMOTE_LAYOUT_PROTOCOL.md) | [控件与本地布局](SCREEN_CONTROLS.md) · [待验证边界](INPUT_STATE_TRANSITIONS.md#待验证边界) |
 | 构建、测试或迁移 | [开发产物与命令](DEVELOPMENT_ARTIFACTS.md) · [验证选择](VERIFICATION.md) | [Windows 试装包](WINDOWS_INSTALLER.md) · [实际运行路径](NEW_CHAT_HANDOFF.md#5-主要路径与运行依赖) |

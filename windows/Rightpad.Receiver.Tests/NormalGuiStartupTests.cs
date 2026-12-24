@@ -11,7 +11,7 @@ internal static class NormalGuiStartupTests
         ("normal GUI explicit M-R1 remains selected", () => Sync(ExplicitMr1)),
         ("normal GUI explicit historical M-F1 retains fixed configuration", () => Sync(Historical)),
         ("normal GUI runtime keeps direct mode with product settings flag", RuntimeConfiguration),
-        ("normal GUI diagnostics M-R1 M8 Q0-C Tau/Support N/A", Diagnostics),
+        ("normal GUI diagnostics SmoothBrake 16 ms 250 Hz", Diagnostics),
         ("normal GUI M to C-Z1 to M-R1 profile selection", () => Sync(Profiles)),
         ("normal GUI Saved Tau/Support do not shape direct reconstruction", () => Sync(SavedIndependence))
     ];
@@ -91,12 +91,12 @@ internal static class NormalGuiStartupTests
             var stats = runtime.CaptureSnapshot();
             var vm = new RuntimeStatsViewModel();
             vm.Refresh(stats, 0);
-            Equal(MotionModes.Mr1Algorithm, vm.MotionAlgorithm, "direct M-R1 diagnostics");
-            Check(vm.MotionAlgorithm.Contains("8 ms") && vm.MotionAlgorithm.Contains("Q0-C") &&
-                vm.MotionAlgorithm.Contains("1 ms / 1000 Hz") && vm.MotionAlgorithm.Contains("Reconstruction-completion / No glide"), "complete normal contract");
-            Equal("N/A", vm.ActiveTau, "Tau not a position-shaping parameter");
+            Equal(SmoothBrakeConfiguration.Default.Description, vm.MotionAlgorithm, "smooth M diagnostics");
+            Check(stats.ActiveTouchMode == TouchMode.SmoothBrake && stats.NativeOutputCadence == "250 Hz" &&
+                stats.ActiveMotionProfile == MotionProfile.SmoothBrake, "complete normal contract");
+            Equal("16 ms", vm.ActiveTau, "smooth M time constant");
             Equal("N/A", vm.ActiveSupport, "Support not a position-shaping parameter");
-            Check(log.ToString().Contains("motion_mode: name=M_R1 ") && log.ToString().Contains("playoutDelayMs=8"), "actual normal GUI selected startup identity");
+            Check(log.ToString().Contains("motion_mode: name=SmoothBrake ") && log.ToString().Contains("playoutDelayMs=12"), "actual normal GUI selected startup identity");
         }
         finally { await runtime.StopAsync(); }
     }

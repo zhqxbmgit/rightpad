@@ -1,10 +1,26 @@
 # 接收器本地触控模式选择
 
-[文档目录](README.md) · [运动引擎](MOTION_ENGINE.md) · [C 参数与频率](C_Z1_RECEIVER_PARAMETERS.md)
+[文档目录](README.md) · [运动引擎](MOTION_ENGINE.md) · [历史 C 参数与频率](C_Z1_RECEIVER_PARAMETERS.md)
 
-「运动」页的四个按钮只提交 `touchMode` 字段，保留其他草稿。正常启动读取已保存的选择。检查 Selected、Pending、Active 时以运行快照为准。手机 M 的用途独立，旧的 Android type 7 只作遥测。
+**2026-12-24 正式部署。** 「运动」页按顺序提供 M — 平滑轻刹（`SmoothBrake`）、03 — 稳速跟手（`SteadyFollow`）、01 — 适度减惯性原版（`ReducedInertia`）。选择只提交 `touchMode`，保留其他草稿。写盘成功后发布，等原接触和待释放输出结束再生效。金色表示选择，绿色表示正在使用。手机 M 的用途独立，旧 Android type 7 只作遥测。
 
-2026-12-22 起，可单击 M 直接模式、C 重量模式、01 适度减惯性原版或 03 稳速跟手。对应保存值依次为 `M_R1`、`C_Z1`、`ReducedInertia`、`SteadyFollow`。成功写盘后发布，当前接触和未结束的运动保持原档，空闲后自动生效。01 和 03 固定 250 Hz，编辑 C-Z1 参数或选择 500 Hz 只影响 C-Z1。旧版本无法识别两种新保存值，回退时使用配套的设置备份。
+新设置默认 M。原 M_R1 和 C_Z1 读取为 M 推荐值，原 03 和 01 保持选择。加载不写盘，首次保存旧格式时保留原文件。回退时使用配套设置。见[设置读写](../windows/Rightpad.Receiver/Settings/SettingsFileStore.cs)和[迁移回归](../windows/Rightpad.Receiver.Tests/SmoothBrakeMigrationTests.cs)。
+
+M 使用[七项参数](../windows/Rightpad.Receiver/Settings/SmoothBrakeParameters.cs)。临时应用仅在本进程生效，「保存 M 参数」单独写盘，「恢复推荐值」只填入草稿。手动 250／500 Hz 在本进程记忆，重开默认 250 Hz。03 和 01 固定 250 Hz。灵敏度使用页脚「保存设置」。
+
+| M 参数 | 推荐值 | 可调范围 |
+|---|---:|---:|
+| 最大加速度 | 160000 | 20000～320000 |
+| 最大速度 | 15000 | 100～30000 |
+| 平滑时间 | 16 ms | 8～100 ms |
+| 阻尼比 | 1 | 0.25～2 |
+| 制动力度 | 1.25 | 1～3 |
+| 位置停止阈值 | 0.5 | 0.01～2 |
+| 速度停止阈值 | 2 | 0.1～10 |
+
+固定重建时间为 12 ms。16 ms 指平滑时间常数。制动力度只增强沿原运动方向的减速分量。抬指后允许完成已经产生的位移，不增加滑行。普通鼠标和游戏视角都遵守这一规则。
+
+以下四模式、旧 M/C 和滑行说明仅对应此前版本。
 
 ## 版本背景
 

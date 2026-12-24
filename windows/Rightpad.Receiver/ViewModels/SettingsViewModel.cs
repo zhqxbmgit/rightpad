@@ -79,7 +79,10 @@ internal sealed class NumericField : ObservableModel
     }
     public void Step(int direction)
     {
-        if (IsEnabled) Text = Math.Clamp(Math.Round(value + step * direction, 8), range.Min, range.Max)
+        if (!IsEnabled) return;
+        // A legacy fractional value remains exact until the user steps this field.
+        double start = integer ? Math.Round(value) : value;
+        Text = Math.Clamp(Math.Round(start + step * direction, 8), range.Min, range.Max)
             .ToString(format, CultureInfo.InvariantCulture);
     }
     public void Normalize()
@@ -156,6 +159,7 @@ internal sealed partial class SettingsViewModel : ObservableModel
     public string DrivingRangeError => draftSettings.Driving.HasTravelConflict ? "满舵距离须大于直行区半宽。" : "";
     public ControlSettingsViewModel BControl { get; }
     public Cz1SettingsViewModel Cz1 { get; }
+    public SmoothBrakeSettingsViewModel SmoothBrake { get; }
     public ModeSettingsViewModel Mode { get; }
     public ModeSettingsViewModel LeftRing { get; }
     public bool CanEditSettings => !IsSaving && !isRestarting;
@@ -274,10 +278,8 @@ internal sealed partial class SettingsViewModel : ObservableModel
         Mode = new(()=>draftSettings.ModeControl, value=>UpdateDraft(draftSettings with {ModeControl=value}));
         LeftRing = new(() => draftSettings.LeftRing.MenuBinding, value => UpdateDraft(draftSettings with {
             LeftRing = draftSettings.LeftRing with { Slots = value.Slots, MenuSizePercent = value.MenuSizePercent } }));
-        SensitivityX = new("横向灵敏度", "", draftSettings.SensitivityX, RuntimeSettings.SensitivityRange, .5, "F1", false,
-            x => UpdateDraft(draftSettings with { SensitivityX = x }), Recalculate, 1);
-        SensitivityY = new("纵向灵敏度", "", draftSettings.SensitivityY, RuntimeSettings.SensitivityRange, .5, "F1", false,
-            y => UpdateDraft(draftSettings with { SensitivityY = y }), Recalculate, 1);
+        SensitivityX = SensitivityField("横向灵敏度", draftSettings.SensitivityX, x => UpdateDraft(draftSettings with { SensitivityX = x }));
+        SensitivityY = SensitivityField("纵向灵敏度", draftSettings.SensitivityY, y => UpdateDraft(draftSettings with { SensitivityY = y }));
         SmoothingTau = new("Smoothing Tau", "ms", draftSettings.SmoothingTauMs, RuntimeSettings.SmoothingTauRange, 1, "0", true,
             x => UpdateDraft(draftSettings with { SmoothingTauMs = (int)x }), Recalculate, 0);
         SmoothingSupport = new("Support", "ms", draftSettings.SmoothingSupportMs, RuntimeSettings.SmoothingSupportRange, 5, "0", true,
@@ -303,6 +305,7 @@ internal sealed partial class SettingsViewModel : ObservableModel
         fields = [DrivingDeadZone, DrivingFullTravel, SensitivityX, SensitivityY, GameX, GameY, normalPair, gamePair, SmoothingTau, SmoothingSupport,
             TapMaxDuration, MovementThreshold, ClickHold, DoubleTapInterval, LeftDoubleTapInterval,
             .. BControl.Fields];
+        SmoothBrake = new(store, this);
         Cz1 = new(store, file, () => !CanEditSettings, SetSaving, parameters =>
         {
             committedSettings = committedSettings with { Cz1 = parameters };
@@ -350,12 +353,13 @@ internal sealed partial class SettingsViewModel : ObservableModel
         Changed(nameof(CanEditSettings));
         foreach (var field in fields) field.SetEnabled(CanEditSettings);
         Cz1.Refresh();
+        SmoothBrake.Refresh();
         Recalculate();
     }
     public async Task<bool> SaveAsync()
     {
         if (!CanSave) return false;
-        RuntimeSettings snapshot = draftSettings with { Cz1 = store.Current.Cz1 };
+        RuntimeSettings snapshot = draftSettings with { Cz1 = store.Current.Cz1, SmoothBrake = store.Current.SmoothBrake };
         if (!snapshot.IsProductValid) return false;
         var committedMode=committedSettings.ModeControl;
         var rightSettings = snapshot with { Driving = committedSettings.Driving, LeftFaceButton = committedSettings.LeftFaceButton,
@@ -386,7 +390,7 @@ internal sealed partial class SettingsViewModel : ObservableModel
             store.Publish(snapshot);
             committedSettings = snapshot;
             Changed(nameof(CommittedSettings));
-            draftSettings = draftSettings with { Cz1 = snapshot.Cz1 };
+            draftSettings = draftSettings with { Cz1 = snapshot.Cz1, SmoothBrake = snapshot.SmoothBrake };
             SensitivityX.SetCommitted(snapshot.SensitivityX);
             SensitivityY.SetCommitted(snapshot.SensitivityY);
             GameX.SetCommitted(snapshot.GameSensitivityX);
@@ -407,6 +411,23 @@ internal sealed partial class SettingsViewModel : ObservableModel
             Mode.Committed(snapshot.ModeControl);
             LeftRing.Committed(snapshot.LeftRing.MenuBinding);
             loadWarning = null;
+            return true;
+        }
+        finally { SetSaving(false); }
+    }
+    public async Task<bool> SaveSmoothBrakeAsync(SmoothBrakeParameters parameters)
+    {
+        if (!CanEditSettings || !parameters.IsValid) return false;
+        var snapshot = store.Current with { SmoothBrake = parameters };
+        SetSaving(true);
+        try
+        {
+            if (!await file.SaveNowAsync(snapshot)) return false;
+            store.Publish(snapshot, commitSmoothBrake: true);
+            committedSettings = snapshot;
+            draftSettings = draftSettings with { SmoothBrake = parameters };
+            loadWarning = null;
+            Changed(nameof(CommittedSettings));
             return true;
         }
         finally { SetSaving(false); }

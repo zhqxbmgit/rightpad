@@ -50,9 +50,9 @@ internal static class MotionUiCleanupTests
             Equal(85, json.RootElement.GetProperty("smoothingSupportMs").GetInt32(), "legacy Support retained in JSON");
             Equal(loaded.Settings with { ClickHoldMs = 26 }, SettingsFileStore.Load(path).Settings, "only requested setting changes");
             Equal(new SensitivitySnapshot(6, 6), store.Sensitivity.Current, "unrelated Save retains gain pair");
-            vm.SensitivityX.Text = "6.5";
+            vm.SensitivityX.Text = "8";
             Check(await vm.SaveAsync(), "Sensitivity editor still saves");
-            Equal(new SensitivitySnapshot(6.5, 6), store.Sensitivity.Current, "existing live commit pair");
+            Equal(new SensitivitySnapshot(8, 6), store.Sensitivity.Current, "existing live commit pair");
             Equal(8, store.Current.SmoothingTauMs, "Sensitivity Save retains Tau");
             Equal(85, store.Current.SmoothingSupportMs, "Sensitivity Save retains Support");
             await file.FlushAsync();

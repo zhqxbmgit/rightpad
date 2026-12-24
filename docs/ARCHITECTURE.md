@@ -2,7 +2,7 @@
 
 [文档目录](README.md) · [操作说明](RECEIVER_UI.md) · [输入状态与释放](INPUT_STATE_TRANSITIONS.md) · [故障排查](OPERATIONS.md)
 
-本文描述 2026-12-12 仓库中的实现。版本验收见[交接首页](NEW_CHAT_HANDOFF.md)。代码链接指向实际文件，图中的节点表示职责，多个节点可以在同一类、线程或进程中。
+日常输入架构以 2026-12-12 交付为基础，运动模式和灵敏度更新至 2026-12-24。版本验收见[交接首页](NEW_CHAT_HANDOFF.md)。代码链接指向实际文件，图中的节点表示职责，多个节点可以在同一类、线程或进程中。
 
 ## 一张图读懂输入路径
 
@@ -26,7 +26,7 @@ flowchart TB
     U --> LH["LeftHandSession · 三星接触和 MOVE"]
     LH --> MS
     MS --> GE["GestureProcessor · 单击和拖动"]
-    MS --> MO["Motion · M-R1 或 C-Z1"]
+    MS --> MO["Motion · M、03 或 01"]
     GE --> MB["MouseButtonMerge"]
     MS --> MB
     G --> MX["GamepadStateMerger · 合并 Xbox 状态"]
@@ -66,7 +66,7 @@ flowchart TB
 
 [攀爬层](RECEIVER_UI.md#攀爬层)沿用手机协议。切入时接收器撤销旧 MOVE 和 FN，M 的同步代次更新。B 仍由手机识别，Windows 把 type 5 的 B、Y、A 映射为左摇杆右、上、下，切层时阻止旧动作续报。三星新接触独立持有跳跃键，普通 M 抬手不释放它。退出时同时撤销三个来源的攀爬输出，保留保存的普通绑定。
 
-手机上的 **M 键**与接收器「运动」页的 **M/C 选择**互相独立。原独立 X 区归普通触控板，Xbox X 仍可绑定。具体动作见[屏幕控件](SCREEN_CONTROLS.md)。
+手机上的 **M 键**与接收器「运动」页的 **M／03／01 选择**互相独立。原独立 X 区归普通触控板，Xbox X 仍可绑定。具体动作见[屏幕控件](SCREEN_CONTROLS.md)。
 
 ### 三星整屏与双手协作
 
@@ -104,8 +104,8 @@ flowchart TB
 
 | 运动模式 | 核心行为 | 生效边界 |
 |---|---|---|
-| M-R1，新设置默认 | 固定 8 ms 重建、直接重建位置、Q0-C、1 ms 输出机会 | UP 后完成已产生的位移并释放 |
-| C-Z1 | 固定 12 ms 重建、[既有动力学](../windows/Rightpad.Receiver/Motion/ZhqTrackpadDynamics.cs) 和已批准的 true glide | 250 Hz 对应 4 ms，500 Hz 对应 2 ms。当前接触、待释放和滑行结束后切档 |
+| M — 平滑轻刹，新设置默认 | 12 ms 重建，[轻刹动力学](../windows/Rightpad.Receiver/Motion/SmoothBrakeDynamics.cs)，平滑推荐 16 ms | 250／500 Hz 手动选择，空闲切换，抬指仅完成已有位移 |
+| 03 稳速跟手、01 适度减惯性原版 | 12 ms 重建，原有有限收尾 | 固定 250 Hz，各档保持原有算法 |
 
 灵敏度按已提交的 X/Y 对读取，影响后续样本，已累计位移不重算。网络、报点率、游戏帧率、移动速度和系统负载都不能自动改变参数或模式。详见[运动契约](MOTION_ENGINE.md)。
 
@@ -113,13 +113,13 @@ flowchart TB
 
 | 数据 | 维护者和位置 | 发布规则 |
 |---|---|---|
-| 点击、绑定、MOVE、菜单、驾驶、M/C、C 参数等 | Windows `%LOCALAPPDATA%\rightpad\settings.json` | [SettingsViewModel](../windows/Rightpad.Receiver/ViewModels/SettingsViewModel.cs) 维护草稿，[SettingsFileStore](../windows/Rightpad.Receiver/Settings/SettingsFileStore.cs) 先替换文件，再由 [RuntimeSettingsStore](../windows/Rightpad.Receiver/Settings/RuntimeSettingsStore.cs) 发布。写入失败保留原正式值 |
-| M/C 选择 | 接收器「运动」页 | 单独保存此字段，保持其他草稿。区分已选、待切换和实际生效 |
-| C-Z1 参数与频率 | [C 参数面板](../windows/Rightpad.Receiver/ViewModels/Cz1SettingsViewModel.cs) | 参数可临时应用或保存。频率只在当前进程有效，重开默认 250 Hz |
+| 点击、绑定、MOVE、菜单、驾驶、触控模式、M 参数等 | Windows `%LOCALAPPDATA%\rightpad\settings.json` | [SettingsViewModel](../windows/Rightpad.Receiver/ViewModels/SettingsViewModel.cs) 维护草稿，[SettingsFileStore](../windows/Rightpad.Receiver/Settings/SettingsFileStore.cs) 先替换文件，再由 [RuntimeSettingsStore](../windows/Rightpad.Receiver/Settings/RuntimeSettingsStore.cs) 发布。写入失败保留原正式值 |
+| M／03／01 选择 | 接收器「运动」页 | 单独保存此字段，保持其他草稿。区分已选、待切换和实际生效 |
+| M 参数与频率 | [M 参数面板](../windows/Rightpad.Receiver/ViewModels/SmoothBrakeSettingsViewModel.cs) | 参数可临时应用或保存。频率只在当前进程有效，重开默认 250 Hz |
 | 手机角色及 B、M 矩形 | 手机本地。矩形存于 `files/screen-controls.properties` | [布局存储](../android/app/src/main/java/com/rightpad/capture/ScreenControlLayoutStore.java) 按稳定 ID 保留比例和旧字段。电脑编辑草稿，手机负责试用期限和最终写盘 |
 | 发现身份 | Windows `%LOCALAPPDATA%\rightpad\receiver-id` | [ReceiverIdentityStore](../windows/Rightpad.Receiver/Discovery/ReceiverIdentityStore.cs) 维护，独立于虚拟设备许可 |
 
-[设置模型](../windows/Rightpad.Receiver/Settings/RuntimeSettings.cs)定义默认值与数值范围。文件读取、编辑器和正式设置校验共用 `SettingRange`，各入口保留自己的输入规则。例如旧文件中的灵敏度 6.95 可原样读取，编辑器直接输入限一位小数。读取时缺少可选字段沿用默认值，非法字段单独回退并提示，读取过程不改写文件。开发命令行的取值范围与日常编辑器有区别。
+[设置模型](../windows/Rightpad.Receiver/Settings/RuntimeSettings.cs)定义默认值与数值范围。文件读取、编辑器和正式设置校验共用 `SettingRange`，各入口保留自己的输入规则。例如旧文件中的灵敏度 6.95 可原样读取，编辑器新输入为 1～30 的整数，步长 2。读取时缺少可选字段沿用默认值，非法字段单独回退并提示，读取过程不改写文件。开发命令行的取值范围与日常编辑器有区别。
 
 保存正式值和改变在途接触是两个时间点。C 参数保存时，运行时设置仓库负责发布变化的参数。如果临时应用过其他值，保存与磁盘相同的参数仍会恢复运行时选择。具体快照规则、已知边界与回归场景见[输入状态](INPUT_STATE_TRANSITIONS.md)。
 

@@ -9,8 +9,32 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     private LakeMotion? lake;
     private System.Numerics.Vector2 previousLake;
     private bool IsLake => profileEnabled && activeProfile.IsLake();
-    private bool UsesLongDelay => IsC || IsLake;
-    private int ActivePeriodMsLocked => IsLake ? LakeMotion.PeriodMs : IsC ? cinematic.PeriodMs : productionPeriodMs;
+    private SmoothBrakeDynamics smooth = new(SmoothBrakeConfiguration.Default);
+    private SmoothBrakeConfiguration requestedSmooth = SmoothBrakeConfiguration.Default;
+
+    internal (SmoothBrakeConfiguration Selected, SmoothBrakeConfiguration Active, bool Pending) CaptureSmoothBrakeState()
+    {
+        lock (gate) return (requestedSmooth, smooth.Configuration, requestedSmooth != smooth.Configuration);
+    }
+
+    internal void RequestSmoothBrake(SmoothBrakeConfiguration configuration, MotionProfile? profile = null)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        configuration.Validate();
+        lock (gate)
+        {
+            if (disposed) return;
+            requestedSmooth = configuration;
+            if (profile.HasValue) requestedProfile = profile.Value;
+            if (session is null) ApplyRequestedProfile();
+        }
+    }
+
+    private bool IsSmooth => profileEnabled && activeProfile == MotionProfile.SmoothBrake;
+    internal (double X, double Y) SmoothCarry { get { lock (gate) return smooth.Carry; } }
+    private bool UsesLongDelay => IsC || IsLake || IsSmooth;
+    private int ActivePeriodMsLocked => IsLake ? LakeMotion.PeriodMs : IsSmooth ? smooth.PeriodMs :
+        IsC ? cinematic.PeriodMs : productionPeriodMs;
     public int PeriodMs { get { lock (gate) return ActivePeriodMsLocked; } }
     private bool IsC => profileEnabled && activeProfile == MotionProfile.Cinematic;
     private readonly ZhqTrackpadDynamics cinematic = new();
@@ -57,6 +81,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     }
     private HitchMotionKind ActiveHitchMotionLocked => IsLake
         ? (activeProfile == MotionProfile.ReducedInertia ? HitchMotionKind.ReducedInertia : HitchMotionKind.SteadyFollow)
+        : IsSmooth ? HitchMotionKind.SmoothBrake
         : IsC
         ? (cinematic.Cadence == Cz1Cadence.Hz500 ? HitchMotionKind.Cz1_500Hz : HitchMotionKind.Cz1_250Hz)
         : directReconstruction
@@ -87,7 +112,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
 
     internal string SensitivityStatus()
     {
-        static string Pair(SensitivitySnapshot p) => p.X == p.Y ? $"{p.X:0.0##}" : $"横 {p.X:0.0##}  纵 {p.Y:0.0##}";
+        static string Pair(SensitivitySnapshot p) => p.X == p.Y ? $"{p.X:G}" : $"横 {p.X:G}  纵 {p.Y:G}";
         lock (gate)
         {
             if (liveSensitivity == null) return "未启用实时灵敏度";
@@ -114,13 +139,14 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     public MotionProfile ActiveMotionProfile { get { lock (gate) return activeProfile; } }
     // One lock observes the local request and the actual algorithm at the same boundary.
     public (MotionProfile Selected, MotionProfile Active, double TauMs, int SupportMs, string Algorithm,
-        Cz1Cadence SelectedCz1Cadence, Cz1Cadence ActiveCz1Cadence, int ActivePeriodMs) CaptureProfileState()
+        Cz1Cadence SelectedCz1Cadence, Cz1Cadence ActiveCz1Cadence, int ActivePeriodMs,
+        SmoothBrakeConfiguration SelectedSmooth, SmoothBrakeConfiguration ActiveSmooth) CaptureProfileState()
     {
         lock (gate)
         {
             var algorithm = ActiveAlgorithmLocked();
             return (requestedProfile, algorithm.Profile, algorithm.TauMs, algorithm.SupportMs, algorithm.Algorithm,
-                requestedCz1Cadence, cinematic.Cadence, ActivePeriodMsLocked);
+                requestedCz1Cadence, cinematic.Cadence, ActivePeriodMsLocked, requestedSmooth, smooth.Configuration);
         }
     }
     public string NativeOutputCadence => $"{1000 / PeriodMs} Hz";
@@ -130,6 +156,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
     }
     private (MotionProfile Profile, double TauMs, int SupportMs, string Algorithm) ActiveAlgorithmLocked() =>
         IsLake ? (activeProfile, 0, LakeMotion.SupportMs, LakeMotion.Description(activeProfile)) :
+        IsSmooth ? (activeProfile, smooth.Configuration.Parameters.TauMs, 0, smooth.Configuration.Description) :
         IsC
             ? (activeProfile, cinematic.Parameters.TauMs, 0, FormattableString.Invariant(
                 $"C-Z1 · Reconstruction 12 ms · zhq-derived servo · Amax {cinematic.Parameters.MaxAcceleration:G} · Vmax {cinematic.Parameters.MaxVelocity:G} · Tau {cinematic.Parameters.TauMs:G} ms · damping {cinematic.Parameters.DampingRatio:G} · Glide {cinematic.Parameters.GlideDeceleration:G} · Java-compatible rounding · true glide"))
@@ -147,14 +174,16 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
 
     private void ApplyRequestedProfile()
     {
-        // Only an idle chain can switch; M keeps its frozen production kernel.
+        // A busy chain keeps its timing and parameters through the last release tick.
         var next = profileEnabled ? requestedProfile : MotionProfile.Normal;
-        if (next != activeProfile) { cinematic.Reset(); releaseMarker = null; }
+        if (next != activeProfile) { cinematic.Reset(); smooth.Reset(); releaseMarker = null; }
+        if (requestedSmooth != smooth.Configuration)
+            smooth = new(requestedSmooth, smooth.Carry);
         activeProfile = next;
         // Only this idle boundary selects delay; Requested never retimes a busy chain.
         delay = checked(frequency * ReconstructionDelayMs) / 1000;
         ApplyRequestedCz1();
-        trace?.Profile(activeProfile, cinematic.Parameters, cinematic.Cadence);
+        trace?.Profile(activeProfile, cinematic.Parameters, cinematic.Cadence, smooth.Configuration);
         RecordHitchMotionConfigLocked();
     }
     private bool HasPositionFilter => !UsesLongDelay && !directReconstruction && (boxcar is not null || finiteCritical is not null);
@@ -208,7 +237,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         Func<long>? monotonicNow = null, long? clockFrequency = null, MotionTrace? trace = null, int boxcarWindowMs = 0,
         MotionMode finiteCriticalMode = MotionMode.RESAMPLED_250HZ, MotionConfiguration? configuration = null,
         LiveSensitivity? liveSensitivity = null, HitchTraceRecorder? hitchTrace = null, long runtimeRun = 0,
-        ViewFeed? viewFeed = null)
+        ViewFeed? viewFeed = null, (MotionProfile Profile, SmoothBrakeConfiguration Smooth)? initialMotion = null)
     {
         this.output = output; now = monotonicNow ?? Stopwatch.GetTimestamp;
         frequency = clockFrequency ?? Stopwatch.Frequency;
@@ -228,6 +257,14 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         waitsForPlayout = activeConfiguration.WaitsForPlayout;
         directReconstruction = activeConfiguration.IsDirectReconstruction;
         profileEnabled = activeConfiguration.SupportsProfiles;
+        // Seed local mode before the first trace record. The subscription
+        // still rereads the store after attaching to cover concurrent changes.
+        if (profileEnabled && initialMotion is { } initial)
+        {
+            requestedProfile = activeProfile = initial.Profile;
+            requestedSmooth = initial.Smooth;
+            if (smooth.Configuration != requestedSmooth) smooth = new(requestedSmooth);
+        }
         keepsCausalHistory = activeConfiguration.KeepsCausalHistory || boxcarWindowMs != 0;
         period = frequency / (1000 / productionPeriodMs);
         // Playout is a fixed duration, independent of the selected output cadence.
@@ -261,7 +298,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
             {
                 contactPermit = liveSensitivity?.Settings is { Activation: not null } cfg
                     ? viewFeed?.Fresh(cfg, receivedAt, true)?.Permit : null;
-                if (UsesLongDelay && (session is null || run == h.SenderRunId))
+                if (UsesLongDelay && (session is null || (!IsSmooth && run == h.SenderRunId)))
                 {
                     BeginCContact(packet, receivedAt);
                     return;
@@ -275,6 +312,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                         if (MaintainsCausalHistory) AdvanceHistory(receivedAt);
                         EndStarvation(receivedAt);
                         session = h.SessionId; settling = false; fallback = false;
+                        if (IsSmooth) releaseMarker = null;
                         var first = packet.Samples[0];
                         androidOrigin = lastAndroid = first.TimestampNs; origin = receivedAt;
                         rawX = first.X; rawY = first.Y;
@@ -324,6 +362,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                             lastSensitivity = sensitivity;
                         }
                     }
+                    if (IsSmooth && (rawX != s.X || rawY != s.Y)) smooth.Resume();
                     targetX += ((double)s.X - rawX) * sx; targetY += ((double)s.Y - rawY) * sy;
                     rawX = s.X; rawY = s.Y; processed++;
                     if (!double.IsFinite(targetX) || !double.IsFinite(targetY)) throw new OverflowException("Motion target is not finite.");
@@ -338,6 +377,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                     if (UsesLongDelay)
                     {
                         settling = true; releaseMarker = lastPointTime;
+                        if (IsSmooth) smooth.Lift(lastPointTime);
                         ArmClock(receivedAt); Changed?.Invoke(); return;
                     }
                     if (waitsForPlayout)
@@ -512,6 +552,7 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
                 trace?.Write(MotionEventKind.Position, actualWake, lastPointTime, run, session.Value,
                     x: x, y: y, a: targetX - x, b: targetY - y, count: generation);
                 baseX = x; baseY = y;
+                if (IsSmooth) { TickSmooth(x, y, actualWake); return; }
                 if (IsC) { TickC(x, y, actualWake); return; }
                 if (boxcar is not null)
                 {
@@ -578,9 +619,11 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
             previousLake = default;
             cinematic.Reset();
         }
+        else if (IsSmooth) smooth.Reset(keepCarry: true);
         else cinematic.Down();
-        targetX = playedX = baseX = cinematic.Position.X;
-        targetY = playedY = baseY = cinematic.Position.Y;
+        var initial = IsSmooth ? smooth.Position : cinematic.Position;
+        targetX = playedX = baseX = initial.X;
+        targetY = playedY = baseY = initial.Y;
         integratedX = targetX; integratedY = targetY; integratedAt = at;
         quantizer.Reset(); canonicalQuantizer?.Reset();
         boxcar?.Reset(at); finiteCritical?.Reset(at);
@@ -621,6 +664,31 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
             x: delta.X, y: delta.Y, a: lake.Residual.X, b: lake.Residual.Y, count: generation);
         if (!held && nextDeadline > releaseMarker!.Value + frequency * LakeMotion.SupportMs / 1000)
             Clear(at, aborted: false);
+    }
+
+    private void TickSmooth(double x, double y, long at)
+    {
+        bool finished = smooth.Step(at, x, y, targetX, targetY);
+        var delta = smooth.Delta();
+        if (delta.X != 0 || delta.Y != 0)
+        {
+            output(delta.X, delta.Y);
+            smooth.Commit(delta.X, delta.Y);
+            outputEvents++; lastOutput = now(); totalX += delta.X; totalY += delta.Y;
+        }
+        (playedX, playedY) = smooth.Position;
+        hitchTrace?.Write(new(HitchKind.Output, Stopwatch.GetTimestamp(), RuntimeRun: runtimeRun,
+            SenderRun: run, Session: session!.Value, Dx: delta.X, Dy: delta.Y,
+            QueueDepth: count, Deadline: nextDeadline, Generation: generation,
+            Motion: ActiveHitchMotionLocked, PeriodMs: (ushort)smooth.PeriodMs,
+            CadenceHz: (ushort)(1000 / smooth.PeriodMs)));
+        trace?.Write(MotionEventKind.Logical, at, run: run, session: session!.Value,
+            x: delta.X, y: delta.Y, a: smooth.Residual.X, b: smooth.Residual.Y, count: generation);
+        if (finished && settling && releaseMarker is long up && at >= up)
+        {
+            smooth.SaveCarry();
+            Clear(at, aborted: false, preserveSmooth: true);
+        }
     }
 
     private void TickC(double x, double y, long at)
@@ -681,11 +749,12 @@ internal sealed class ResampledMotion : ITouchMotion, IDisposable
         starvationAt = 0;
     }
 
-    private void Clear(long at, bool aborted, bool preserveC = false)
+    private void Clear(long at, bool aborted, bool preserveC = false, bool preserveSmooth = false)
     {
         EndStarvation(at);
         lake = null;
         if (!preserveC) cinematic.Reset();
+        if (IsSmooth) smooth.Reset(keepCarry: preserveSmooth);
         releaseMarker = null;
         double distance = Math.Sqrt(Math.Pow(targetX - playedX, 2) + Math.Pow(targetY - playedY, 2));
         if (aborted) LifecycleAbortDiscardedDistance += distance;
