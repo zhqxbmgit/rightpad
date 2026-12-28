@@ -3,6 +3,11 @@ using System.Collections.Generic;
 
 namespace Rightpad.Face.Core;
 
+public interface IFaceHolders
+{
+    int FaceHolders(FaceBinding key);
+}
+
 public enum ExamplePhone { Xiaomi, Samsung }
 
 public readonly record struct SimulatedKey(FaceBinding Key, int FaceHolders, bool Xiaomi, bool Samsung)
@@ -30,6 +35,8 @@ public sealed class SimulatedInputs
         else buttons.Remove(key);
     }
 
-    public SimulatedKey Read(ExampleSession face, FaceBinding key) =>
+    public SimulatedKey Read(ExampleSession face, FaceBinding key) => Read((IFaceHolders)face, key);
+
+    public SimulatedKey Read(IFaceHolders face, FaceBinding key) =>
         new(key, face.FaceHolders(key), xiaomi.Contains(key), samsung.Contains(key));
 }

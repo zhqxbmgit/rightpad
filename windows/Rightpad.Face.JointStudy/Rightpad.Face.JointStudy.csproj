@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseAppHost>false</UseAppHost>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs" Link="Exposure/Bridge.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/ExposureReader.cs" Link="Exposure/ExposureReader.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Readings.cs" Link="Exposure/Readings.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/RateStudy.cs" Link="Exposure/RateStudy.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Measurements.cs" Link="Exposure/Measurements.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/EyeMeasure.cs" Link="Exposure/EyeMeasure.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/LightMeter.cs" Link="Light/LightMeter.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/Baseline.cs" Link="Original/Baseline.cs" />
+    <Compile Include="../Rightpad.Face.Natural/TailMotion.cs" Link="Original/TailMotion.cs" />
+  </ItemGroup>
+</Project>

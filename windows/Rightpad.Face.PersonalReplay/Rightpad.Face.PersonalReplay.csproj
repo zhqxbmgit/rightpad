@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);PERSONAL_REPLAY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rightpad.Face.PersonalWindow" />
+    <InternalsVisibleTo Include="Rightpad.Face.PersonalTail" />
+    <Compile Include="../Rightpad.Face.Natural/Reading.cs" Link="Original/Reading.cs" />
+    <Compile Include="../Rightpad.Face.Natural/LightDiagnostics.cs" Link="Original/LightDiagnostics.cs" />
+    <Compile Include="../Rightpad.Face.Natural/SimpleComparison.cs" Link="Original/SimpleComparison.cs" />
+    <Compile Include="../Rightpad.Face.Natural/BlinkDurationStudy.cs" Link="Original/BlinkDurationStudy.cs" />
+    <Compile Include="../Rightpad.Face.Natural/TailTrio.cs" Link="Original/TailTrio.cs" />
+    <Compile Include="../Rightpad.Face.Natural/TailLamps.cs" Link="Original/TailLamps.cs" />
+    <Compile Include="../Rightpad.Face.Natural/TailMotion.cs" Link="Original/TailMotion.cs" />
+    <Compile Include="../Rightpad.Face.Natural/TailLampTests.cs" Link="Original/TailLampTests.cs" />
+    <Compile Include="../Rightpad.Face.EyeStudy/Aperture.cs" Link="Original/Aperture.cs" />
+    <Compile Include="../Rightpad.Face.EyeStudy/DirectionStudy.cs" Link="Original/DirectionStudy.cs" />
+    <Compile Include="../Rightpad.Face.EyeStudy/EarlyStudy.cs" Link="Original/EarlyStudy.cs" />
+  </ItemGroup>
+</Project>

@@ -43,12 +43,16 @@ internal sealed class MemoryValidationStore
         }
     }
 
-    internal SaveResult Finish(PendingSave request, WriteFault fault)
+    internal SaveResult Finish(PendingSave request, WriteFault fault, System.Func<bool>? acceptCalibration = null)
     {
         lock (gate)
         {
             if (!ReferenceEquals(writer, request)) return SaveResult.Stale;
             writer = null;
+            // Admit inside the publication lock. A session never calls back into
+            // storage, and no store wait or I/O is performed under its timer lock.
+            if (request.Purpose == SavePurpose.Calibration && acceptCalibration?.Invoke() != true)
+                return SaveResult.Stale;
             switch (fault)
             {
                 case WriteFault.None:

@@ -1,0 +1,105 @@
+{
+  "Evaluation": "6B96EB0B4230E86C0546A505D20169BD756EEFC6E08BFDDE4D5AA0A6CB24EBFD",
+  "SyntheticTask": "20261224-m-study-p15-s1",
+  "DevelopmentTask": "20261224-m-study-p15-d1",
+  "Synthetic": "6A9A90F6C3F14E9A8915A0FC1E720A2EB6F863BAF1CD7061B2D944EE5869C41C",
+  "Development": "31188C804B512AA7E7077773B749C418A149D4E0B69F6BD7D4BD1DF1EA349AC6",
+  "Ranking": "47F783206698CDE334B77918B0BD4EB9F88E569992436879CB362AA78185F206",
+  "Analysis": "15CE09F28ABBE8573335F862F14D7B8F0C40430F062D423DDE6512941F4EAEB5",
+  "Candidates": [
+    "B2-20-80"
+  ],
+  "Gain": 15,
+  "SyntheticSummary": "638A67BD506F14AC75A3ABD3F1B2B5007740567E29F4109268F04ADD8CFBCB26",
+  "DevelopmentSummary": "A0DCDF382A81CCFF54E66794CC4A3D7CA5E0E8878D629ABFE41CB4200603A7D7",
+  "Exclusions": "A5338D955B09046EC0B16F3A9625B7955C763AAE07DC722E474E6078745F932F",
+  "Protocol": "DA9B7DA3CC32845496FDC144A047A1F43C7BAD56B2CC37126CDCA647BF5AAE87",
+  "Parameters": [
+    {
+      "Id": "M0",
+      "Fir": null,
+      "Probe": null,
+      "C": false,
+      "Align": 8
+    },
+    {
+      "Id": "C-Z1",
+      "Fir": null,
+      "Probe": null,
+      "C": true,
+      "Align": 50
+    },
+    {
+      "Id": "Z-16",
+      "Fir": {
+        "Id": "Z-16",
+        "TauMs": 16,
+        "SpacingMs": 1,
+        "WindowMs": 64
+      },
+      "Probe": null,
+      "C": false,
+      "Align": 34
+    },
+    {
+      "Id": "B1-16-80",
+      "Fir": {
+        "Id": "B1-16-80",
+        "TauMs": 16,
+        "SpacingMs": 1,
+        "WindowMs": 80
+      },
+      "Probe": null,
+      "C": false,
+      "Align": 36
+    },
+    {
+      "Id": "B1-20-80",
+      "Fir": {
+        "Id": "B1-20-80",
+        "TauMs": 20,
+        "SpacingMs": 1,
+        "WindowMs": 80
+      },
+      "Probe": null,
+      "C": false,
+      "Align": 40
+    },
+    {
+      "Id": "B1-20-120",
+      "Fir": {
+        "Id": "B1-20-120",
+        "TauMs": 20,
+        "SpacingMs": 1,
+        "WindowMs": 120
+      },
+      "Probe": null,
+      "C": false,
+      "Align": 45
+    },
+    {
+      "Id": "B2-20-80",
+      "Fir": {
+        "Id": "B2-20-80",
+        "TauMs": 20,
+        "SpacingMs": 4,
+        "WindowMs": 80
+      },
+      "Probe": null,
+      "C": false,
+      "Align": 37
+    },
+    {
+      "Id": "B2-20-120",
+      "Fir": {
+        "Id": "B2-20-120",
+        "TauMs": 20,
+        "SpacingMs": 4,
+        "WindowMs": 120
+      },
+      "Probe": null,
+      "C": false,
+      "Align": 42
+    }
+  ]
+}

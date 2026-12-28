@@ -1,0 +1,169 @@
+<Window x:Class="Rightpad.Face.PersonalFit.FitWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:eyes="clr-namespace:Rightpad.Face.Binocular"
+        Title="rightpad · 双眼辅助 · 当次选图" Background="#0B1926"
+        WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI, Segoe UI"
+        TextOptions.TextFormattingMode="Ideal" UseLayoutRounding="True">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Mint" Color="#66E2BF"/>
+        <SolidColorBrush x:Key="Sky" Color="#8FCFFF"/>
+        <SolidColorBrush x:Key="Muted" Color="#BDD1DF"/>
+        <SolidColorBrush x:Key="Soft" Color="#1B374D"/>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource Soft}"/>
+            <Setter Property="Foreground" Value="#F3F8FE"/>
+            <Setter Property="FontSize" Value="25"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent" BorderThickness="3" CornerRadius="16">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#D5EFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value=".73"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value=".63"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="Transparent"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#F3F8FE"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+    <Viewbox Stretch="Uniform">
+        <Grid x:Name="Board" Width="1040" Height="700" Background="#0B1926">
+            <Grid Margin="44,24,44,36">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="62"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="130"/>
+                    <RowDefinition Height="287"/>
+                    <RowDefinition Height="76"/>
+                    <RowDefinition Height="84"/>
+                </Grid.RowDefinitions>
+                <Grid Margin="0,0,0,15">
+                    <StackPanel Orientation="Horizontal">
+                        <Canvas Width="55" Height="38">
+                            <Ellipse Canvas.Top="5" Width="28" Height="28" Stroke="{StaticResource Mint}" StrokeThickness="4"/>
+                            <Ellipse Canvas.Top="5" Canvas.Left="20" Width="28" Height="28" Stroke="{StaticResource Sky}" StrokeThickness="4"/>
+                        </Canvas>
+                        <TextBlock Text="双眼辅助" FontSize="26" FontWeight="SemiBold" Margin="8,0,18,0"/>
+                        <Border Background="#17394A" CornerRadius="9" Padding="15,0">
+                            <TextBlock x:Name="Tagline" Text="本场训练" FontSize="19" FontWeight="SemiBold" Foreground="#93EBD5"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock HorizontalAlignment="Right" FontSize="19" Foreground="{StaticResource Muted}"
+                               x:Name="Privacy" Text="不保存眼图   ·   不发送按键"/>
+                </Grid>
+                <Border Grid.Row="1" Background="#284054"/>
+                <Grid x:Name="Heading" Grid.Row="2">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="Headline" FontSize="33" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="Hint" FontSize="21" Foreground="{StaticResource Muted}" Margin="0,9,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="Badge" HorizontalAlignment="Right" VerticalAlignment="Top" FontSize="23"
+                               FontWeight="SemiBold" Foreground="{StaticResource Sky}" Margin="0,30,0,0"/>
+                </Grid>
+                <Grid x:Name="Pair" Grid.Row="3" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/><ColumnDefinition Width="22"/><ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                    <eyes:EyeTile x:Name="LeftTile"/>
+                    <eyes:EyeTile x:Name="RightTile" Grid.Column="2"/>
+                </Grid>
+                <UniformGrid x:Name="Waiting" Grid.Row="3" Columns="2" Visibility="Collapsed" Margin="-11,0">
+                    <UniformGrid.Resources>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="#142C40"/>
+                            <Setter Property="BorderBrush" Value="#28465C"/>
+                            <Setter Property="BorderThickness" Value="2"/>
+                            <Setter Property="CornerRadius" Value="22"/>
+                            <Setter Property="Margin" Value="11,0"/>
+                        </Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#B3CDDF"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="FontSize" Value="32"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="HorizontalAlignment" Value="Center"/>
+                            <Setter Property="Margin" Value="0,149,0,0"/>
+                        </Style>
+                    </UniformGrid.Resources>
+                    <Border><TextBlock Text="本人左眼"/></Border>
+                    <Border><TextBlock Text="本人右眼"/></Border>
+                </UniformGrid>
+                <Border x:Name="Card" Grid.Row="3" CornerRadius="23" Background="#142C40">
+                    <Grid>
+                        <UniformGrid x:Name="Instructions" Rows="3" Margin="30,13"/>
+                        <StackPanel x:Name="Prompt" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock x:Name="Lead" HorizontalAlignment="Center" FontSize="23"
+                                       FontWeight="SemiBold" Foreground="{StaticResource Sky}"/>
+                            <TextBlock x:Name="ActionText" HorizontalAlignment="Center" FontSize="60"
+                                       FontWeight="SemiBold" Margin="0,12,0,12"/>
+                            <TextBlock x:Name="Detail" HorizontalAlignment="Center" FontSize="25"
+                                       Foreground="{StaticResource Muted}"/>
+                        </StackPanel>
+                        <Border x:Name="Progress" CornerRadius="4" VerticalAlignment="Bottom" Margin="30,0,30,23"
+                                Height="7" Background="#29506A" Visibility="Collapsed">
+                            <Border x:Name="Bar" CornerRadius="4" HorizontalAlignment="Left" Background="{StaticResource Mint}"/>
+                        </Border>
+
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="Note" Grid.Row="4" FontSize="21" Foreground="{StaticResource Muted}"/>
+                <Grid x:Name="Picking" Grid.Row="2" Grid.RowSpan="3" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="43"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition Height="30"/>
+                        <RowDefinition/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="PickTitle" FontSize="29" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="PickTime" HorizontalAlignment="Right" Foreground="{StaticResource Sky}" FontSize="19"/>
+                    <TextBlock Grid.Row="1" FontSize="20" Foreground="{StaticResource Muted}"
+                               Text="点最像刚才动作的一行。相似就任选，另一眼跟着眯也可以。拿不准可重做或跳过。"/>
+                    <Grid Grid.Row="2" Width="920">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="172"/><ColumnDefinition Width="266"/>
+                            <ColumnDefinition Width="266"/><ColumnDefinition Width="216"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PickLeft" Grid.Column="1" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="PickRight" Grid.Column="2" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    </Grid>
+                    <StackPanel x:Name="Options" Grid.Row="3"/>
+                </Grid>
+                <Grid Grid.Row="5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="232"/>
+                        <ColumnDefinition Width="18"/>
+                        <ColumnDefinition Width="293"/>
+                        <ColumnDefinition Width="18"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="ExitButton" Background="#443143" Foreground="#FFDAD7" Click="Leave"/>
+                    <Button x:Name="SecondButton" Grid.Column="2" Click="Secondary" Visibility="Collapsed"/>
+                    <Button x:Name="RetryButton" Grid.Column="4" Click="Retry" Width="195" Margin="0,0,16,0" Visibility="Collapsed" Content="重做这次"/>
+                    <Button x:Name="MainButton" Grid.Column="5" Click="Primary"
+                            Background="{StaticResource Mint}" Foreground="#08252A"/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Viewbox>
+</Window>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>Rightpad.Receiver.Tests</AssemblyName>
+    <UseAppHost>false</UseAppHost>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants Condition="'$(CheckCandidate)' == 'true'">$(DefineConstants);CANDIDATE</DefineConstants>
+    <DefineConstants Condition="'$(LegacyF2)' == 'True'">$(DefineConstants);LEGACY_F2</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <Reference Include="Rightpad.Receiver" HintPath="$(ReferenceReceiver)" Private="true" />
+  </ItemGroup>
+</Project>

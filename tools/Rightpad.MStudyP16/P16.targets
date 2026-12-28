@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)..\Rightpad.MStudyP14\P14.targets" />
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <StartupObject>Rightpad.Receiver.Tests.MStudy.PhaseSixteen</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)PhaseSixteen.cs" />
+  </ItemGroup>
+</Project>

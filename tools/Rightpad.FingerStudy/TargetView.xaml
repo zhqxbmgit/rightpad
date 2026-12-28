@@ -1,0 +1,69 @@
+<UserControl x:Class="Rightpad.FingerStudy.TargetView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Background="#101923" Foreground="#F1F6FA" FontFamily="Microsoft YaHei UI" FontSize="18">
+ <UserControl.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Height" Value="54"/>
+   <Setter Property="MinWidth" Value="134"/>
+   <Setter Property="Padding" Value="22,0"/>
+   <Setter Property="Margin" Value="6,0"/>
+   <Setter Property="Background" Value="#283E50"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Panel" CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Panel" Property="Opacity" Value=".8"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Panel" Property="Opacity" Value=".6"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </UserControl.Resources>
+ <Grid Margin="24,18">
+  <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition/><RowDefinition Height="78"/></Grid.RowDefinitions>
+  <DockPanel>
+   <TextBlock Text="RIGHTPAD    /    日常鼠标移动" Foreground="#9CB4CA" VerticalAlignment="Center" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Status" Text="未开始   ·   未读取触点" Foreground="#7FE7C8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+  </DockPanel>
+  <Border Grid.Row="1" CornerRadius="18" Background="#172636">
+   <Grid>
+    <Canvas x:Name="Field" Visibility="Hidden" ClipToBounds="True">
+     <Grid x:Name="Spot" Width="56" Height="56" IsHitTestVisible="False">
+      <Ellipse x:Name="Ring" Fill="#144C52" Stroke="#70F1D4" StrokeThickness="4"/>
+      <Ellipse x:Name="CenterDot" Width="10" Height="10" Fill="#FFFFFF"/>
+     </Grid>
+     <Border x:Name="Cue" Visibility="Collapsed" Width="200" Height="44" CornerRadius="10" Background="#29445C" IsHitTestVisible="False">
+      <TextBlock x:Name="CueText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" FontWeight="Bold"/>
+     </Border>
+    </Canvas>
+    <StackPanel x:Name="Intro" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="690" Margin="18">
+     <TextBlock x:Name="Title" Text="把鼠标移到圆圈里" FontSize="36" FontWeight="Bold" HorizontalAlignment="Center"/>
+     <TextBlock x:Name="Detail" Margin="0,20,0,26" TextAlignment="Center" LineHeight="34" FontSize="20" Foreground="#D5E2ED"
+      Text="先到起点，再依次移动到 8 个圆圈。到圈内松手，稍停就好。&#10;像平时一样滑动，抬指几次都可以。不用点击，也不用赶时间。"/>
+     <WrapPanel HorizontalAlignment="Center">
+      <Button x:Name="Start" Content="开始测量" Width="216" Background="#79E4CB" Foreground="#0B302E" FontWeight="Bold" Click="StartClick"/>
+      <Button Content="退出工具" Click="ExitClick"/>
+     </WrapPanel>
+     <TextBlock x:Name="Message" Margin="0,20,0,0" Foreground="#FFCE86" TextWrapping="Wrap" TextAlignment="Center"/>
+    </StackPanel>
+   </Grid>
+  </Border>
+  <Grid Grid.Row="2" Margin="0,16,0,0">
+   <TextBlock x:Name="Info" Foreground="#B5C8DB" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center"
+    Text="开始后只在此窗口测量，记录小米 14 触点和光标位置，逐项保存到本机。请用普通触控板，避开 B、M。"/>
+   <DockPanel x:Name="Controls" Visibility="Collapsed">
+    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+     <Button x:Name="Skip" Content="跳过这个点" Click="SkipClick"/>
+     <Button Content="暂停测量" Click="PauseClick"/>
+    </StackPanel>
+    <TextBlock x:Name="Hint" VerticalAlignment="Center" FontSize="18" TextWrapping="Wrap" Foreground="#D0E1ED"/>
+   </DockPanel>
+  </Grid>
+ </Grid>
+</UserControl>

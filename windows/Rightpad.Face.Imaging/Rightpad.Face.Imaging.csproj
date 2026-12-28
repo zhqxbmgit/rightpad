@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseAppHost>false</UseAppHost>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Exclude the camera decoder in Reading.cs, just as in PersonalReplay. -->
+    <DefineConstants>$(DefineConstants);PERSONAL_REPLAY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Compile Include="../Rightpad.Face.Natural/Reading.cs" Link="Shared/Reading.cs" />
+    <Compile Include="../Rightpad.Face.Natural/Optics.cs" Link="Shared/Optics.cs" />
+    <Compile Include="../Rightpad.Face.Natural/TailEyeFeed.cs" Link="Shared/TailEyeFeed.cs" />
+  </ItemGroup>
+</Project>

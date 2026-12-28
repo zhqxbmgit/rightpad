@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Rightpad.Face.Demonstration.Entry</StartupObject>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <UseAppHost>false</UseAppHost>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Transport/LocalWorker.cs"/>
+    <Compile Include="../Rightpad.Face.Camera/Program.cs" Link="Transport/Camera.cs"/>
+    <Compile Include="../Rightpad.Face.Camera/Finder.cs" Link="Transport/Finder.cs"/>
+    <Compile Include="../Rightpad.Face.Camera/VideoRotation.cs" Link="Transport/VideoRotation.cs"/>
+    <Compile Include="../Rightpad.Face.Natural/UhdSlots.cs" Link="Transport/UhdSlots.cs"/>
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs" Link="Transport/Bridge.cs"/>
+    <Compile Include="../Rightpad.Face.ExposureStudy/ExposureReader.cs" Link="Transport/ExposureReader.cs"/>
+    <Compile Include="../Rightpad.Face.ExposureStudy/Readings.cs" Link="Transport/Readings.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Eyes/EyeCrop.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Eyes/Contract.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Eyes/Segments.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/Patterns.cs" Link="Checks/Patterns.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/EyeTile.cs" Link="Eyes/EyeTile.cs"/>
+  </ItemGroup>
+</Project>

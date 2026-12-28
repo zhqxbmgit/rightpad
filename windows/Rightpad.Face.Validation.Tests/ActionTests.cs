@@ -79,20 +79,20 @@ internal static partial class Program
         Feed(s, 150, Raised(68));
         Feed(s, 249, Raised(80));
         Check(!s.IsHeld, "early");
-        Feed(s, 250, Raised(41));
+        Feed(s, 250, Raised(56));
         Check(!s.IsHeld && s.Status(Brows).Reason == DecisionReason.FinalCheck, "weak final sample");
         Check(Feed(s, 270, Raised(70)) == HoldChange.Pressed, "lost elapsed time");
-        Feed(s, 280, Raised(41));
-        Check(s.IsHeld && Feed(s, 281, Raised(40)) == HoldChange.Released, "release boundary");
+        Feed(s, 280, Raised(56));
+        Check(s.IsHeld && Feed(s, 281, Raised(55)) == HoldChange.Released, "release boundary");
         Feed(s, 282, Raised(70));
-        Feed(s, 382, Raised(40));
+        Feed(s, 382, Raised(55));
         Feed(s, 482, Raised(80));
         Check(!s.IsHeld && s.Status(Brows).CandidateSince == Ms(482), "release did not cancel");
         Feed(s, 582, Raised(60));
         Check(Feed(s, 682, Raised(80)) == HoldChange.Pressed, "delayed final sample");
         var quick = OpenActions(Five);
         Check(Feed(quick, 2, Raised(70)) == HoldChange.Pressed &&
-              Feed(quick, 3, Raised(40)) == HoldChange.Released &&
+              Feed(quick, 3, Raised(55)) == HoldChange.Released &&
               Feed(quick, 4, Raised(70)) == HoldChange.Pressed, "added waiting period");
     }
 
@@ -156,7 +156,7 @@ internal static partial class Program
                 Neutral with { LeftEye = main, RightEye = other } : Neutral with { RightEye = main, LeftEye = other };
             var s = OpenActions(Five with { Only = action });
             Feed(s, 10, Eyes(95, 25));
-            Feed(s, 40, Eyes(55, 95));
+            Feed(s, 40, Eyes(60, 95));
             Feed(s, 70, Eyes(95, 25));
             Check(!s.IsHeld && s.Status(action).CandidateSince == null, "opposite closure credited as continuous");
             Feed(s, 100, Neutral);
@@ -322,7 +322,7 @@ internal static partial class Program
             Check(!binding.Valid, "invalid key admitted");
         var valid = Rule("A");
         foreach (var invalid in new[] { valid with { Binding = null }, valid with { Trigger = 101 },
-            valid with { Trigger = 40 }, valid with { Release = -1 }, valid with { Mode = (TriggerMode)5 },
+            valid with { Trigger = 55 }, valid with { Release = -1 }, valid with { Mode = (TriggerMode)5 },
             valid with { TapMs = 0 }, valid with { TapMs = 201 }, valid with { DelayMs = -1 },
             valid with { DelayMs = 1001 }, valid with { Enabled = false, Binding = new(BindingKind.Xbox, "Bad") } })
             Check(!(Five with { LeftEye = invalid }).Valid, "invalid rule accepted");
@@ -349,10 +349,10 @@ internal static partial class Program
     {
         var rule = Rule("X", Tap);
         Check(rule.Adjust(RuleParameter.Trigger, true, true).Trigger == 75 &&
-              rule.Adjust(RuleParameter.Release, false).Release == 39 &&
+              rule.Adjust(RuleParameter.Release, false).Release == 54 &&
               rule.Adjust(RuleParameter.DelayMs, true, true).DelayMs == 10 &&
               rule.Adjust(RuleParameter.TapMs, false).TapMs == 24, "step sizes");
-        var edge = rule with { Trigger = 41, DelayMs = 999, TapMs = 2 };
+        var edge = rule with { Trigger = 56, DelayMs = 999, TapMs = 2 };
         Check(edge.Adjust(RuleParameter.Trigger, false, true) == edge &&
               edge.Adjust(RuleParameter.Release, true, true) == edge &&
               edge.Adjust(RuleParameter.DelayMs, true, true).DelayMs == 1000 &&
@@ -362,14 +362,14 @@ internal static partial class Program
     private static void Sensitivity()
     {
         var rule = Rule("A", Tap, 123) with { TapMs = 31 };
-        Check(rule.AdjustSensitivity(true) == (rule with { Trigger = 65, Release = 35 }), "simple step");
+        Check(rule.AdjustSensitivity(true) == (rule with { Trigger = 65, Release = 50 }), "simple step");
         Check(rule.AdjustSensitivity(true).AdjustSensitivity(false) == rule, "round trip");
         var manual = rule with { Release = 2 };
         var floor = manual.AdjustSensitivity(true);
         Check(floor == (manual with { Trigger = 68, Release = 0 }) && floor.AdjustSensitivity(true) == floor,
               "lost edited gap at floor");
         var ceiling = (rule with { Trigger = 98 }).AdjustSensitivity(false);
-        Check(ceiling.Trigger == 100 && ceiling.Release == 42 && ceiling.AdjustSensitivity(false) == ceiling,
+        Check(ceiling.Trigger == 100 && ceiling.Release == 57 && ceiling.AdjustSensitivity(false) == ceiling,
               "ceiling not clamped together");
     }
 

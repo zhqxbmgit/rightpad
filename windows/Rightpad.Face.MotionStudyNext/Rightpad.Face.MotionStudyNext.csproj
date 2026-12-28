@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseAppHost>false</UseAppHost>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Rightpad.Face.LightStudy/Baseline.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/Comparison.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/LightMeter.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/LegacyPattern.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/Patterns.cs" />
+    <Compile Include="../Rightpad.Face.LightStudyNext/ContourMeter.cs" />
+    <Compile Include="../Rightpad.Face.LightStudyNext/Scenes.cs" />
+    <Compile Include="../Rightpad.Face.Natural/TailMotion.cs" />
+    <Compile Include="$(BaseIntermediateOutputPath)MotionProbe.g.cs" />
+  </ItemGroup>
+</Project>

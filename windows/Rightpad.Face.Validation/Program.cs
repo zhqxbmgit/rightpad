@@ -10,19 +10,30 @@ internal static class Program
     {
         if (args.Length != 0 && args is not ["--verify-example"]) return 2;
         var app = new Application();
-        var window = new MainWindow();
-        if (args.Length == 0) return app.Run(window);
+        if (args.Length == 0) return app.Run(new ValidationWindow());
 
-        // Exercise the actual apphost and dispatcher without taking desktop focus.
-        window.WindowStartupLocation = WindowStartupLocation.Manual;
-        window.Left = window.Top = -32000;
-        window.ShowActivated = window.ShowInTaskbar = false;
-        window.Opacity = 0;
+        // Keep the original five-step regression separate from the unconfigured first run.
+        var window = new MainWindow();
+        var shell = new ValidationWindow();
+
+        // Include the normal startup surface in the candidate's module audit.
+        foreach (Window view in new Window[] { window, shell })
+        {
+            view.WindowStartupLocation = WindowStartupLocation.Manual;
+            view.Left = view.Top = -32000;
+            view.ShowActivated = view.ShowInTaskbar = false;
+            view.Opacity = 0;
+        }
         bool passed = false;
-        window.Loaded += (_, _) => window.StartExample();
+        window.Loaded += (_, _) =>
+        {
+            shell.Show();
+            window.StartExample();
+        };
         window.ExampleFinished += ok =>
         {
-            passed = ok;
+            passed = ok && shell.IsLoaded && shell.Session == null && !shell.CameraOff.IsEnabled;
+            shell.Close();
             window.Close();
         };
         app.Run(window);

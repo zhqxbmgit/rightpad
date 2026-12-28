@@ -1,0 +1,11 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)..\P15.targets" />
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <StartupObject>Rightpad.Receiver.Tests.MStudy.Capture15</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <Compile Remove="$(MSBuildThisFileDirectory)..\Bench15.cs;$(MSBuildThisFileDirectory)..\Targets15.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Capture15.cs" />
+    <Compile Include="$(RightpadArtifactsRoot)\test-results\$(RightpadArtifactScope)\observed\*.cs" />
+  </ItemGroup>
+</Project>

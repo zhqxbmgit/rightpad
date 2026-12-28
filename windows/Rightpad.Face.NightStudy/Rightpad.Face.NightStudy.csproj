@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseAppHost>false</UseAppHost>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs" Link="ExposureStudy/Bridge.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/ExposureReader.cs" Link="ExposureStudy/ExposureReader.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Readings.cs" Link="ExposureStudy/Readings.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/RateStudy.cs" Link="ExposureStudy/RateStudy.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Measurements.cs" Link="ExposureStudy/Measurements.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/EyeMeasure.cs" Link="ExposureStudy/EyeMeasure.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Comparison.cs" Link="ExposureStudy/Comparison.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/LightMeter.cs" Link="LightStudy/LightMeter.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/Baseline.cs" Link="LightStudy/Baseline.cs" />
+    <Compile Include="../Rightpad.Face.LightStudyNext/ContourMeter.cs" Link="LightStudyNext/ContourMeter.cs" />
+    <Compile Include="../Rightpad.Face.Natural/TailMotion.cs" Link="Natural/TailMotion.cs" />
+    <Compile Include="../Rightpad.Face.JointStudy/Signals.cs" Link="JointStudy/Signals.cs" />
+    <Compile Include="../Rightpad.Face.JointStudy/Pattern.cs" Link="JointStudy/Pattern.cs" />
+  </ItemGroup>
+</Project>

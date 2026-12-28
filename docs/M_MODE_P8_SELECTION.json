@@ -1,0 +1,15 @@
+{
+  "Date": "2026-12-24",
+  "Scope": "P8 offline selection only. No trial, takeover or deployment.",
+  "Gain": { "X": 15, "Y": 15 },
+  "Candidates": [
+    { "Label": "甲", "Id": "M-C", "Discrete": false, "TauMs": 12, "WindowMs": 60 },
+    { "Label": "乙", "Id": "Z-16", "Discrete": true, "TauMs": 16, "WindowMs": 64 }
+  ],
+  "Reference": { "Id": "C-Z1", "Hz": 250, "TauMs": 20, "OriginalGlide": true },
+  "P7Freeze": "docs/M_MODE_P7_FREEZE.json",
+  "P7FreezeSHA256": "7CA29DD775B9E45A1FB84DFD79259C89A6E22EA403FA262FAF0DAFA17437CA36",
+  "Task": "20261224-m-study-p8-r1",
+  "AuditSHA256": "8A06F556A736AC74BB1AD23815A4EB69724E13905F227824C3340ADF1F10B344",
+  "DecisionSHA256": "E8EECD800D318DE8D24BE120E97FB03FCA0B4981779317E1B8C3FE115B93D24F"
+}

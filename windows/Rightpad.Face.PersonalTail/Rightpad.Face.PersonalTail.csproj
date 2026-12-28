@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <DefineConstants>$(DefineConstants);IMAGING_TAIL</DefineConstants>
+    <UseAppHost>false</UseAppHost>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Rightpad.Face.Imaging/ImagingRun.cs" Link="ImagingRun.cs" />
+    <ProjectReference Include="../Rightpad.Face.PersonalWindow/Rightpad.Face.PersonalWindow.csproj" />
+    <ProjectReference Include="../Rightpad.Face.PersonalReplay/Rightpad.Face.PersonalReplay.csproj" />
+    <ProjectReference Include="../Rightpad.Face.Natural/Rightpad.Face.Natural.csproj" Aliases="capture" />
+  </ItemGroup>
+</Project>

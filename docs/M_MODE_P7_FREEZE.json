@@ -1,0 +1,24 @@
+{
+  "Date": "2026-12-24",
+  "Protocol": "docs/M_MODE_P7_PROTOCOL.md",
+  "Evaluation": "BE16439D45DC2056646ECF705537F70B96EF5A762CD8E776C12EB292A080BDFE",
+  "SyntheticTask": "20261224-m-study-p7-s1",
+  "Synthetic": "00B8910D15EA13CFFC7BB69B7B259E6937EE7BED09DB48E81293BA3D3BD676E8",
+  "DevelopmentTask": "20261224-m-study-p7-d1",
+  "Development": "56BC0B5BC7AEACDBFCAA72E57644E6D49E0340AEE6C2734F28A7D8B3973D1207",
+  "Analysis": "11B2E1C893A0F4AEF288E8F0C5016382352E31C7990358E86EFEEF05F589D24A",
+  "Ranking": "58229DE08F9A65D30EA9A9EB6A72FF1A61ACAFD29224C54744381C1C35A5762E",
+  "Gain": 15,
+  "CShiftMs": 50,
+  "DevelopmentRounds": [1,2,5],
+  "ConfirmationRounds": [3,4,6],
+  "Baselines": ["M0","M5-L24","C-Z1"],
+  "OrderByFourFrequencyMean": ["M-E","Z-16","M-D","Z-14","M-C","M-B","Z-12","M-A"],
+  "Excluded": { "M-E": "Turn P95 +1 ms relative to C-Z1" },
+  "Candidates": ["Z-16","M-C"],
+  "Methods": [
+    { "Id": "Z-16", "Discrete": true, "TauMs": 16, "WindowMs": 64 },
+    { "Id": "M-C", "Discrete": false, "TauMs": 12, "WindowMs": 60 }
+  ],
+  "Scope": "P7 historical confirmation only. No desktop trial or deployment."
+}

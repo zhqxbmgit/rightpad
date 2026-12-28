@@ -22,7 +22,7 @@ internal static partial class Program
 
     private static StoredTrial Initial => new(StoredTrial.CurrentSchema, 3, Trial(), new());
     private static CalibrationSet Summary(CalibrationBasis basis) => new(
-        new(basis, 10, 11, 12, 13, 14), new(basis, 75), new(basis, 80), new(basis, 85));
+        new(new(basis, 10), new(basis, 11), new(basis, 12), new(basis, 13), new(basis, 14)), new(basis, 75), new(basis, 80), new(basis, 85));
 
     private static void Commit(ValidationWorkspace w, SaveResult started)
     {
@@ -64,7 +64,7 @@ internal static partial class Program
         OfferSample(w, patch);
         Commit(w, w.ConfirmCalibration());
         w.Edit(Trial(55));
-        var natural = patch.Natural! with { LeftEye = 9, JawLeft = 7 };
+        var natural = patch.Natural! with { LeftEye = new(w.Basis, 9), JawLeft = new(w.Basis, 7) };
         OfferSample(w, new(Natural: natural));
         Commit(w, w.ConfirmCalibration());
         var jaw = new ActionLevel(w.Basis, 88);
@@ -317,7 +317,7 @@ internal static partial class Program
 
     private static void CalibrationCompatibility()
     {
-        var basis = new CalibrationBasis(1, 1, Trial().Capture);
+        var basis = new CalibrationBasis(1, 1, Trial().Capture, Trial().Area);
         var levels = Summary(basis) with { RightEye = new(basis with { Algorithm = 2 }, 80), JawRight = new(basis, 800) };
         var store = new MemoryValidationStore(Initial with { Calibration = levels });
         using var w = new ValidationWorkspace(store);
@@ -332,9 +332,13 @@ internal static partial class Program
               upgraded.UsableCalibration == new CalibrationSet() && upgraded.Saved == Trial(), "incompatible model used");
         w.Edit(Trial() with { Capture = Trial().Capture with { Device = 3 } });
         Check(levels.State(Brows, w.Basis) == CalibrationState.Incompatible, "different device accepted");
+        w.Edit(Trial() with { Area = null });
+        Check(w.UsableCalibration == new CalibrationSet() && w.Confirmed == levels, "area relabeled old data");
+        w.Edit(Trial() with { Mirror = false });
+        Check(w.UsableCalibration.Brows == levels.Brows, "mirror invalidated data");
         w.Discard();
         w.StartExample(Limits);
-        OfferSample(w, new(Natural: levels.Natural! with { LeftEye = 76 }));
+        OfferSample(w, new(Natural: levels.Natural! with { LeftEye = new(basis, 76) }));
         Commit(w, w.ConfirmCalibration());
         Check(w.Confirmed.State(LeftEye, basis) == CalibrationState.Overlap && w.Confirmed.LeftEye == levels.LeftEye &&
               w.UsableCalibration.LeftEye == null && w.UsableCalibration.Brows == levels.Brows &&

@@ -1,0 +1,15 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Directory.Build.targets" />
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver'">
+    <StartupObject>Rightpad.Receiver.F6Entry</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver'">
+    <Compile Include="$(MSBuildThisFileDirectory)F6Entry.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <StartupObject>Rightpad.Receiver.Tests.F6Checks</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)F6Checks.cs" />
+  </ItemGroup>
+</Project>

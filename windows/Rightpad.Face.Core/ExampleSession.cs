@@ -3,7 +3,7 @@ using System;
 namespace Rightpad.Face.Core;
 
 // One serialized artificial timeline. No wall clock, background tasks or input backend.
-public sealed partial class ExampleSession
+public sealed partial class ExampleSession : IFaceHolders
 {
     private readonly ExampleLimits limits;
     private FaceEvaluator evaluator;
@@ -35,6 +35,9 @@ public sealed partial class ExampleSession
     public ExampleFrame? LastCapture { get; private set; }
     public ExampleObservation? LastInference { get; private set; }
     public bool Confirmed => confirmedAt.HasValue;
+    public long TargetRevision { get; private set; }
+    public ExampleFrame? Candidate => candidate is { } frame && Now - frame.CapturedAt < limits.Age
+        ? frame : null;
     public FacePlan Plan { get; private set; }
     public bool IsHeld => evaluator.IsHeld;
     public FaceAction? LastTriggered => evaluator.Triggered;
@@ -95,8 +98,13 @@ public sealed partial class ExampleSession
         candidate = null;
     }
 
-    public HoldChange Observe(ExampleObservation observation)
+    public HoldChange Observe(ExampleObservation observation) => Observe(observation, null);
+
+    internal HoldChange Observe(ExampleObservation observation, RoundId? producer)
     {
+        if (producer.HasValue && ((producer != controlledRound && producer != practiceRound) ||
+            producer != currentRound?.Id))
+            return HoldChange.Ignored;
         var frame = observation.Frame;
         if (!InSession(frame) || !observation.Valid ||
             observation.CompletedAt < frame.CapturedAt || observation.CompletedAt > Now ||
@@ -113,7 +121,7 @@ public sealed partial class ExampleSession
         if (!Confirmed || (!observation.Obscured && (observation.WholeCount is null ||
             !observation.Continuous || observation.Track != track)))
         {
-            var change = ForgetTarget();
+            var change = ForgetTarget(Confirmed ? StopReason.TargetLost : lastStop);
             if (observation.WholeCount == 1 && observation.RegionCount == 1)
             {
                 candidate = frame;
@@ -123,6 +131,11 @@ public sealed partial class ExampleSession
         }
         if (frame.CapturedAt <= confirmedAt || frame.CapturedAt <= clearedAt ||
             Mode != SimulationMode.Running) return HoldChange.Ignored;
+        // An unrelated but valid input still drives the normal evaluator. It must
+        // never finish an in-flight controlled example on behalf of its source.
+        if (currentRound is { } watching && (watching.Id == controlledRound || watching.Id == practiceRound)
+            && producer == null)
+            Interrupt(StopReason.Incomparable);
         return Evaluate(observation);
     }
 
@@ -132,6 +145,7 @@ public sealed partial class ExampleSession
             return false;
         candidate = null;
         confirmedAt = Now;
+        TargetRevision++;
         return true;
     }
 
@@ -145,7 +159,7 @@ public sealed partial class ExampleSession
         if (captureChanged) lastFrameNumber = 0;
         LastCapture = null;
         LastInference = null;
-        var change = ForgetTarget();
+        var change = ForgetTarget(StopReason.Reconfigured);
         if (plan != null)
         {
             Plan = plan;
@@ -171,14 +185,15 @@ public sealed partial class ExampleSession
         LastHeartbeat = null;
         LastCapture = null;
         LastInference = null;
-        return ForgetTarget();
+        return ForgetTarget(error == ExampleFault.None ? StopReason.Closed : StopReason.Fault);
     }
 
-    private HoldChange ForgetTarget()
+    private HoldChange ForgetTarget(StopReason reason)
     {
+        if (Confirmed) TargetRevision++;
         candidate = null;
         track = 0;
         confirmedAt = null;
-        return ClearOutputs(clearConflicts: true);
+        return ClearOutputs(reason, clearConflicts: true);
     }
 }

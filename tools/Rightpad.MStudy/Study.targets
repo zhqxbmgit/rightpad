@@ -1,0 +1,10 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Directory.Build.targets" />
+  <!-- Opt in only for an isolated test build. Leave the P3 source list and product untouched. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <StartupObject>Rightpad.Receiver.Tests.MStudy.PhaseSix</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" />
+  </ItemGroup>
+</Project>

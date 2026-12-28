@@ -1,2 +1,9 @@
 measurements/**/android-logcat.txt -text -diff
 measurements/**/android-wifi-after.txt -text -diff
+# These experiments check the exact bytes of their source inputs.
+windows/Rightpad.Face.*/** text=auto eol=lf
+tools/Rightpad.Face.*/** text=auto eol=lf
+tools/*Face*.ps1 text eol=lf
+tools/Rightpad.M*/** text=auto eol=lf
+windows/Rightpad.Receiver.Tests/MStudy/** text=auto eol=lf
+docs/M_MODE_*.json text eol=lf

@@ -40,7 +40,7 @@ public readonly record struct FaceBinding(BindingKind Kind, string Key)
 }
 
 public sealed record ActionRule(bool Enabled = false, FaceBinding? Binding = null,
-    TriggerMode Mode = TriggerMode.Hold, int Trigger = 70, int Release = 40,
+    TriggerMode Mode = TriggerMode.Hold, int Trigger = 70, int Release = 55,
     int DelayMs = 0, int TapMs = 25)
 {
     public static readonly ActionRule Off = new();

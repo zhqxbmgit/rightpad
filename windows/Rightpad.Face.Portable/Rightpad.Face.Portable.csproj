@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+    <UseWPF>true</UseWPF>
+    <OutputType>Library</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <DefineConstants>$(DefineConstants);TCN_TRIAL</DefineConstants>
+  </PropertyGroup>
+  <!-- No interactive, camera, training or receiver entry point. Two fixture writers
+       link the unchanged original Vault implementations in separate assemblies. -->
+  <PropertyGroup Condition="'$(PortableBuild)' == 'Check' or '$(PortableBuild)' == 'OldB' or '$(PortableBuild)' == 'OldTcn'">
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <DefineConstants>$(DefineConstants);PORTABLE_TEST</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PortableBuild)' == 'OldB'">
+    <DefineConstants>$(DefineConstants);SOURCE_B</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PortableBuild)' == 'OldTcn'">
+    <DefineConstants>$(DefineConstants);SOURCE_TCN</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <Compile Include="Shared.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Core/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Core/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Core/Segments.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Lamps.cs" Link="Core/Lamps.cs" />
+    <Compile Include="../Rightpad.Face.PersonalFit/PersonalModel.cs" Link="Core/PersonalModel.cs" />
+    <Compile Include="../Rightpad.Face.PersonalFit/Signals.cs" Link="Core/Signals.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Neural.cs" Link="Core/Neural.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/State.cs" Link="Core/State.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Guide.cs" Link="Core/Guide.cs" />
+    <Compile Include="../Rightpad.Face.TcnLibrary/Network.cs" Link="Core/Network.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PortableBuild)' == 'OldB' or '$(PortableBuild)' == 'OldTcn'">
+    <Compile Include="FixtureWriter.cs" />
+    <Compile Include="../Rightpad.Face.Library/Vault.cs" Condition="'$(PortableBuild)' == 'OldB'" Link="Core/Vault.cs" />
+    <Compile Include="../Rightpad.Face.TcnLibrary/Vault.cs" Condition="'$(PortableBuild)' == 'OldTcn'" Link="Core/Vault.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PortableBuild)' != 'OldB' and '$(PortableBuild)' != 'OldTcn'">
+    <Compile Include="Storage.cs" />
+    <Compile Include="Models.cs" />
+    <Compile Include="Transfer.cs" />
+    <Compile Include="Samples.cs" />
+    <Compile Include="Evaluation.cs" />
+    <Compile Include="Management.cs" />
+    <Compile Include="Checks.cs" Condition="'$(PortableBuild)' == 'Check'" />
+    <Compile Include="Faults.cs" Condition="'$(PortableBuild)' == 'Check'" />
+  </ItemGroup>
+</Project>

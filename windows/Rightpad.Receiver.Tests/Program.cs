@@ -4,6 +4,8 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args is ["--m-study-p2"]) return MStudy.SyntheticChecks.Run();
+        if (args is ["--m-study-p3", var stage]) return MStudy.Screening.Run(stage);
         if (args is ["--lake-replay", var binary]) return LakeReplay.Compare(binary);
         if (args is ["--smooth-upgrade", var source, var legacy])
             return await ReceiverTouchModeTests.UpgradeCopy(source, legacy);

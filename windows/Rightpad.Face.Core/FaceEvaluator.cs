@@ -19,7 +19,7 @@ public readonly record struct ActionStatus(DecisionReason Reason, FaceBinding? A
         ? byte.MaxValue : (byte)0;
 }
 
-internal sealed class FaceEvaluator
+internal sealed partial class FaceEvaluator
 {
     private sealed class Lane(FaceAction action, ActionRule rule)
     {
@@ -52,6 +52,9 @@ internal sealed class FaceEvaluator
     private bool waitForBothOpen;
     private int tied;
     public FaceAction? Triggered { get; private set; }
+    public int Qualified { get; private set; }
+    public TimeSpan? WinningSince { get; private set; }
+    public bool SampleGap { get; private set; }
     public int Conflicts { get; private set; }
 
     public FaceEvaluator(FacePlan plan)
@@ -116,7 +119,13 @@ internal sealed class FaceEvaluator
             lane.Contributing = false;
             lane.TapUntil = null;
         }
+        LossUntil = LeftUntil = RightUntil = null;
+        lastSignals = default;
+        lastCovered = false;
         lastSample = null;
+        Qualified = 0;
+        WinningSince = null;
+        SampleGap = false;
         waitForBothOpen = false;
         owner = null;
         Triggered = null;
@@ -126,7 +135,7 @@ internal sealed class FaceEvaluator
     }
 
     // Only artificial time advances here. A tap's duration starts at admission, not capture.
-    public HoldChange AdvanceTo(TimeSpan now)
+    private HoldChange AdvanceTo(TimeSpan now)
     {
         bool held = IsHeld;
         foreach (var lane in lanes)
@@ -140,11 +149,12 @@ internal sealed class FaceEvaluator
         return Change(held);
     }
 
-    public HoldChange Observe(FaceSignals signals, TimeSpan captured, TimeSpan now, bool suppress = false)
+    private HoldChange Observe(FaceSignals signals, TimeSpan captured, TimeSpan now, bool suppress = false)
     {
         bool held = IsHeld;
         Triggered = null;
         bool gap = lastSample is { } last && captured - last > plan.MaxSampleGap;
+        SampleGap = gap;
         lastSample = captured;
         // Check for a reversal even while the first eye is between its two thresholds.
         // Otherwise reopening from a staggered blink can inherit an earlier eye timer.
@@ -243,6 +253,8 @@ internal sealed class FaceEvaluator
         }
 
         // Collect the whole frame before committing. Order and binding identity never break ties.
+        Qualified = qualified;
+        WinningSince = null;
         if (winner != null)
         {
             if ((qualified & (qualified - 1)) != 0)
@@ -254,6 +266,7 @@ internal sealed class FaceEvaluator
             {
                 owner = winner;
                 Triggered = winner.Action;
+                WinningSince = winner.Since;
                 winner.Fire(now);
             }
             foreach (var lane in lanes)

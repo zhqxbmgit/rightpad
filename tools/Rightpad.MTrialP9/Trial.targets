@@ -1,0 +1,20 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Directory.Build.targets" />
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver'">
+    <StartupObject>Rightpad.Receiver.TrialEntry</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver'">
+    <Compile Remove="Motion\ResampledMotion.cs;Runtime\ReceiverRuntime.cs" />
+    <Compile Include="$(MTrialOverlay)\*.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DesktopTrial.cs;$(MSBuildThisFileDirectory)TrialEntry.cs;$(MSBuildThisFileDirectory)TrialMotion.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <StartupObject>Rightpad.Receiver.Tests.TrialSuite</StartupObject>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)TrialSuite.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\Rightpad.MStudy\RoundTwoReplay.cs;$(MSBuildThisFileDirectory)..\Rightpad.MStudy\Damping.cs" />
+    <Using Remove="System.Windows.Forms;System.Drawing" />
+  </ItemGroup>
+</Project>

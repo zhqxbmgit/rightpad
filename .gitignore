@@ -1,0 +1,16 @@
+# Local eye models, retained lessons and backup records stay off GitHub.
+/rightpad-personal/
+/personal/
+*.rpe
+*.rpt
+*.rpm
+*.onnx
+*.pt
+*.pth
+*.safetensors
+**/samples/*/clip-*.gz
+**/samples/*/lesson.json
+**/evaluations/*/review.json
+**/models/legacy-b/
+**/models/tcn/
+backup-check.json

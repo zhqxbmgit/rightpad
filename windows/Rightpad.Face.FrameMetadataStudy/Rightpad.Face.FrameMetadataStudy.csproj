@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <DefineConstants>$(DefineConstants);JOINT_WATCH;NIGHT_WATCH</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <FixtureDir>$(RightpadArtifactsRoot)\builds\windows\$(RightpadArtifactScope)\FrameFixture</FixtureDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Offline.cs;FakeIngress.cs" />
+    <Compile Include="$(FixtureDir)\Packet.g.cs;$(FixtureDir)\WatchFeed.g.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs;../Rightpad.Face.ExposureStudy/ExposureReader.cs;../Rightpad.Face.ExposureStudy/Readings.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/RateStudy.cs;../Rightpad.Face.ExposureStudy/Measurements.cs;../Rightpad.Face.ExposureStudy/EyeMeasure.cs;../Rightpad.Face.ExposureStudy/Comparison.cs" />
+    <Compile Include="../Rightpad.Face.LightStudy/LightMeter.cs;../Rightpad.Face.LightStudy/Baseline.cs;../Rightpad.Face.Natural/TailMotion.cs" />
+    <Compile Include="../Rightpad.Face.JointStudy/JointStudy.cs;../Rightpad.Face.JointStudy/Eyes.cs;../Rightpad.Face.JointStudy/Signals.cs;../Rightpad.Face.JointStudy/Missing.cs" />
+    <Compile Include="../Rightpad.Face.NightStudy/Limits.cs;../Rightpad.Face.NightStudy/Analysis.cs" />
+    <Compile Include="../Rightpad.Face.NightWatch/NightResult.cs;../Rightpad.Face.NightWatch/AssistantSummary.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Rightpad.Face.PersonalFit.Host</StartupObject>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseAppHost>false</UseAppHost>
+    <SelfContained>false</SelfContained>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <Compile Include="../Rightpad.Face.Binocular/Lamps.cs" Link="Eyes/Lamps.cs"/>
+    <Compile Include="../Rightpad.Face.Demonstration/FrameBridge.cs" Link="Guide/FrameBridge.cs"/>
+    <Compile Include="../Rightpad.Face.Demonstration/Locator.cs" Link="Guide/Locator.cs"/>
+    <Compile Include="../Rightpad.Face.Demonstration/EyeAlignment.cs" Link="Guide/EyeAlignment.cs"/>
+    <Compile Include="../Rightpad.Face.Demonstration/Appearance.cs" Link="Guide/Appearance.cs"/>
+    <Compile Include="../Rightpad.Face.Demonstration/CandidatePicker.cs" Link="Guide/CandidatePicker.cs"/>
+    <Compile Include="../Rightpad.Face.Demonstration/DrawnFace.cs" Link="Guide/DrawnFace.cs"/>
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Transport/LocalWorker.cs"/>
+    <Compile Include="../Rightpad.Face.Camera/Program.cs" Link="Transport/Camera.cs"/>
+    <Compile Include="../Rightpad.Face.Camera/Finder.cs" Link="Transport/Finder.cs"/>
+    <Compile Include="../Rightpad.Face.Camera/VideoRotation.cs" Link="Transport/VideoRotation.cs"/>
+    <Compile Include="../Rightpad.Face.Natural/UhdSlots.cs" Link="Transport/UhdSlots.cs"/>
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs" Link="Transport/Bridge.cs"/>
+    <Compile Include="../Rightpad.Face.ExposureStudy/ExposureReader.cs" Link="Transport/ExposureReader.cs"/>
+    <Compile Include="../Rightpad.Face.ExposureStudy/Readings.cs" Link="Transport/Readings.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Eyes/EyeCrop.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Eyes/Contract.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Eyes/Segments.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/Patterns.cs" Link="Checks/Patterns.cs"/>
+    <Compile Include="../Rightpad.Face.Binocular/EyeTile.cs" Link="Eyes/EyeTile.cs"/>
+    <Compile Include="../Rightpad.Face.PersonalFit/Signals.cs" Link="Fit/Signals.cs"/>
+    <Compile Include="../Rightpad.Face.PersonalFit/PersonalModel.cs" Link="Fit/PersonalModel.cs"/>
+    <Compile Include="../Rightpad.Face.PersonalFit/ReleaseLog.cs" Link="Fit/ReleaseLog.cs"/>
+    <Compile Include="../Rightpad.Face.PersonalFit/LearningChecks.cs" Link="Fit/LearningChecks.cs"/>
+    <Compile Include="../Rightpad.Face.Compare/Trainer.cs" Link="Fit/Trainer.cs"/>
+    <Compile Include="../Rightpad.Face.Compare/FitFrames.cs" Link="Fit/FitFrames.cs"/>
+    <Compile Include="../Rightpad.Face.Library/VersionWindow.cs" Link="Version/VersionWindow.cs"/>
+  </ItemGroup>
+</Project>

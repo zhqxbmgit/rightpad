@@ -1,0 +1,46 @@
+{
+  "Evaluation": "2CA95C8F96022CC3E69A4CA1FF475574E0DA3416B604EDF3F2D7C23AA3CAAC01",
+  "Gain": 18,
+  "Candidates": [
+    "M5-L24"
+  ],
+  "Synthetic": "FEAC07F18CFB8532234973FA8EAFE81FC0CD94DC191C5B98994D75EDD439256C",
+  "Development": "5C93285634CEAF210DEE24B8C029FDA0B90545ECABFCA9DDDE9C6DA6AD232B01",
+  "Report": "2F9D6E4FA7C735226A5FBC708F62F2922B1E476757735A1F048EE6901BE89C5D",
+  "Date": "2026-12-24",
+  "EvidenceTasks": [
+    "20261224-m-study-p3-s1",
+    "20261224-m-study-p3-d1"
+  ],
+  "Protocol": "docs/M_MODE_P3_PROTOCOL.md",
+  "Baselines": [
+    "M0",
+    "C-Z1"
+  ],
+  "WindowMs": 24,
+  "CenterDelayMs": 12,
+  "GridMs": 1,
+  "Weights": "25 equal weights after M8",
+  "BoundaryGains": [
+    10,
+    15,
+    20
+  ],
+  "DeliveryMs": [
+    0,
+    8,
+    16
+  ],
+  "DevelopmentRounds": [
+    1,
+    2,
+    5
+  ],
+  "ReviewRounds": [
+    3,
+    4,
+    6
+  ],
+  "Decision": "18/18 下 M3、M4-32、M5-L24、M6-40 通过筛查。M5-L24 侧偏降幅中位数 24.83%，起步、跟随、反向三项通过，16 ms 短折返最低保留 50%。无另一款在通过筛查的同时再快 4 ms 以上。未达到 50%～70% 探索目标。原计划不变，仅复核 M5-L24。",
+  "Review": "冻结后复核折返、微调、逐笔终点、局部偏差、最后一次及中途抬指后的剩余输出，报告例外。不据此调参或替换第二候选。"
+}

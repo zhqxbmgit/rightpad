@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Rightpad.Face.GameCheck.PairWindow</StartupObject>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <DefineConstants>$(DefineConstants);GAME_PAIR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <Compile Include="PairWindow.cs" />
+    <Compile Include="Panel.Live.cs" />
+    <Compile Include="Session.Compare.cs" />
+    <Compile Include="FourWays.cs" />
+    <Compile Include="Panel.Guide.cs" />
+    <Compile Include="FourChecks.cs" />
+    <Compile Include="FreeStudy.cs" />
+    <Compile Include="Panel.Free.cs" />
+    <Compile Include="FreeChecks.cs" />
+    <Compile Include="TrialChecks.cs" />
+    <ProjectReference Include="../Rightpad.Face.Core/Rightpad.Face.Core.csproj" />
+    <Page Include="../Rightpad.Face.EyeActions/Panel.xaml" Link="Panel.xaml" />
+    <Compile Include="../Rightpad.Face.EyeActions/Actions.cs" Link="Shared/Actions.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Bindings.cs" Link="Shared/Bindings.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Session.cs" Link="Shared/Session.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Panel.cs" Link="Shared/Panel.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Panel.Editor.cs" Link="Shared/Panel.Editor.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Panel.Layout.cs" Link="Shared/Panel.Layout.cs" />
+    <Compile Include="../Rightpad.Face.Validation/KeyDirectory.cs" Link="Shared/KeyDirectory.cs" />
+    <Compile Include="../Rightpad.Face.Manager/DeadlineWake.cs" Link="Shared/DeadlineWake.cs" />
+    <Compile Include="Vision.cs" />
+    <Compile Include="../Rightpad.Face.GamePair/CurrentB.cs" Link="Shared/CurrentB.cs" />
+    <Compile Include="../Rightpad.Face.GamePair/Protection.cs" Link="Shared/Protection.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/FixtureBoundary.cs" Link="Shared/FixtureBoundary.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Shared/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Shared/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/CpuModel.cs" Link="Shared/CpuModel.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Lamps.cs" Link="Shared/Lamps.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Shared/Segments.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/FrameBridge.cs" Link="Shared/FrameBridge.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/Locator.cs" Link="Shared/Locator.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/EyeAlignment.cs" Link="Shared/EyeAlignment.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/DrawnFace.cs" Link="Shared/DrawnFace.cs" />
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Shared/LocalWorker.cs" />
+    <Compile Include="../Rightpad.Face.Camera/Program.cs" Link="Shared/Program.cs" />
+    <Compile Include="../Rightpad.Face.Camera/Finder.cs" Link="Shared/Finder.cs" />
+    <Compile Include="../Rightpad.Face.Camera/VideoRotation.cs" Link="Shared/VideoRotation.cs" />
+    <Compile Include="../Rightpad.Face.Natural/UhdSlots.cs" Link="Shared/UhdSlots.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs" Link="Shared/Bridge.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Readings.cs" Link="Shared/Readings.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/ExposureReader.cs" Link="Shared/ExposureReader.cs" />
+    <Compile Include="../Rightpad.Face.PersonalFit/Signals.cs" Link="Shared/Signals.cs" />
+    <Compile Include="../Rightpad.Face.PersonalFit/PersonalModel.cs" Link="Shared/PersonalModel.cs" />
+  </ItemGroup>
+</Project>

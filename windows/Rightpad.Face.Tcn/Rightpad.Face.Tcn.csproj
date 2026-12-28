@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Rightpad.Face.Tcn.Checks</StartupObject>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <Compile Include="Guide.cs" />
+    <Compile Include="Neural.cs" />
+    <Compile Include="Session.cs" />
+    <Compile Include="State.cs" />
+    <Compile Include="Comparison.cs" />
+    <Compile Include="FitWindow.xaml.cs" />
+    <Compile Include="Checks.cs" />
+    <Compile Include="Regression.cs" />
+    <Compile Include="FlowChecks.cs" />
+    <Compile Include="Fixtures.cs" />
+    <Page Include="../Rightpad.Face.AutoFit/FitWindow.xaml" Link="FitWindow.xaml" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeTile.cs" Link="Shared/EyeTile.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Shared/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Shared/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Lamps.cs" Link="Shared/Lamps.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Shared/Segments.cs" />
+    <Compile Include="../Rightpad.Face.PersonalFit/Signals.cs" Link="Shared/Signals.cs" />
+  </ItemGroup>
+</Project>

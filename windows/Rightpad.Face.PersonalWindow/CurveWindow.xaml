@@ -1,0 +1,79 @@
+<Window x:Class="Rightpad.Face.PersonalWindow.CurveWindow" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="rightpad · 眼部曲线" Background="#0D1721" Foreground="#ECF4FD" ShowActivated="False"
+    Width="1296" Height="870" MinWidth="880" MinHeight="598" WindowStartupLocation="CenterScreen"
+    FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="21" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="#DCEAF6"/>
+            <Setter Property="Background" Value="#182B3C"/>
+            <Setter Property="BorderBrush" Value="#385064"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="4,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" CornerRadius="11" BorderBrush="{TemplateBinding BorderBrush}"
+                            Background="{TemplateBinding Background}" BorderThickness="2">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="White"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".72"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".55"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="active">
+                    <Setter Property="Background" Value="#153D50"/>
+                    <Setter Property="BorderBrush" Value="#68DCFB"/>
+                    <Setter Property="Foreground" Value="#99EBFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Viewbox x:Name="Surface" Stretch="Uniform">
+        <Grid Width="1280" Height="824" Background="#0D1721" TextElement.Foreground="#ECF4FD"
+            TextElement.FontFamily="Segoe UI, Microsoft YaHei UI" TextElement.FontSize="21">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="90"/><RowDefinition Height="89"/><RowDefinition Height="451"/>
+                <RowDefinition Height="57"/><RowDefinition Height="83"/><RowDefinition Height="54"/>
+            </Grid.RowDefinitions>
+            <Border BorderBrush="#293D4F" BorderThickness="0,0,0,1" Padding="32,0">
+                <DockPanel LastChildFill="False">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Stroke="#76E3FF" StrokeThickness="3" StrokeLineJoin="Round" Data="M0 16 H10 L16 2 L23 30 L30 12 L35 16 H45"/>
+                        <TextBlock Text="眼部曲线" FontSize="31" FontWeight="Bold" Margin="16,0,18,0"/>
+                        <TextBlock Text="本机回放" Foreground="#9FB8CA" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button x:Name="Exit" DockPanel.Dock="Right" Width="112" Height="58" Content="关闭" Click="ExitClick"/>
+                    <StackPanel x:Name="Sessions" DockPanel.Dock="Right" Orientation="Horizontal" Height="58" Margin="0,0,22,0"/>
+                </DockPanel>
+            </Border>
+            <DockPanel Grid.Row="1" LastChildFill="False" Margin="34,0,32,0">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="Heading" FontSize="27" FontWeight="Bold"/>
+                    <TextBlock x:Name="Detail" Margin="0,3,0,0" FontSize="18" Foreground="#B3C8D9"/>
+                </StackPanel>
+                <Button x:Name="Zoom" DockPanel.Dock="Right" Width="147" Height="56" Content="查看整段" Click="ZoomClick" Margin="16,0,4,0"/>
+                <StackPanel x:Name="Views" Orientation="Horizontal" DockPanel.Dock="Right" Height="56"/>
+            </DockPanel>
+            <Border Grid.Row="2" Margin="34,0" Background="#122331" CornerRadius="15" BorderBrush="#294154" BorderThickness="1">
+                <Canvas x:Name="Graph" Background="Transparent" MouseLeftButtonDown="PickTime" Cursor="Hand" Width="1210" Height="448"/>
+            </Border>
+            <DockPanel Grid.Row="3" Margin="36,0" LastChildFill="False">
+                <TextBlock x:Name="Pulse" Foreground="#E4EEF6" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="19"/>
+                <TextBlock Text="单击曲线查看该时刻" DockPanel.Dock="Right" Foreground="#AEC3D2" VerticalAlignment="Center" FontSize="18"/>
+            </DockPanel>
+            <UniformGrid x:Name="Slots" Grid.Row="4" Rows="1" Columns="8" Margin="30,2,30,4"/>
+            <DockPanel Grid.Row="5" LastChildFill="False" Margin="36,0">
+                <TextBlock x:Name="Foot" FontSize="17" Foreground="#B3C8D9" VerticalAlignment="Center"/>
+                <TextBlock Text="不训练   /   不发键   /   不保存曲线" FontSize="17" DockPanel.Dock="Right" Foreground="#83D8C5" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Grid>
+    </Viewbox>
+</Window>

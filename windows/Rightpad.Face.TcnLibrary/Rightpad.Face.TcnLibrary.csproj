@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- No camera or personal launcher. Only the isolated fixture build has a Main. -->
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+    <UseWPF>true</UseWPF>
+    <DefineConstants>$(DefineConstants);TCN_TRIAL</DefineConstants>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TcnFixture)' == 'true'">
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <DefineConstants>$(DefineConstants);TCN_FIXTURE</DefineConstants>
+    <StartupObject>Rightpad.Face.PersonalFit.Checks</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <Compile Include="Host.cs" />
+    <Compile Include="LocalSession.cs" />
+    <Compile Include="Vault.cs" />
+    <Compile Include="Network.cs" />
+    <Compile Include="Teach.cs" />
+    <Compile Include="Trial.cs" />
+    <Compile Include="FitWindow.xaml.cs" />
+    <Compile Include="Checks.cs" Condition="'$(TcnFixture)' == 'true'" />
+    <Compile Include="FaultChecks.cs" Condition="'$(TcnFixture)' == 'true'" />
+    <Page Include="../Rightpad.Face.AutoFit/FitWindow.xaml" Link="FitWindow.xaml" />
+    <Compile Include="../Rightpad.Face.Tcn/Neural.cs" Link="Shared/Neural.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/State.cs" Link="Shared/State.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Session.cs" Link="Shared/Session.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Comparison.cs" Link="Shared/Comparison.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Guide.cs" Link="Shared/Guide.cs" />
+    <Compile Include="../Rightpad.Face.TcnTrial/Recorder.cs" Link="Shared/Recorder.cs" />
+    <Compile Include="../Rightpad.Face.TcnTrial/Review.cs" Link="Shared/Review.cs" />
+    <Compile Include="../Rightpad.Face.Library/VersionWindow.cs" Link="Shared/VersionWindow.cs" />
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Shared/LocalWorker.cs" />
+    <Compile Include="../Rightpad.Face.PersonalFit/Signals.cs" Link="Shared/Signals.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeTile.cs" Link="Shared/EyeTile.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Shared/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Shared/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Lamps.cs" Link="Shared/Lamps.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Shared/Segments.cs" />
+  </ItemGroup>
+</Project>
