@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Rightpad.Face.PersonalFit.Live</StartupObject>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseAppHost>false</UseAppHost>
+    <SelfContained>false</SelfContained>
+    <UseWPF>true</UseWPF>
+    <DefineConstants>$(DefineConstants);RETAIN_LESSON</DefineConstants>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ArchiveBuild)' == 'Check'">
+    <DefineConstants>$(DefineConstants);TCN_FIXTURE;ARCHIVE_CHECK</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Rightpad.Face.Portable">
+      <HintPath>$(PortableFolder)/Rightpad.Face.Portable.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <Compile Include="CaptureScope.cs" />
+    <Compile Include="LessonArchive.cs" />
+    <Compile Include="RawCrop.cs" />
+    <Compile Include="Assessment.cs" />
+    <Compile Include="ReadOnlyLamps.cs" />
+    <Compile Include="../Rightpad.Face.TcnLibrary/Trial.cs" Link="Lamps/Trial.cs" />
+    <Compile Include="../Rightpad.Face.TcnLibrary/FitWindow.xaml.cs" Link="FitWindow.xaml.cs" />
+    <Page Include="../Rightpad.Face.AutoFit/FitWindow.xaml" Link="FitWindow.xaml" />
+    <Compile Include="../Rightpad.Face.PersonalFit/Signals.cs" Link="Lamps/Signals.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Session.cs" Link="Lamps/Session.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Comparison.cs" Link="Lamps/Comparison.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/State.cs" Link="Lamps/State.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Neural.cs" Link="Lamps/Neural.cs" />
+    <Compile Include="../Rightpad.Face.TcnLive/Source.cs" Link="Source.cs" />
+    <Compile Include="../Rightpad.Face.TcnLive/Recorder.cs" Link="Recorder.cs" />
+    <Compile Include="../Rightpad.Face.TcnLive/LessonWindow.xaml.cs" Link="LessonWindow.xaml.cs" />
+    <Page Include="../Rightpad.Face.TcnLive/LessonWindow.xaml" Link="LessonWindow.xaml" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Core/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Core/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeTile.cs" Link="Core/EyeTile.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Lamps.cs" Link="Core/Lamps.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Core/Segments.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Guide.cs" Link="Core/Guide.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/EyeAlignment.cs" Link="Core/EyeAlignment.cs" />
+  </ItemGroup>
+  <!-- The verifier cannot link a camera, an input monitor or a worker process. -->
+  <ItemGroup Condition="'$(ArchiveBuild)' == 'Check'">
+    <Compile Include="Checks.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ArchiveBuild)' == 'Lesson'">
+    <Compile Include="Live.cs" />
+    <Compile Include="../Rightpad.Face.TcnLive/Desktop.cs" Link="Desktop.cs" />
+    <Compile Include="../Rightpad.Face.GamePair/Protection.cs" Link="Core/Protection.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/FrameBridge.cs" Link="Core/FrameBridge.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/Locator.cs" Link="Core/Locator.cs" />
+    <Compile Include="../Rightpad.Face.Camera/Program.cs" Link="Core/Program.cs" />
+    <Compile Include="../Rightpad.Face.Camera/Finder.cs" Link="Core/Finder.cs" />
+    <Compile Include="../Rightpad.Face.Camera/VideoRotation.cs" Link="Core/VideoRotation.cs" />
+    <Compile Include="../Rightpad.Face.Natural/UhdSlots.cs" Link="Core/UhdSlots.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs" Link="Core/Bridge.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Readings.cs" Link="Core/Readings.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/ExposureReader.cs" Link="Core/ExposureReader.cs" />
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Core/LocalWorker.cs" />
+  </ItemGroup>
+</Project>

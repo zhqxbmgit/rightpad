@@ -52,6 +52,9 @@ internal sealed partial class ModeSession
                 if (!touching || packet.Contact != contact || packet.Transition != ack ||
                     header.SessionId != lastAimEdge?.SessionId || !order.Observe(header).Accepted) return false;
                 seen = geometryAt = now;
+#if FACE_OUTPUT_CHECK
+                faceStop?.Observe(seen, touching);
+#endif
                 if (climbing && TryExitClimb(touch)) return true;
                 if (aimOwnsMotion) AimMovement?.Invoke(touch, now);
                 if (error != null) { Reset(ResetReason.AimOutputError); Reply(now, true); return false; }

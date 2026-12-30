@@ -3,7 +3,27 @@ namespace Rightpad.Receiver;
 internal sealed partial class ModeSession
 {
     [Flags]
-    private enum KeyboardOwner { None = 0, Right = 1, LeftButton = 2, Move = 4, Driving = 8 }
+    private enum KeyboardOwner
+    {
+        None = 0, Right = 1, LeftButton = 2, Move = 4, Driving = 8,
+#if FACE_OUTPUT_CHECK
+        Facial = 16,
+#endif
+    }
+
+#if FACE_OUTPUT_CHECK
+    internal bool SetFaceKeyboard(ModeKey key, bool down, int generation, Func<bool> current)
+    {
+        if (TrialOnly) return WriteTrialKey(key, down, generation, current);
+        lock (gate)
+        {
+            if (stopped || generation != keyboardGeneration || key.Kind != ModeBindingKind.Keyboard ||
+                (down && !current())) return false;
+            SetKeyboard(key, down, KeyboardOwner.Facial);
+            return true;
+        }
+    }
+#endif
 
     private readonly Dictionary<ModeKey, KeyboardOwner> keyboardOwners = [];
     private int keyboardGeneration;
@@ -53,6 +73,18 @@ internal sealed partial class ModeSession
         var previous = keyboardOwners.GetValueOrDefault(key);
         var next = down ? previous | owner : previous & ~owner;
         if (previous == next) return;
+#if FACE_OUTPUT_CHECK
+        // Never let a pending face call turn a phone event into a wait on the device.
+        if (TrialOnly && down && IsModifier(key)) faceStop?.Stop(FaceStopReason.FocusLost);
+        if (down && (awaitingReceipt || KeyboardUnconfirmed)) throw new IOException("上次键盘释放未确认");
+        if (TrialBusy && (previous == KeyboardOwner.None || next == KeyboardOwner.None || down && key == trialKey))
+        {
+            if (down) throw new IOException("键盘等待设备返回，本次按下已取消");
+            pendingUps.Add(key);
+            keyboardOwners.Remove(key);
+            return;
+        }
+#endif
         // Track a press before submission. A failure can occur after the device received it.
         if (next != KeyboardOwner.None) keyboardOwners[key] = next;
         if (previous == KeyboardOwner.None || next == KeyboardOwner.None)
@@ -64,6 +96,11 @@ internal sealed partial class ModeSession
             }
             catch
             {
+#if FACE_OUTPUT_CHECK
+                // The simulation's face endpoint quarantines the link and removes
+                // only its own pessimistic contribution under this generation.
+                if (owner == KeyboardOwner.Facial) throw;
+#endif
                 if (outputKey?.Kind == ModeBindingKind.Keyboard)
                 {
                     held = false;
@@ -82,14 +119,34 @@ internal sealed partial class ModeSession
 
     private void CloseKeyboard()
     {
+#if FACE_OUTPUT_CHECK
+        if (TrialBusy) return; // The in-flight writer owns final cleanup.
+#endif
+        DisposeKeyboard();
+    }
+
+    private void DisposeKeyboard()
+    {
         foreach (var key in keyboardOwners.Keys)
         {
-            try { keyboard?.Set(key, false); } catch { /* Device disposal also releases held keys. */ }
+            try { keyboard?.Set(key, false); }
+            catch
+            {
+#if FACE_OUTPUT_CHECK
+                if (TrialOnly) KeyboardUnconfirmed=true;
+#endif
+            }
         }
         keyboardOwners.Clear();
         Interlocked.Increment(ref keyboardGeneration);
         try { keyboard?.Dispose(); }
-        catch (Exception e) { log?.Invoke($"mode_keyboard_cleanup_error: {e.Message}"); }
+        catch (Exception e)
+        {
+#if FACE_OUTPUT_CHECK
+            if (TrialOnly) KeyboardUnconfirmed=true;
+#endif
+            log?.Invoke($"mode_keyboard_cleanup_error: {e.Message}");
+        }
         keyboard = null;
     }
 }

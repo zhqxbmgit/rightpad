@@ -1,0 +1,19 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Directory.Build.targets" />
+  <PropertyGroup>
+    <IsPublishable>false</IsPublishable>
+    <TrialSources>$(RightpadArtifactsRoot)\builds\windows\$(RightpadArtifactScope)\TrialSources</TrialSources>
+    <StartupObject Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver'">Rightpad.Receiver.PhoneEntry</StartupObject>
+    <StartupObject Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">Rightpad.Receiver.Tests.PhoneChecks</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RightpadProjectIdentity)' == 'Rightpad.Receiver'">
+    <Compile Remove="ModeSession.cs;ModeSession.FaceSafety.cs;ModeSession.FireAndAim.cs;ModeSession.Reset.cs;ModeSession.Keyboard.cs;ModeSession.TrialKeyboard.cs;Runtime\ReceiverRuntime.cs"/>
+    <Compile Include="$(TrialSources)\*.cs;$(MSBuildThisFileDirectory)PhoneEntry.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Rightpad.Receiver.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)PhoneChecks.cs" />
+  </ItemGroup>
+  <Target Name="RequirePhoneScope" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RightpadFaceSimulation)' == 'true' Or '$(RightpadReuseNative)' != 'true' Or !$([System.Text.RegularExpressions.Regex]::IsMatch('$(RightpadArtifactScope)', '^[0-9]{8}-face-phone-r[1-9][0-9]*$')) Or !Exists('$(TrialSources)\ReceiverRuntime.cs')" Text="Use the isolated phone build."/>
+  </Target>
+</Project>

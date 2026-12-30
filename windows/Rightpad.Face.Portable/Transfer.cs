@@ -8,7 +8,7 @@ public sealed record SourceVersion(Family Family,Guid Id,DateTime CreatedUtc,boo
 
 // Only the two fixed legacy formats. No directory enumeration or creation on
 // the source side, no DPAPI data in the copy, no fallback to another account.
-internal sealed class ProtectedSource : IDisposable
+internal sealed partial class ProtectedSource : IDisposable
 {
     private sealed record Chunk(SourceVersion Version, long Offset, int Length, byte[] Hash);
     private readonly FileStream source;
@@ -22,12 +22,7 @@ internal sealed class ProtectedSource : IDisposable
         family=f;
         bool tcn=f==Family.Tcn;
         _=LocalStore.Kind(f);
-#if PORTABLE_TEST
-        string directory=Path.Combine(Scratch,tcn ? "generated-tcn" : "generated-vault");
-#else
-        string directory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            tcn ? "Rightpad.EyeTcn" : "Rightpad.EyeModels");
-#endif
+        string directory=SourceDirectory(f);
         string path=Path.Combine(directory,tcn ? "tcn.rpt" : "models.rpe");
         Demand(Path.IsPathFullyQualified(path));
         NoLinks(path);
@@ -83,13 +78,8 @@ internal sealed class ProtectedSource : IDisposable
 
     private byte[] Unseal(byte[] data,string binding)
     {
-#if PORTABLE_TEST
-        const string role="generated";
-#else
-        const string role="local";
-#endif
         string prefix=family==Family.Tcn ? "Rightpad.TCN.1|" : "Rightpad.Eyes.1|";
-        return ProtectedData.Unprotect(data,Encoding.UTF8.GetBytes(prefix+role+"|"+binding),DataProtectionScope.CurrentUser);
+        return ProtectedData.Unprotect(data,Encoding.UTF8.GetBytes(prefix+SourceRole+"|"+binding),DataProtectionScope.CurrentUser);
     }
 
     internal void WithVersion(Guid id, Action<ModelInfo,byte[]> consume)
@@ -137,7 +127,10 @@ public sealed partial class LocalStore
     // Export into a NEW, separate directory. A selection is copied only when
     // explicitly included and active in the source. No in-place merge.
     public void Export(IReadOnlyList<(ExportSelection Source, Guid[] Versions)> requests,
-        CancellationToken stop = default)
+        CancellationToken stop = default) => WriteExport(requests,false,stop);
+
+    internal void WriteExport(IReadOnlyList<(ExportSelection Source, Guid[] Versions)> requests,
+        bool includeCheck, CancellationToken stop)
     {
         stop.ThrowIfCancellationRequested();
         var jobs=requests.Select(r=>(r.Source,Ids:r.Versions.ToArray())).ToArray();
@@ -151,7 +144,7 @@ public sealed partial class LocalStore
         Disk.Folder(parent);
         string staging=Path.Combine(parent,Guid.NewGuid().ToString("N")+".pending");
         Demand(!Path.Exists(staging));
-        Disk.Folder(staging);
+        CreatePrivate(staging);
         var next=new LocalStore(staging);
         try
         {
@@ -167,6 +160,11 @@ public sealed partial class LocalStore
                 var current=source.Versions.SingleOrDefault(v=>v.Current && ids.Contains(v.Id));
                 if(current!=null) next.PreviewChange(selection.Family,current.Id).Confirm(stop);
                 next.VerifyOriginal(selection,ids);
+            }
+            if(includeCheck)
+            {
+                next.RecordForBackup(next.CheckBackup(stop),true,stop);
+                CurrentPair.CheckCopy(next);
             }
             stop.ThrowIfCancellationRequested();
             NoLinks(Root);
@@ -192,9 +190,40 @@ public sealed partial class LocalStore
             }
             var models=Path.Combine(staging,"models");
             if(Directory.Exists(models)) Directory.Delete(models);
+            if(includeCheck) File.Delete(next.BackupFile);
             Directory.Delete(staging);
             throw;
         }
+    }
+
+    // Protect the staging directory from its first write. The portable data
+    // itself contains no machine keys or SIDs. Do not change existing ACLs.
+    internal static void CreatePrivate(string path)
+    {
+        NoLinks(path);
+        Demand(!Path.Exists(path),"Choose a new directory");
+        using var identity=WindowsIdentity.GetCurrent();
+        var user=identity.User ?? throw new UnauthorizedAccessException();
+        var acl=new DirectorySecurity();
+        acl.SetOwner(user);
+        acl.SetAccessRuleProtection(true,false);
+        acl.AddAccessRule(new FileSystemAccessRule(user,FileSystemRights.FullControl,
+            InheritanceFlags.ObjectInherit|InheritanceFlags.ContainerInherit,PropagationFlags.None,
+            AccessControlType.Allow));
+        new DirectoryInfo(path).Create(acl);
+        CheckPrivate(path);
+    }
+
+    internal static void CheckPrivate(string path)
+    {
+        NoLinks(path);
+        using var user=WindowsIdentity.GetCurrent();
+        var acl=new DirectoryInfo(path).GetAccessControl();
+        var access=acl.GetAccessRules(true,true,typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
+        Demand(user.User!=null && user.User.Equals(acl.GetOwner(typeof(SecurityIdentifier))) &&
+            acl.AreAccessRulesProtected && access.Length>0 && access.All(r=>
+                user.User.Equals(r.IdentityReference) && r.AccessControlType==AccessControlType.Allow &&
+                r.InheritanceFlags.HasFlag(InheritanceFlags.ObjectInherit|InheritanceFlags.ContainerInherit)));
     }
 
     // Can be invoked again in a cold process on the original machine only.

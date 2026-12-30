@@ -47,6 +47,14 @@ internal sealed class UhdSlots : IUhdTransport, IDisposable
         }
     }
     internal long Published { get { lock(gate) return sequence; } }
+#if TCN_ENDURANCE
+    // Single publisher, single consumer. No queued frames: the consumer
+    // still takes only the latest ticket after the notification.
+    private readonly SemaphoreSlim available=new(0,1);
+    private long latestPublished;
+    internal long HeldPublished {get;private set;}
+    internal Task<bool> WaitNext()=>available.WaitAsync(30);
+#endif
     // Published can advance while inference runs. Only the held ticket
     // identifies the native raster associated with this model reply.
     internal long HeldNumber(long at,ReadOnlySpan<byte> raw)
@@ -188,6 +196,10 @@ internal sealed class UhdSlots : IUhdTransport, IDisposable
             writing=-1;
             stamp=at;
             sequence++;
+#if TCN_ENDURANCE
+            latestPublished=Demonstration.Time.Now;
+            if(available.CurrentCount==0) available.Release();
+#endif
         }
         return repeat;
     }
@@ -203,6 +215,9 @@ internal sealed class UhdSlots : IUhdTransport, IDisposable
             Verify(latest,sequence,stamp);
             reading=latest;
             consumed=sequence;
+#if TCN_ENDURANCE
+            HeldPublished=latestPublished;
+#endif
             raw=Pixels(reading);
             return true;
         }
@@ -222,6 +237,9 @@ internal sealed class UhdSlots : IUhdTransport, IDisposable
         {
             if(closed) return;
             closed=true;
+#if TCN_ENDURANCE
+            available.Dispose();
+#endif
             try { ((IDisposable)storage).Dispose(); } finally { section.Dispose(); }
         }
     }

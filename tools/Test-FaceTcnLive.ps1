@@ -83,9 +83,18 @@ $sources=@($xml.SelectNodes('//Compile|//Page') | ForEach-Object {
     [IO.Path]::GetFullPath("$project\$item")
 })
 $files+=$refs+$wire
+$compat="$PSScriptRoot\Rightpad.Face.Demonstration\ArchiveSource.ps1"
+. $compat
+$files+=$compat
+$shared=@(Get-ArchiveSharedSource $repo)
+if($shared.Count -ne 4){throw 'Unexpected shared input count'}
 $compare=@($sources | Where-Object {$_ -notlike "$project\*"})+$wire+@($worker,$draw,$csc,"$train\patterns.py","$train\pilot.py","$train\alignment.py","$repo\windows\Rightpad.Face.TcnTrial\Recorder.cs")
 foreach($path in $compare) {
     $hash=(Get-FileHash -LiteralPath $path).Hash
+    # The complete source is separately pinned. Also require the exact r6
+    # contents of the original branch to match the historical input list.
+    $branch=@($shared|Where-Object {$_.Path -eq $path -and $_.Full -ceq $hash})
+    if($branch.Count -eq 1){$hash=$branch[0].Original}
     if(!@($old|Where-Object { $_.Path -eq $path -and $_.Hash -ceq $hash }).Count){throw "Not verified input $path"}
 }
 function Read-LiveText([string]$p){[IO.File]::ReadAllText($p).Replace([string][char]13,'').TrimEnd()}

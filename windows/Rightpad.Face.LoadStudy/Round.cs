@@ -1,5 +1,7 @@
 using Rightpad.Face.Binocular;
+#if !TCN_ACTIONS
 using Rightpad.Face.PersonalFit;
+#endif
 
 namespace Rightpad.Face.LoadStudy;
 
@@ -40,7 +42,10 @@ internal sealed class Round
 {
     private readonly object sync = new();
     private readonly Func<long> clock;
+#if !TCN_ACTIONS
     private readonly Signals signals = new();
+    internal Light State { get { lock (sync) return signals.State; } }
+#endif
     private readonly Target target;
     private readonly Mode mode;
     private readonly long warm, length;
@@ -55,7 +60,6 @@ internal sealed class Round
     internal Slice? Window { get { lock (sync) return window; } }
     internal bool Ending => Phase >= Phase.Releasing;
     internal bool Usable => Phase == Phase.Finished && Reason == End.Complete;
-    internal Light State { get { lock (sync) return signals.State; } }
     internal const int EntryMinutes=3;
     internal const long Heartbeat = 500_000, NoFrame = 2_500_000, Handoff = EntryMinutes*60_000_000L;
     internal long EntrySecondsLeft
@@ -85,7 +89,9 @@ internal sealed class Round
         if (phase >= Phase.Releasing) return;
         phase = Phase.Releasing;
         reason = why;
+#if !TCN_ACTIONS
         signals.Stop();
+#endif
     }
 
     private long Check()
@@ -104,7 +110,9 @@ internal sealed class Round
             else if (now >= window.Value.From) phase = Phase.Measuring;
         }
         last = now;
+#if !TCN_ACTIONS
         signals.Poll(now);
+#endif
         return now;
     }
 
@@ -157,8 +165,14 @@ internal sealed class Round
             long now = Check();
             if (phase is not (Phase.Measuring or Phase.Warming)) return (false,now);
             if (mode == Mode.Off) { EndRound(End.Fault); return (false,now); }
+#if TCN_ACTIONS
+            // In this build the existing TCN action session owns the lamps.
+            // A live producer alone must not extend the inference watchdog.
+            if (value != Evidence.Missing && key.Current(now)) progress = now;
+#else
             progress = now;
             if (mode == Mode.On) signals.Receive(key,now,value);
+#endif
             return (phase == Phase.Measuring && key.ArrivalUs >= window!.Value.From,now);
         }
     }

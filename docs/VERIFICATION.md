@@ -4,11 +4,37 @@
 
 | 需要验证的内容 | 依据和边界 |
 |---|---|
-| 当前 TCN 模型与版本库 | [构造验证](T10_TCN_LIBRARY.md#构造验证)使用 [Test-FaceTcnLibrary](../tools/Test-FaceTcnLibrary.ps1)。核对配对校验、两版保存、跨进程加载、选择回退、故障停用、取消和写入失败 |
-| 真人端与模型保存 | [Test-FaceTcnLive](../tools/Test-FaceTcnLive.ps1)以构造材料覆盖完整流程。另行获准的 [r105、r106](T10_TCN_LIBRARY.md)已验证个人保存和原机新进程 CPU 加载。未做重载后的第二次真人试灯，不复用单次包 |
-| 本地可移植副本 | [第八阶段构造验证](T10_PERSONAL_DATA.md#第八阶段构造验证)已用 [Test-FacePortable](../tools/Test-FacePortable.ps1) 核对换目录重载、原库不可访问时的恢复、留样分组和失败保留。访问现有个人库、真实导出、新机恢复及确认手感分别记录，不依靠仓库恢复个人资料 |
-| 多天学习和轻闭 | [同批比较与独立留出](T10_PERSONAL_MODEL_PLAN.md#多天联合训练与针对性补学)待实施。训练成绩、同批回归、未参与选型的整场检查及真人感受分开。只在非游戏时训练或比较 |
-| 游戏和真实输入 | [旧 B 游戏和长时运行](T10_LOAD_STUDY.md)已结束。TCN 另验全链路 CPU、游戏帧时间、额外 GPU 负载、小米手感和长时稳定性。[动作设置](T10_EYE_ACTIONS.md)目前只做内存模拟。无输出验证不授予接键或部署权限 |
+| 原机 TCN 加密版本库 | [构造验证](T10_TCN_LIBRARY.md#构造验证)使用 [Test-FaceTcnLibrary](../tools/Test-FaceTcnLibrary.ps1)。核对配对校验、两版保存、跨进程加载、选择回退、故障停用、取消和写入失败 |
+| 真人端与模型保存 | [Test-FaceTcnLive](../tools/Test-FaceTcnLive.ps1)以构造材料覆盖完整流程。另行获准的 [r105、r106](T10_TCN_LIBRARY.md)已验证个人保存和原机新进程 CPU 加载。r106 在预览前关闭，不复用单次包 |
+| 本地可移植副本 | [Test-FacePortable](../tools/Test-FacePortable.ps1) 构造验证覆盖跨目录重载、原库不可访问、留存分组与失败回退。另见[已完成的两套本人当前版导出和新进程核对](T10_PERSONAL_DATA.md#本人两套当前版已导出)。另一账户或新电脑尚未实测 |
+| 可移植目录试灯与示范留存 | [Test-FaceArchive](../tools/Test-FaceArchive.ps1) 仅用构造资料和离屏窗口核对双灯、取消、分组和重放。[工程复核记录](T10_PERSONAL_DATA.md#工程入口与复核)区分编译、无设备预检和本人试用。[第 9.1 步](T10_PERSONAL_DATA.md#首次真人示范留存)已完成示范留存，专用只读试灯见第 9.8 步。资料管理和直接试灯都不要求重新训练 |
+| 单场轻闭与多天学习 | [第 9.2 至 9.5 步](T10_PERSONAL_MODEL_PLAN.md#轻闭离线比较)完成同场筛选和一次独立检查。[Test-FaceEase](../tools/Test-FaceEase.ps1) 只跑构造资料。个人比较另需授权。跨天留出、跨天手感与[多天联合训练](T10_PERSONAL_MODEL_PLAN.md#多天联合训练与针对性补学)仍待验证。只在非游戏时训练或比较 |
+| 第 9.6 步新候选自由试灯 | [Test-FaceOnset](../tools/Test-FaceOnset.ps1) 分开编译构造端、真人端。[构造回归](C:/rightpad-artifacts/test-results/20261229-face-onset-r1/evidence/generated.log)核对内存训练、CPU 逐帧结果、双灯、停止和主动交回。[Start-FaceOnset](../tools/Start-FaceOnset.ps1) 默认无设备预检。已领取的包不能复用 |
+| 第 9.7 步本机模型保存与启用 | [Test-FaceKeep](../tools/Test-FaceKeep.ps1) 通过[构造验证](C:/rightpad-artifacts/test-results/20261229-face-portable-r23/evidence/generated.log)和[独立重载与回退](C:/rightpad-artifacts/test-results/20261229-face-portable-r23/evidence/cold.log)。先确认另存，原选择不动，逐帧比对通过后再确认启用。构造回退与本人实际换版分开核对。个人成绩不写入技术证据 |
+| 第 9.8 步同日重开 | [构造端 r30](C:/rightpad-artifacts/test-results/20261229-face-portable-r30/evidence/cold.log)只加载当前配对，检查版本限制、灯态、中断和主动交回。[Archive r4](T10_PERSONAL_MODEL_PLAN.md#轻闭方案-b-只读重开试灯) 的 OnsetLamps 已通过本人同日重开验收。只读使用已保存版，未重训。单次包已用，跨天另验 |
+| 第 10.1 步单场适应性分析 | [Test-FaceAdapt](../tools/Test-FaceAdapt.ps1) 离线构建两个角色，用构造版核对 24 段、52 种条件、分眼隔离、逐帧重放和评分。[Invoke-FaceAdapt](../tools/Invoke-FaceAdapt.ps1) 默认只预检，个人分析逐次授权。详见[分析与证据](T10_PERSONAL_MODEL_PLAN.md#第-101-步单场适应性分析) |
+| 第 10.2 步环境增强训练 | [Test-FaceAugment](../tools/Test-FaceAugment.ps1) 在非游戏时用人工图案完成三次串行离线训练、CPU 核对、四轮同帧比较及筛选检查。[Invoke-FaceAugment](../tools/Invoke-FaceAugment.ps1) 默认只预检。个人比较需当次授权，详见[方法与边界](T10_PERSONAL_MODEL_PLAN.md#第-102-步环境增强训练与比较) |
+| 第 10.3 步 Wide 临时体验 | [Test-FaceWideTrial](../tools/Test-FaceWideTrial.ps1) 构建隔离两端，仅运行构造版。核验内存 Wide、原始与 63 种变化、实际 CPU 定位与模拟动作，检查主动交回及丢弃。[Start-FaceWideTrial](../tools/Start-FaceWideTrial.ps1) 默认无设备预检。真人包单次使用，见[复核方法](T10_PERSONAL_MODEL_PLAN.md#第-103-步-wide-临时真人体验) |
+| 第 10.4 步自动恢复 | [Test-FaceContinuity](../tools/Test-FaceContinuity.ps1) 仅构造，核对新旧确认次数、独立计时释放、100 毫秒截止、恢复边界、多人、时钟异常、动作与关闭竞争及虚拟 30 分钟。[验证记录](T10_EYE_ACTIONS.md#第-104-步短暂中断自动恢复)与[离线日志](C:/rightpad-artifacts/test-results/20261230-face-continuity-r5/evidence/offline.log) |
+| 第 10.5 步 Wide 自动恢复与右眼诊断 | [Test-FaceWideReview](../tools/Test-FaceWideReview.ps1) 构造训练、CPU 复核、原双眼面板、恢复、交回和丢弃。另有 `-NoticeOnly` 只用构造事件验证连续提示、点击作废和新目标保护。[r3 真人已退出，r5 仅显示回归](T10_EYE_ACTIONS.md#第-105-步-wide-自动恢复与右眼诊断)。不可重开单次包 |
+| 第 10.6 步眨眼定位与识别连续性 | [Test-FaceBlink](../tools/Test-FaceBlink.ps1) 使用程序插画、通用 CPU 定位器、扰动坐标和构造时序。核对同帧裁剪、异常释放、恢复期限、辅助点冲突、歧义与 90,000 帧虚拟时钟。[独立验证](C:/rightpad-artifacts/test-results/20261230-face-continuity-r13/evidence/offline.log)及[防闪烁复查](C:/rightpad-artifacts/test-results/20261230-face-portable-r6/evidence/notice.log)都不涉及真人取景 |
+| 第 10.7 步 Wide 真人连续性复验 | [Test-FaceWideReview](../tools/Test-FaceWideReview.ps1) 核对第 10.6 步定位接入、自动恢复前后逐帧一致、稳定后提示、异常提前停止和交回。[构造验证](C:/rightpad-artifacts/test-results/20261230-face-portable-r10/evidence/verify.log)通过，真人已[退出](C:/rightpad-artifacts/test-results/20261230-face-portable-r10/evidence/release.log)，连续性未通过，右眼专项未进入。不可重开 |
+| [第 10.8 步定位版本回溯与最小对照](T10_EYE_ACTIONS.md#第-108-步定位版本回溯与最小对照) | [Test-FaceLocatorStudy](../tools/Test-FaceLocatorStudy.ps1) 核对历史技术清单、同画面单人与双人上限、睁闭眼对照、多人否决与提前停止。[r17 离线验证](C:/rightpad-artifacts/test-results/20261230-face-continuity-r17/evidence/offline.log)通过，未验证真人诱因 |
+| [第 10.9 步真人定位专项对照](T10_EYE_ACTIONS.md#第-109-步真人定位专项对照) | [Test-FaceLocatorPair](../tools/Test-FaceLocatorPair.ps1) 核对同帧双结果、四段失效、主动结束与提示计时。[r20 构造验证](C:/rightpad-artifacts/test-results/20261230-face-continuity-r20/evidence/offline.log)通过，单次真人已交回并[正常退出](C:/rightpad-artifacts/test-results/20261230-face-continuity-r20/evidence/release.log)，不可重开 |
+| [第 10.10 步单人定位与自动恢复](T10_EYE_ACTIONS.md#第-1010-步单人定位与自动恢复) | [Test-FaceSingleRecovery](../tools/Test-FaceSingleRecovery.ps1) 使用构造插画和通用 CPU 单人定位，验证中断松开、稳定与放松、位置跳变、确认提示及点击失效。[r22 验证](C:/rightpad-artifacts/test-results/20261230-face-continuity-r22/evidence/offline.log)通过，未接入真人 |
+| [第 10.11 步单人定位真人无输出体验](T10_EYE_ACTIONS.md#第-1011-步单人定位真人无输出体验) | [Test-FaceSingleTrial](../tools/Test-FaceSingleTrial.ps1) 分离构造与真人端，复核[插画阶段与亮灯](C:/rightpad-artifacts/test-results/20261230-face-portable-r13/evidence/discard.log)、[短中断自动恢复、提示和动作](C:/rightpad-artifacts/test-results/20261230-face-portable-r13/evidence/verify.log)及回传边界。r13 本人已交回，[正常退出](C:/rightpad-artifacts/test-results/20261230-face-portable-r13/evidence/release.log)，不可重开 |
+| 第十一阶段 TCN 与动作模拟 | [Test-FaceEyeActions](../tools/Test-FaceEyeActions.ps1) 用新的 `20261229-face-tcnactions-rN` 任务核对原 TCN 判定、两眼三种动作、迟到结果、失焦、超时、同键来源和离屏界面。[r4 和原模拟工程回归](T10_EYE_ACTIONS.md#整合验证记录)仅使用构造输入，无取景、个人模型或真实按键 |
+| 第十一阶段单次真人联动 | [Test-FaceTcnActionTrial](../tools/Test-FaceTcnActionTrial.ps1) 从构造双眼数组走 CPU 推理、亮灯、内存动作和交回。[构造记录与启动约束](T10_EYE_ACTIONS.md#第十一阶段真人无输出体验)区分模型选择保护、采集前检查、操作体验与主动分享。单次入口不得重复使用 |
+| 第 12.1 步负载与长时构造 | [Test-FaceTcnLoadStudy](../tools/Test-FaceTcnLoadStudy.ps1) 使用新建的构造任务，分别核对 [本机绘图双段、虚拟长时和模拟提交时间](T10_LOAD_STUDY.md#第十二阶段验证准备)。默认 Full 各测 60 秒，Short 各测 3 秒，Trend 再用新进程单测开启 180 秒并拆分两进程资源变化。未实测本人模型或游戏 |
+| 第 12.2 步固定视角对照 | [Test-FaceTcnGamePair](../tools/Test-FaceTcnGamePair.ps1) 分开编译 CPU 构造与单次版本。[Start-FaceTcnGamePair](../tools/Start-FaceTcnGamePair.ps1) 默认只做包校验与交回检查。实际权限、触发条件、停止和一次性限制见[专题](T10_LOAD_STUDY.md#第-122-步固定视角对照) |
+| 第 12.3 步后台真人长测 | [离线构建和验证](../tools/Test-FaceTcnEndurance.ps1)使用构造时序流与插画，核对六段统计、异常停止与动作清空。[单次启动](../tools/Start-FaceTcnEndurance.ps1)默认仅校验，现场取景适用[长测说明](T10_LOAD_STUDY.md#第-123-步-tcn-后台长测) |
+| 第 12.4 步后台连续性构造 | [Test-FaceTcnEndurance](../tools/Test-FaceTcnEndurance.ps1) 显式指定 `-Mode Probe` 做 180 秒插画、`-Mode Checks` 做边界、强制过期、释放和完整回归、`-Mode Study` 做 1,800 秒实钟插画。每次用新任务目录，三个模式仅编译构造版，无真人入口、摄像头程序和个人库。参见[连续性诊断](T10_LOAD_STUDY.md#第-124-步后台识别连续性) |
+| 第 12.5 步三分钟后台验证 | [Test-FaceTcnEndurance](../tools/Test-FaceTcnEndurance.ps1) 使用 `-Mode Short` 构建 180 秒新单次包并执行无设备验证，含准备及运行中断。 [Start-FaceTcnEndurance](../tools/Start-FaceTcnEndurance.ps1) 的 `-Short` 与长测凭据互斥，默认只做预检。授权及进度见[短测专题](T10_LOAD_STUDY.md#第-125-步三分钟后台短测) |
+| 第 12.6 步后台连续性复测 | [Test-FaceTcnEndurance](../tools/Test-FaceTcnEndurance.ps1) 使用 `-Mode Preflight` 核对虚拟 1,800 秒、实钟 180 秒插画、准备及计时中断。[启动器](../tools/Start-FaceTcnEndurance.ps1)默认校验长测时长、完整结果和中断诊断，实测须当次授权及本人开始。见[复测专题](T10_LOAD_STUDY.md#第-126-步后台连续性复测) |
+| 第 13.2 步独立真人诊断 | [Test-FaceEyeProbe](../tools/Test-FaceEyeProbe.ps1) 离线构建、构造插画完整流程、实际裁剪与输入对照、失去目标、主动交回和退出。默认预检不取景。见[诊断验证与现场](T10_EYE_ACTIONS.md#诊断验证与现场) |
+| 第 13.2 步独立程序真人体验 | [Test-FaceDeskTrial](../tools/Test-FaceDeskTrial.ps1) 离线编译构造和真人版，构造插画通过 CPU 定位，验证同窗和跨进程重开、设置、后台、暂停松开、手动确认与退出。启动器默认只预检，真人入口逐次授权。详见[构造记录](T10_EYE_ACTIONS.md#独立程序构造验证) |
+| 第 13.1 步独立桌面程序 | [Test-FaceDesk](../tools/Test-FaceDesk.ps1) 编译两个无摄像头候选，仅运行构造版离屏验证。覆盖跨进程重开、设置保存及失败、构造 CPU 推理、后台模拟、暂停恢复、清空与故障。详见[桌面构造验证](T10_EYE_ACTIONS.md#桌面构造验证) |
+| 游戏和真实输入 | [旧 B 游戏和长时运行](T10_LOAD_STUDY.md)已结束。当前 TCN 已完成独立游戏对照和后台长测。[动作设置](T10_EYE_ACTIONS.md)目前只做内存模拟。无输出验证不授予接键或部署权限 |
 
 ### 早期工程和对照
 

@@ -1,7 +1,9 @@
 global using System.IO;
 global using Rightpad.Face.Binocular;
 global using Rightpad.Face.Core;
+#if !TCN_ACTIONS
 global using Rightpad.Face.PersonalFit;
+#endif
 global using static Rightpad.Face.Binocular.Intent;
 global using static Rightpad.Face.Core.TriggerMode;
 
@@ -40,7 +42,9 @@ internal enum Cause {
 // Target is a session-local continuity token. Only explicit, verified same-target cover permits grace.
 internal enum Sight { Unknown, Visible, Covered, Lost, Unreliable }
 internal readonly record struct VersionTag(long Run,long Revision);
+#if !TCN_ACTIONS
 internal readonly record struct Frame(VersionTag Version,Ticket Key,long Target,Sight Sight,Scores Scores);
+#endif
 internal readonly record struct Request(VersionTag Version,long Candidate);
 internal readonly record struct Owner(long Id,Intent Eye,FaceBinding Key,TriggerMode Mode,long Since,
     long TapUntil,long MouseUntil);

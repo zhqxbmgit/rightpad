@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>$(DefineConstants);TCN_ACTIONS</DefineConstants>
+    <DefineConstants Condition="'$(DeskBuild)' == 'Local'">$(DefineConstants);DESK_LIVE</DefineConstants>
+    <DefineConstants Condition="'$(DeskBuild)' == 'Check'">$(DefineConstants);DESK_CHECK</DefineConstants>
+  </PropertyGroup>
+  <Target Name="Detached" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RightpadFaceSimulation)' != 'true'" Text="Use the isolated joint build." />
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="../Rightpad.Receiver/Rightpad.Receiver.csproj" Condition="'$(RightpadFaceSimulation)' == 'true'" />
+    <ProjectReference Include="../Rightpad.Face.Core/Rightpad.Face.Core.csproj" />
+    <Compile Include="../Rightpad.Face.Manager/DeadlineWake.cs;../Rightpad.Face.Manager/LocalWorker.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs;../Rightpad.Face.Binocular/Segments.cs;../Rightpad.Face.Binocular/Contract.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Bindings.cs;../Rightpad.Face.JointDesk/JointPeer.cs" />
+    <Compile Include="../Rightpad.Face.OutputCheck/LocalLink.cs;../Rightpad.Face.OutputCheck/Reports.cs;../Rightpad.Face.OutputCheck/KeyMap.cs" />
+    <Compile Include="../Rightpad.Face.OutputCheck/BindingReview.cs;../Rightpad.Face.OutputCheck/DockNotice.cs" />
+    <Compile Include="../Rightpad.Face.OutputCheck/ReceiverChannel.cs;../Rightpad.Face.OutputCheck/FaceEndpoint.cs;$(DeskSources)/SimulatedDesk.cs" />
+  </ItemGroup>
+</Project>

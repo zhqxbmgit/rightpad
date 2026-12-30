@@ -23,13 +23,18 @@ internal static partial class Checks
     [STAThread]
     private static int Main(string[] args)
     {
-        if(args.Length!=1 || args[0] is not ("--export" or "--verify" or "--relocated" or "--faults" or "--final"))
+        if(args.Length!=1 || args[0] is not ("--export" or "--verify" or "--relocated" or "--faults" or "--final"
+            or "--pair-preflight" or "--pair-write" or "--pair-compare" or "--pair-restore"))
             return 64;
         System.Windows.Media.RenderOptions.ProcessRenderMode=System.Windows.Interop.RenderMode.SoftwareOnly;
         Demand(Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))=="Verify");
         NoLinks(Evidence);
         switch(args[0])
         {
+            case "--pair-preflight":
+            case "--pair-write":
+            case "--pair-compare":
+            case "--pair-restore": PairTest(args[0]); break;
             case "--export": Export(); break;
             case "--verify": Verify(); break;
             case "--relocated": Relocated(); break;
@@ -45,6 +50,43 @@ internal static partial class Checks
             .Any(m=>m.ModuleName.StartsWith("nvcuda",StringComparison.OrdinalIgnoreCase) ||
                 m.ModuleName.StartsWith("onnxruntime_providers_cuda",StringComparison.OrdinalIgnoreCase)));
         return 0;
+    }
+
+    private static void PairTest(string action)
+    {
+        var copy=Copy(@"first backup\face");
+        Demand(copy.Root==Path.Combine(Scratch,"copies","first backup","face"));
+        foreach(string path in new[]{ Path.Combine(Scratch,"generated-vault","models.rpe"),
+            Path.Combine(Scratch,"generated-tcn","tcn.rpt") }) NoLinks(path);
+        switch(action)
+        {
+            case "--pair-preflight":
+                CurrentPair.Run(copy,"source-check");
+                Demand(!Path.Exists(copy.Root));
+                Reject(()=>CurrentPair.Run(copy,"unsupported"),"unknown operation");
+                break;
+            case "--pair-write":
+                CurrentPair.Run(copy,"write-current");
+                var prior=copy.CheckBackup();
+                Reject(()=>CurrentPair.Run(copy,"write-current"),"no duplicate current export");
+                Demand(copy.CheckBackup()==prior);
+                break;
+            case "--pair-compare":
+                CurrentPair.Run(copy,"compare-current");
+                foreach(var f in Families)
+                {
+                    var source=LocalStore.PreviewOriginal(f);
+                    var current=source.Versions.Single(x=>x.Current);
+                    Demand(source.Versions.Length==2 && copy.List(f) is [{Current:true,Usable:true} only] &&
+                           only.Id==current.Id);
+                }
+                CopyTree(copy.Root,Copy(@"new computer\face").Root);
+                break;
+            case "--pair-restore":
+                CurrentPair.Run(Copy(@"new computer\face"),"cold-copy");
+                break;
+        }
+        Console.WriteLine("PASS "+action+" generated current pair");
     }
 
     private static void Export()
@@ -83,8 +125,6 @@ internal static partial class Checks
         {
             home.ShowInventory(audit);
             Screenshot(home,"07-before-copy");
-            home.PreviewBackup(audit);
-            Screenshot(home,"08-prepare");
         }
         Reject(()=>store.RecordForBackup(audit,false),"unconfirmed backup record");
         store.RecordForBackup(audit,true);
@@ -234,6 +274,23 @@ internal static partial class Checks
             Demand(list.Length==2 && list.Count(x=>x.Current)==1 && list.All(x=>x.Usable));
             using var current=store.OpenCurrent(family);
             Demand(current.Info.Id==list.Single(x=>x.Current).Id);
+            if(family==Family.Tcn)
+            {
+                using var stream=store.OpenTcnStream();
+                Demand(stream.Empty && stream.Info.Id==current.Info.Id);
+                var cycle=new Cycle();
+                foreach(var frame in Frames(0))
+                {
+                    frame.ToNetwork(pixels);
+                    var p=stream.Observe(pixels,frame.RelativeUs);
+                    var d=cycle.Receive(frame.RelativeUs,(Phase)p.Phase);
+                    Demand(current.Replay(pixels,frame.RelativeUs)==new LampStep((int)d.Light,(int)d.Start,
+                        p.Phase,p.None,p.Left,p.Right,p.Relax),"Original session received different TCN data");
+                    frame.Dispose();
+                }
+                stream.Reset();
+                Demand(stream.Empty);
+            }
             foreach(var row in list.OrderBy(x=>x.Id))
             {
                 using var cpu=store.OpenVersion(family,row.Id);
@@ -254,7 +311,7 @@ internal static partial class Checks
     private static void VerifyModels(LocalStore store)
     {
         Demand(Traces(store).SequenceEqual(Disk.Read<string[]>(Proof("replay.json"))));
-        Console.WriteLine("PASS 4 CPU model traces, both sides and version choices, 320 frames");
+        Console.WriteLine("PASS 4 CPU model traces, both sides and version choices, 320 frames, current TCN stream parity");
     }
 
     private static void CheckInventory(LocalStore store)
@@ -294,12 +351,14 @@ internal static partial class Checks
         VerifyFrames(store);
         CopyTree(store.Root,Moved.Root);
         CopyTree(Path.Combine(store.Root,"models"),Path.Combine(Only.Root,"models"));
+        BackupCopies();
         Console.WriteLine("PASS fresh process checked all four sources against their exported data and replay");
     }
 
     private static void Relocated()
     {
         // Does not open an original encrypted source, use DPAPI, or consult the first copy.
+        RestoreCopies();
         var store=Moved;
         CheckInventory(store);
         VerifyFrames(store);

@@ -2,7 +2,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Rightpad.Face.Binocular;
+#if RETAIN_LESSON
+using LocalSession = Rightpad.Face.PersonalFit.CaptureScope;
+#else
 using Rightpad.Face.TcnLibrary;
+#endif
 using Rightpad.Face.TcnTrial;
 
 namespace Rightpad.Face.PersonalFit;
@@ -28,6 +32,9 @@ internal sealed partial class LessonWindow : Window, IDisposable
     internal bool SharedShort { get; private set; }
     internal Lesson Page { get; private set; }
     internal bool Clean => (camera == null || camera.IsCompleted && input.Empty) &&
+#if RETAIN_LESSON
+        (saving?.IsCompleted ?? true) &&
+#endif
         (teaching?.IsCompleted ?? true) && LeftTile.Clear && RightTile.Clear &&
         pixels.AsSpan().IndexOfAnyExcept(0f)<0;
     private static long Now => LocalSession.NowUs();
@@ -41,6 +48,11 @@ internal sealed partial class LessonWindow : Window, IDisposable
         Privacy.Text="不留眼图   ·   不发键   ·   旧 B 独立保留";
         Instructions.Visibility=Visibility.Collapsed;
         SecondButton.Visibility=Visibility.Collapsed;
+#if RETAIN_LESSON
+        input.Retention=scope;
+        Privacy.Text="仅本人确认后保存   ·   无按键";
+        SecondButton.PreviewMouseLeftButtonDown+=(_,_)=>PressOther();
+#endif
         guard=new Timer(_=>{
             long previous=Interlocked.Read(ref beat);
             if(Now-previous>=500_000 && previous==Interlocked.Read(ref beat))Cancel();
@@ -60,7 +72,12 @@ internal sealed partial class LessonWindow : Window, IDisposable
         Page=next;
         began=Now;
         press=null;
+#if RETAIN_LESSON
+        if(Host.Claimed && next!=Lesson.Welcome)
+            Console.WriteLine("GUIDE "+(next==Lesson.Train?"Checking":next.ToString()));
+#else
         if(Host.Claimed && next!=Lesson.Welcome)Console.WriteLine("GUIDE "+next);
+#endif
     }
     private void Cancel(){stop.Cancel();end.Cancel();}
     internal void Abort()
@@ -90,6 +107,11 @@ internal sealed partial class LessonWindow : Window, IDisposable
             Now-began<500_000 || stop.IsCancellationRequested)return;
         switch(Page)
         {
+#if RETAIN_LESSON
+            case Lesson.Ready:
+                ArchiveAction(false);
+                break;
+#endif
             case Lesson.Welcome:
                 Move(Lesson.Preview);
                 Interlocked.Exchange(ref beat,Now);
@@ -107,7 +129,11 @@ internal sealed partial class LessonWindow : Window, IDisposable
         Refresh();
     }
     private void Leave(object sender,RoutedEventArgs e)=>Abort();
+#if RETAIN_LESSON
+    private void Secondary(object sender,RoutedEventArgs e)=>OtherClick();
+#else
     private void Secondary(object sender,RoutedEventArgs e){}
+#endif
     private async Task Demonstrations(LocalSession.Deliver deliver,CancellationToken cancelled)
     {
         input.Attach(deliver);
@@ -134,7 +160,11 @@ internal sealed partial class LessonWindow : Window, IDisposable
                 break;
             case Lesson.Prepare when age>=2_500_000:
                 Move(Lesson.Demo);
+#if RETAIN_LESSON
+                teaching=session.CollectAsync(began,Demonstrations,stop.Token);
+#else
                 teaching=session.LearnAsync(began,Demonstrations,stop.Token);
+#endif
                 break;
             case Lesson.Demo when age>=Recorder.Duration+120_000:
                 Move(Lesson.Releasing);
@@ -157,7 +187,9 @@ internal sealed partial class LessonWindow : Window, IDisposable
                     if(!Clean || stop.IsCancellationRequested)throw new InvalidOperationException();
                     guard.Change(Timeout.Infinite,Timeout.Infinite);
                     Move(success?Lesson.Ready:Lesson.Insufficient);
+#if !RETAIN_LESSON
                     if(success)Finish();
+#endif
                 }
                 break;
         }
@@ -195,6 +227,9 @@ internal sealed partial class LessonWindow : Window, IDisposable
         Badge.Text="";
         long elapsed=Now-began;
         ActionText.Foreground=(System.Windows.Media.Brush)Resources["Mint"];
+#if RETAIN_LESSON
+        if(ArchivePage(elapsed))return;
+#endif
         switch(Page)
         {
             case Lesson.Welcome:
@@ -260,6 +295,9 @@ internal sealed partial class LessonWindow : Window, IDisposable
         Cancel();
         try { camera?.GetAwaiter().GetResult(); } catch { }
         try { teaching?.GetAwaiter().GetResult(); } catch { }
+#if RETAIN_LESSON
+        try { saving?.GetAwaiter().GetResult(); } catch { }
+#endif
         Array.Clear(pixels);
         stop.Dispose();end.Dispose();
     }

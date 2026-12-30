@@ -109,6 +109,9 @@ internal sealed partial class ModeSession : IDisposable
         lock(gate) {
             if(stopped) return; // A publication may have captured this handler before Dispose.
             var current=settings.Current;
+#if FACE_OUTPUT_CHECK
+            if (TrialOnly && !ReferenceEquals(current, phoneSnapshot)) faceStop?.Stop(FaceStopReason.InvalidAction);
+#endif
             ConfigureDriving(current);
             ConfigureLeft(current);
             var next=current.ModeControl;
@@ -226,6 +229,15 @@ internal sealed partial class ModeSession : IDisposable
             return;
         }
         try {
+#if FACE_OUTPUT_CHECK
+            // A new keyboard press during a stuck call must not latch Mode's
+            // error state or replay on recovery. ACK the physical contact.
+            if (next && key.Kind == ModeBindingKind.Keyboard && (TrialBusy || KeyboardUnconfirmed))
+            {
+                log?.Invoke("mode_output_skipped: reason=keyboard_pending");
+                return;
+            }
+#endif
             if(key.Kind==ModeBindingKind.Keyboard) SetKeyboard(key,next,KeyboardOwner.Right);
             else if(key.Kind==ModeBindingKind.Mouse) {
                 // Only this session's contribution changes; the shared mouse device
@@ -280,6 +292,11 @@ internal sealed partial class ModeSession : IDisposable
     }
     private void Reply(long now,bool immediate)
     {
+#if FACE_OUTPUT_CHECK
+        // Observe the authenticated Mode contact before ACK throttling, even
+        // when the contact is unbound, mapped to a mouse key or sent as aim.
+        if (armed) faceStop?.Observe(seen, touching);
+#endif
         if(stopped || !presence.Connected || presence.RunId is not ulong run || presence.RemoteIp is null || (!immediate && now<replyAt)) return;
         replyAt=now+Stopwatch.Frequency/10;
         // v1 remains available for old clients and old uses. A gesture purpose

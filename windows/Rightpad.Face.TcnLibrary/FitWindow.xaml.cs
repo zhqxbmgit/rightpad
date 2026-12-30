@@ -80,7 +80,9 @@ internal sealed partial class FitWindow : Window
                 CardText(trial.Loaded ? "已加载当前 TCN" : "本场训练已完成", trial.Notice,
                     trial.Current?.Caption ?? "已完成 CPU 核对", "准备试灯",
                     trial.Loaded ? "不需要重新示范或训练" : "按平时的习惯轻闭和松开",
+#if !RETAIN_LESSON
                     Host.Mode == Use.Train ? "试灯结束后可选择保存。未经确认，关闭时会清空本场新模型。" :
+#endif
                     "本次只在内存中试灯，不写入模型。切出窗口会停止。", "开始预览", exit:"关闭");
                 break;
             case Step.Preview:
@@ -100,6 +102,7 @@ internal sealed partial class FitWindow : Window
             case Step.Releasing:
                 CardText("试灯结束","","请稍候","正在结束取景","","等待本场资源释放。");
                 break;
+#if !RETAIN_LESSON
             case Step.Offer:
                 CardText("要保留这次的 TCN 吗",trial.Notice,"本次试灯亮起次数",tally,
                     "保存后，下次可直接加载这版","还没有保存。选择不保存或关闭，将清空本场新模型。",
@@ -114,6 +117,7 @@ internal sealed partial class FitWindow : Window
             case Step.Saving:
                 CardText("正在另存","","请稍候","正在核对新版","核对通过后才切换。","",exit:"关闭");
                 break;
+#endif
             case Step.Done:
                 CardText(trial.Saved.HasValue ? "已保存并设为当前 TCN" : "试灯结束",
                     trial.Saved is {} s ? "当前版    " + s.Caption : trial.Loaded ? "本机版本没有变化。" :

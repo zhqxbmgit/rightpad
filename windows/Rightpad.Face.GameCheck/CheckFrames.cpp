@@ -24,9 +24,23 @@ int wmain(int argc,wchar_t** argv) {
     ComPtr<IDXGISwapChain> swap;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
-    HRESULT status=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,
+#ifdef RP_CPU_ONLY
+    constexpr auto driver=D3D_DRIVER_TYPE_WARP;
+#else
+    constexpr auto driver=D3D_DRIVER_TYPE_HARDWARE;
+#endif
+    HRESULT status=D3D11CreateDeviceAndSwapChain(nullptr,driver,nullptr,0,
         nullptr,0,D3D11_SDK_VERSION,&desc,&swap,&device,nullptr,&context);
     if (FAILED(status)) {printf("device=%08lx\n",status); return 21;}
+#ifdef RP_CPU_ONLY
+    // Even the pre-game ETW timing check must use the CPU rasterizer.
+    ComPtr<IDXGIDevice> dx;
+    ComPtr<IDXGIAdapter> base;
+    ComPtr<IDXGIAdapter1> adapter;
+    DXGI_ADAPTER_DESC1 actual{};
+    if (FAILED(device.As(&dx)) || FAILED(dx->GetAdapter(&base)) || FAILED(base.As(&adapter)) ||
+        FAILED(adapter->GetDesc1(&actual)) || !(actual.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) return 22;
+#endif
     setvbuf(stdout,nullptr,_IONBF,0);
     ComPtr<ID3D11Texture2D> surface;
     ComPtr<ID3D11RenderTargetView> target;

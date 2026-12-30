@@ -18,7 +18,7 @@
 2. **软件如何工作。** 浏览[文档目录](README.md)，依次读[系统架构](ARCHITECTURE.md)、[输入状态与释放](INPUT_STATE_TRANSITIONS.md)、[Android](../android/README.md)、[Windows](../windows/README.md)和[引力船坞](RECEIVER_UI.md)。区分手机 M 按键和接收器 M/C 运动模式。
 3. **工程与验证。** 读[开发产物](DEVELOPMENT_ARTIFACTS.md)、[验证指南](VERIFICATION.md)、[运行与恢复](OPERATIONS.md)和[项目状态](PROJECT_STATE.md)。区分仓库源码、候选包、已部署文件、实际加载版本和用户保存的配置。
 
-涉及双眼辅助输入时，先读[现行方案与已完成阶段](T10_PERSONAL_MODEL_PLAN.md)、[现有 TCN 版本库](T10_TCN_LIBRARY.md)、[本机资料与换机限制](T10_PERSONAL_DATA.md)和[动作设置](T10_EYE_ACTIONS.md)。第六阶段游戏及长时验证使用旧 B。个人资料由本人在仓库外保存。接手无需查看模型库、个人示范或备份，不得沿用旧场次授权。
+涉及双眼辅助输入时，先读[现行方案与已完成阶段](T10_PERSONAL_MODEL_PLAN.md)、[原机 TCN 版本库](T10_TCN_LIBRARY.md)、[本机资料与换机限制](T10_PERSONAL_DATA.md)和[动作设置](T10_EYE_ACTIONS.md)。第 9.8 步已验收可移植目录的轻闭方案 B 同日重开。跨天、TCN 游戏与长时表现仍待验证。第六阶段使用旧 B。动作模拟尚未与 TCN 整合，后续建议尚未授权。个人资料由本人在仓库外保存。接手无需查看模型库、个人示范或备份，不得沿用旧场次授权。
 
 ## 沿源码核对
 

@@ -1,0 +1,21 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Directory.Build.targets" />
+  <!-- Compile proof only. No apphost, daily entry point, native payload or publish. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <StartupObject></StartupObject>
+    <UseAppHost>false</UseAppHost>
+    <ApplicationManifest></ApplicationManifest>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <IsPublishable>false</IsPublishable>
+    <TrialSources>$(RightpadArtifactsRoot)\builds\windows\$(RightpadArtifactScope)\TrialSources</TrialSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Remove="@(Content)" />
+    <Compile Remove="ModeSession.cs;ModeSession.FaceSafety.cs;ModeSession.FireAndAim.cs;ModeSession.Reset.cs;ModeSession.Keyboard.cs;ModeSession.TrialKeyboard.cs;Runtime\ReceiverRuntime.cs" />
+    <Compile Include="$(TrialSources)\*.cs" />
+  </ItemGroup>
+  <Target Name="OnlyTrialCore" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RightpadFaceSimulation)' == 'true' Or '$(RightpadReuseNative)' != 'true' Or '$(OutputType)' != 'Library' Or '$(UseAppHost)' != 'false' Or !Exists('$(TrialSources)\ReceiverRuntime.cs')" Text="Only the isolated receiver core may use these targets." />
+  </Target>
+</Project>

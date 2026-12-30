@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Rightpad.Face.Ease.Program</StartupObject>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <UseWPF>true</UseWPF>
+    <DefineConstants>$(DefineConstants);TCN_TRIAL</DefineConstants>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Rightpad.Face.Portable">
+      <HintPath>$(PortableFolder)/Rightpad.Face.Portable.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <Compile Include="Program.cs" />
+    <Compile Include="Replay.cs" />
+    <Compile Include="Coach.cs" />
+    <Compile Include="Comparison.cs" />
+    <Compile Include="../Rightpad.Face.TcnTrial/Recorder.cs" Link="Core/Recorder.cs" />
+    <Compile Include="../Rightpad.Face.TcnLibrary/Teach.cs" Link="Core/Teach.cs" />
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Core/LocalWorker.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Core/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Core/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Core/Segments.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/State.cs" Link="Core/State.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Guide.cs" Link="Core/Guide.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Neural.cs" Link="Core/Neural.cs" />
+    <Compile Include="../Rightpad.Face.TcnLibrary/Network.cs" Link="Core/Network.cs" />
+    <Compile Include="../Rightpad.Face.Archive/Assessment.cs" Link="Core/Assessment.cs" />
+  </ItemGroup>
+</Project>

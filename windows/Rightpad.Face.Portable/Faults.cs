@@ -97,7 +97,7 @@ internal static partial class Checks
             Reject(()=>store.OpenVersion(family,current).Dispose(),"incompatible contract");
             // Valid checksum in a different namespace, not just a bad checksum.
             var content=System.Text.Json.JsonDocument.Parse(Disk.Encode(meta)).RootElement
-                .GetProperty("Content").GetRawText().Replace("constructed-only","personal-local");
+                .GetProperty("Content").GetRawText().Replace("constructed-only","unknown-origin");
             var wrongOrigin="{\"Content\":"+content+",\"Sha256\":\""+Disk.Digest(System.Text.Encoding.UTF8.GetBytes(content))+"\"}";
             File.WriteAllText(fields,wrongOrigin);
             Reject(()=>store.OpenVersion(family,current).Dispose(),"wrong origin");

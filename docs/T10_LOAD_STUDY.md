@@ -1,6 +1,180 @@
-# 第六阶段 · 游戏负载与长时间运行的无输出验证
+# 面部辅助输入 · 游戏负载与长时间运行的无输出验证
 
 **第六阶段已结束。** [仅游戏端逐帧检查](#逐帧权限与现场入口)没有开启识别。[真实双段对照](#真实游戏双段对照)、[固定视角复测](#固定视角复测)和[30 分钟后台真人验证](#长时间后台真人验证)的识别侧均为旧 B。不能据此推断 TCN 的游戏性能或长时稳定性。TCN 的[验收条件](T10_PERSONAL_MODEL_PLAN.md#验收与停止条件)要求游戏时面部链路全程使用 CPU。
+
+## 第 12.6 步后台连续性复测
+
+**后续核对。** [第 10.8 步定位版本回溯与最小对照](T10_EYE_ACTIONS.md#第-108-步定位版本回溯与最小对照)确认 r59 使用单人上限。第 10.7 步使用最多两张脸、自动恢复和另一套提前停止条件。两次真人时长不能直接比较定位能力。
+
+**2026-12-29 · 本人授权一次 30 分钟后台复测。** [单次面板](../windows/Rightpad.Face.TcnEndurance/PairWindow.cs)等待本人点「开始 30 分钟后台验证」，再只读加载当前 TCN 轻闭方案 B 和打开 Tail 2S。CPU 取景处理、定位和单个时序流，双眼沿用默认内存单击。保留识别参数、触发保护、100 毫秒过期释放、本人确认和原有停止条件。不留图、不采集教学材料、不训练、不换模型、不接键、不启动游戏或追踪助手，不操作手机、F7 日常输入或 Steam Input。
+
+- [计时与交回](../windows/Rightpad.Face.TcnEndurance/Run.cs)沿用[三分钟短测](#第-125-步三分钟后台短测)的 11 个处理环节、4 项总时长或间隔统计及最长有效衔接。首次有效判定后预热 4 秒，正式计时 1,800 秒。每五分钟一段，合计六段。资源每秒采集一次，含两端共 1,801 点。分别保留开始、第 1 分钟及每 5 分钟的面板、定位和采集进程数据。
+- [提前结束](../windows/Rightpad.Face.TcnEndurance/BackgroundClock.cs)覆盖准备及预热期间连续等待确认满 2.5 秒、正式计时内有效判定空档达到 2.5 秒、分段有效数不足 300 次。没有自动确认或重试。确认释放后，完整结果与中断诊断均由本人决定是否点「交给助手并关闭」。中断单列最近一次失效及其前后耗时、已有判定与动作统计、可用的资源记录。未开始正式计时不补算样本。个人统计及判读仅留在对话中。
+- [构建与构造检查](../tools/Test-FaceTcnEndurance.ps1)使用新任务和 `-Mode Preflight`，保留独立长测包的 1,850 / 1,870 秒采集上限。虚拟完整窗口核对正式时长、统计及动作，另用 180 秒实钟插画检查实际 CPU 处理和完整收尾。[启动器](../tools/Start-FaceTcnEndurance.ps1)按预检记录单独核对编译时长、用途和汇总格式，拒绝旧凭据和错误时长。默认仅预检。
+
+### 复测验证与现场
+
+- [r59 构造回归](C:/rightpad-artifacts/test-results/20261229-face-portable-r59/evidence/verify.log)通过。虚拟 1,800 秒包含 72,000 次构造 CPU 判定、71,999 次衔接、左右各 900 次单击与释放和 1,801 个构造资源点。实钟 180 秒 UHD 插画完成 9,984 次有效判定、9,983 次衔接、六段统计及 181 个资源点，无过期或等待。最长有效判定间隔 28.86 毫秒，最长衔接 64.410 毫秒。构造耗时不代表本人实测。
+- [准备期等待](C:/rightpad-artifacts/test-results/20261229-face-portable-r59/evidence/setup.log)约 2.502 秒自动结束，未开始计时。[计时中强制过期](C:/rightpad-artifacts/test-results/20261229-face-portable-r59/evidence/cutoff.log)在正式计时 4.552 秒、空档约 2.514 秒时提前结束。均有独立中断摘要，定位正常应答，模拟动作清空。[主动停止](C:/rightpad-artifacts/test-results/20261229-face-portable-r59/evidence/stop.log)、[心跳中断](C:/rightpad-artifacts/test-results/20261229-face-portable-r59/evidence/watch.log)、过期期限两侧、段界、七张离屏界面、错误时长拒绝及两类交回校验通过。两版构建无警告或错误，核对 86 项输入、21 个包文件、7 项预检记录、[10 个步骤](C:/rightpad-artifacts/test-results/20261229-face-portable-r59/evidence/processes.jsonl)及[21 份证据](C:/rightpad-artifacts/test-results/20261229-face-portable-r59/evidence.json)。
+- 22:02:44 领取 r59 单次面板，22:03:35 本人开始，22:03:41 进入正式计时。五个段界均已收到，22:33:41 完成 1,800 秒窗口。[采集与定位](C:/rightpad-artifacts/test-results/20261229-face-portable-r59/evidence/release.log)均按原 PID 正常应答退出，无强制结束。本人点「交给助手并关闭」后收到完整汇总，22:46:10 面板关闭。面板和启动器退出码均为 0，桌面复核三个原进程均已退出。个人统计和具体判读仅留在对话中。r59 已用，不重开。
+
+## 第 12.5 步三分钟后台短测
+
+**2026-12-29 · 本人授权新单次面板一次。** 只读加载本人已经保存的 TCN 轻闭方案 B。本人在面板点「开始 3 分钟后台验证」后才加载单个 CPU 模型和打开 Tail 2S。沿用原定位、眼区、时序流、识别参数、100 毫秒过期保护和本人确认。左右眼默认单击，只有内存模拟。不留图、不重新示范、不训练、不换版、不启动游戏和追踪助手，不接真实按键，不操作手机、F7 或 Steam Input。
+
+- [构建脚本](../tools/Test-FaceTcnEndurance.ps1)用 `-Mode Short` 和新任务标识，两个分支都固定为三分钟。运行构造版时使用 r30 构造专用库。真人分支沿用原 360 / 380 秒采集上限，另有面板计时和独立监视。与长测的编译标记、用途标记和预检凭据分开。[启动器](../tools/Start-FaceTcnEndurance.ps1)还要核对 `-Short` 与凭据里的短测证明一致。默认只校验，领取一次后禁止重用。
+- [流程](../windows/Rightpad.Face.TcnEndurance/Run.cs)首个有效判定后预热 4 秒，正式计时 180 秒。六段每段 30 秒。每秒一个资源点，完整场共 181 个，保留开始、第 6 秒、30、60、90、120、150 和 180 秒三个进程各自的私有内存及句柄。按原握手身份采集面板、定位和摄像头资源，汇总平均逻辑核当量、峰值和后半程变化。
+- [统计](../windows/Rightpad.Face.TcnEndurance/Timing.cs)只将正式窗口内有效接收的判定计入各环节分布。帧龄之外另记相邻有效画面取得间隔、两次处理之间的空档及两帧衔接时间，不跨中断配对。回传的 `timings` 前三项是判定数、相邻对数、衔接达到 85 毫秒的对数，随后按[两帧衔接与等待确认](#两帧衔接与等待确认)所列 11 个环节、总帧龄、前次完成到下次取用、取得间隔、总衔接共 15 组，分别为均值、P95、P99、最大值，单位微秒。百分位由原 0.1 毫秒分箱估计。`peak` 描述最长一次有效衔接的取得间隔和前后两张各 11 项耗时。没有相邻对时为空。无图像、坐标、绝对时刻、模型输出或身份信息。
+- [提前收尾](../windows/Rightpad.Face.TcnEndurance/BackgroundClock.cs)保留已验证的 2.5 秒空档标准和每段平均每秒至少一次有效判定的覆盖要求。增加首判前和预热中持续等待确认达到 2.5 秒的退出。没有自动确认或续时。中断摘要单列等待原因、失效前后耗时、已取得的有效判定分布、资源和动作统计。准备阶段未采到资源时明确缺失。仅在清理确认通过、本人点「交给助手并关闭」且正常退出后交回。个人统计及其判读只在对话中。
+
+### 短测验证与现场
+
+- [r58 无设备回归](C:/rightpad-artifacts/test-results/20261229-face-portable-r58/evidence/verify.log)通过。虚拟 180 秒完成 7,200 次构造 CPU 判定及左右各 90 次单击释放。实钟 180 秒插画获得 9,471 次有效判定、9,470 次相邻衔接、六个时段、181 个资源点，无过期或等待。最长有效判定间隔 29.68 毫秒，最长衔接 69.342 毫秒。
+- [准备期持续等待](C:/rightpad-artifacts/test-results/20261229-face-portable-r58/evidence/setup.log)在约 2.508 秒提前结束，没有进入正式窗口。[计时过程中强制过期](C:/rightpad-artifacts/test-results/20261229-face-portable-r58/evidence/cutoff.log)在有效判定空档约 2.501 秒提前结束。两项均正常释放并独立交回构造摘要。通过[主动停止](C:/rightpad-artifacts/test-results/20261229-face-portable-r58/evidence/stop.log)、[心跳中断](C:/rightpad-artifacts/test-results/20261229-face-portable-r58/evidence/watch.log)、七张离屏界面、两种时长互斥、汇总格式和异常字段检查。两个编译分支均无错误警告。复核 85 项输入、21 个包文件、[10 个步骤](C:/rightpad-artifacts/test-results/20261229-face-portable-r58/evidence/processes.jsonl)、[21 份证据](C:/rightpad-artifacts/test-results/20261229-face-portable-r58/evidence.json)和 7 项预检记录。
+- 19:35:52 已领取 r58 三分钟单次包。19:36:16 本人开始，定位与摄像头就绪并预热，19:36:22 进入正式计时。收到五个段界、180 秒正常结束和清理确认。本人点击「交给助手并关闭」后收到完整汇总，19:39:33 关闭。[采集和定位](C:/rightpad-artifacts/test-results/20261229-face-portable-r58/evidence/release.log)均按原 PID 应答退出，无强制结束。面板、启动器退出码均为 0，桌面复核三个原进程均已退出。个人数据与具体判断留在对话中。亮灯、单击只算正式窗口，按下、松开、漏发和多发核对全程，含预热与截止边界。该包不得重开，不把本次短测扩展为 30 分钟验收。
+
+## 第 12.4 步后台识别连续性
+
+**2026-12-29 · 仅独立开发和构造验证。** 不取景，不读个人资料，不启动游戏或逐帧助手，不训练，不输出真实键鼠或手柄动作。使用 r30 构造专用权重、程序绘制的 UHD 插画、固定的 CPU 定位进程和单个 CPU 时序流。保留当前识别、动作、过期释放、本人确认、心跳和源进度保护。未切换 F7 或 Steam Input。第 12.3 步现场包均已使用。
+
+### 两帧衔接与等待确认
+
+1. [动作会话](../windows/Rightpad.Face.EyeActions/Session.cs)每次接收画面时把有效期限设为画面的取得时刻加 100 毫秒。下一次提交先检查原期限。紧接的两张取用画面之间，**从前一张画面的取得时刻到下一次提交检查的时长**等于两张画面的取得间隔加后一张在检查时的帧龄。取得间隔与前一张的处理时间可能重叠，不能重复相加。外层计时截止到判定完成，会含少量提交后的开销，最终是否过期以会话原判为准。
+2. [r52 原有构造记录](C:/rightpad-artifacts/test-results/20261229-face-portable-r52/evidence/verify.log)的取得间隔为 49.923 毫秒，后一张在取用前等待 4.487 毫秒，处理 46.879 毫秒。帧龄只有 51.366 毫秒，两帧衔接却达 101.289 毫秒。用原会话分别在提交时和定时检查时重放，均触发过期。固定取得间隔，只将衔接时间从 99.999 毫秒变为 100.000 毫秒，结果从接收变为过期。分别缩短取得间隔或后续开销也都能解除构造中的过期。这里只改变构造时间线。
+3. 失效后动作立即释放，识别等本人确认。旧长测在此期间不检查有效判定进度，只检查采集、心跳等，结束后才评估覆盖。这解释了为何取景一直有进展且整轮几乎可以一直等待。r53 没有记录当时相邻两帧的分段时间，无法用之后的插画还原那一次的具体慢点。
+4. [新增计时](../windows/Rightpad.Face.TcnEndurance/Timing.cs)区分取得至发布、发布至取用、取用后准备、缩图、旋转、定位前传输与准备、定位计算、回传与恢复、裁切与检查、TCN 和提交其余开销。定位计算使用原回复内已经核验的起止时间，单独生成的构建副本只取时间，原定位源码、协议及校验不变。各项为经过时间，包含所在阶段的调度等待。仅构造记录额外保留近限样例和分布，85 毫秒只供筛选构造样例。
+
+### 长测提前结束
+
+- [统计](../windows/Rightpad.Face.TcnEndurance/Statistics.cs)和[计时](../windows/Rightpad.Face.TcnEndurance/BackgroundClock.cs)共用窗口、同一把锁和单调时钟。正式窗口从起点或最后一次有效判定计算空档，包含待确认时段。达到原覆盖失败标准 2.5 秒即提前结束。确认点击、恢复目标、收到定位回复都无法将空档归零。到点后的收尾耗时不计入窗口。
+- 任一五分钟段不足 300 次有效判定也会提前结束。分段按取得时间划分，给跨过段界、仍在处理中的最后一张画面留足原有有效期。绝不延长 30 分钟总时长。准备超时、主动关闭、锁屏、设备或心跳故障仍按原路径停止。
+- [面板](../windows/Rightpad.Face.TcnEndurance/PairWindow.cs)只在清理和释放核对通过后提供「交给助手并关闭」及「仅关闭」。[启动器](../tools/Start-FaceTcnEndurance.ps1)分开核对完整结果与中断摘要，要求采集、定位按原 PID 正常应答，面板正常关闭。提前结束只允许主动交回中断类型、时长、有效数、空档及最近一次观察到的失效类别和前后耗时。没有观察到完整相邻记录时允许标记未知。不留图，个人统计及中断耗时不写入日志。没有自动确认、自动重开或自动追加真人场次。
+
+### 构造记录
+
+- [r54 · 180 秒实钟插画](C:/rightpad-artifacts/test-results/20261229-face-portable-r54/evidence/probe.log)获得 10,301 次有效判定，无需模拟确认。含预热的最长两帧衔接为 60.607 毫秒。
+- [r55 · 过期重放和完整回归](C:/rightpad-artifacts/test-results/20261229-face-portable-r55/evidence/verify.log)包含期限两侧、迟到确认、段界 299 与 300 次、末段截断、15 组图像逐字节核对、虚拟 30 分钟 72,000 次判定和左右各 900 次单击释放。60 秒实钟插画无中断。[主动停止](C:/rightpad-artifacts/test-results/20261229-face-portable-r55/evidence/stop.log)和[心跳中断](C:/rightpad-artifacts/test-results/20261229-face-portable-r55/evidence/watch.log)正常清理。
+- [r55 · 强制过期](C:/rightpad-artifacts/test-results/20261229-face-portable-r55/evidence/cutoff.log)使用 1,800 秒目标实钟，在正式第 2 秒后只在构造分支注入一次提交前等待。两帧衔接达到 101.241 毫秒，后一帧帧龄 84.715 毫秒。没有模拟确认，正式计时 4.541 秒、有效判定空档 2.509 秒时提前结束。定位正常释放，模拟动作清空。只产生中断摘要。[中断页构造图](C:/rightpad-artifacts/test-results/20261229-face-portable-r55/evidence/06-interrupted.png)中的时间是排版示例。
+- [r56 · 30 分钟实钟插画](C:/rightpad-artifacts/test-results/20261229-face-portable-r56/evidence/study.log)在 1,800 秒正式窗口内每五分钟分别有 17,459、16,733、16,827、16,423、17,020、17,275 次有效判定，合计 101,737 次，平均 56.52 次/秒。取用与有效数一致，帧龄 P95 为 33.6 毫秒、P99 为 35.7 毫秒，最长有效判定间隔 40.83 毫秒。没有注入故障，没有过期、等待和模拟确认。构造版长测可以模拟按钮以研究多次中断，[本轮 61 个进度点](C:/rightpad-artifacts/test-results/20261229-face-portable-r56/evidence/progress.log)均为零次。真人分支不含该模拟逻辑。
+- 最长两帧衔接 78.832 毫秒，取得间隔 33.524 毫秒，后一帧帧龄 45.308 毫秒。该帧的旋转阶段 21.898 毫秒，构造长测该阶段中位数约 4.0 毫秒。定位前传输与准备 8.390 毫秒，定位计算 7.072 毫秒，构造 TCN 0.136 毫秒。分段诊断含预热，各阶段峰值不能跨帧相加。没有证据把旋转或任一独立阶段认作上次真人中断的唯一原因。
+- r56 仅构造主程序和 CPU 定位进程，平均 1.329 个逻辑核。私有内存合计从 324.9 到 356.1 MiB，峰值 379.5 MiB，后 15 分钟变化 −0.6 MiB。定位句柄数首分钟从 441 到 548，之后第 5 至 30 分钟各检查点均为 531。[正常退出](C:/rightpad-artifacts/test-results/20261229-face-portable-r56/evidence/processes.jsonl)且释放核对通过。静态插画没有亮灯，双眼动作覆盖另见虚拟 30 分钟构造。构造权重、模拟发布和插画定位开销不代表本人的 TCN、真实取景或游戏性能。
+- [r57 离线回归](C:/rightpad-artifacts/test-results/20261229-face-portable-r57/evidence/verify.log)再次通过。实钟 60 秒定位句柄在首分钟上升，提示复核，r56 已单独检查长时趋势。[强制过期](C:/rightpad-artifacts/test-results/20261229-face-portable-r57/evidence/cutoff.log)在 2.505 秒空档时提前结束。构造和真人分支编译均无错误警告，核对 86 项输入、21 个包文件、[9 个步骤](C:/rightpad-artifacts/test-results/20261229-face-portable-r57/evidence/processes.jsonl)、[19 份证据](C:/rightpad-artifacts/test-results/20261229-face-portable-r57/evidence.json)和 6 份预检记录。只运行构造程序。启动器不带现场开关的包校验和两种交回格式核对通过。r57 真人入口未领取，后续操作需另行授权。
+
+## 第 12.3 步 TCN 后台长测
+
+以下按第 12.3 步现场版本记录，后续计时和交回变化见[长测提前结束](#长测提前结束)。
+
+**2026-12-29 · 首轮准备超时，另行授权的[修正版现场验证](#长测现场)已结束。连续识别尚未通过验收。** [独立面板](../windows/Rightpad.Face.TcnEndurance/PairWindow.cs)只在本人点「开始 30 分钟后台验证」后只读打开可移植库当前 TCN 轻闭方案 B，校验 onset 用途、父版本和场次结构。沿用新手机试用期间本人能操作电脑的条件，不读接收器快照，不操作 F7、手机或 Steam Input。无游戏追踪、留图、训练、换模型、改识别参数或触发保护、真实键鼠手柄输出及部署。
+
+- [启动与停止](../windows/Rightpad.Face.TcnEndurance/Run.cs)复用[固定视角版取景和推理](../windows/Rightpad.Face.TcnGamePair/Vision.cs)及[原时序流](../windows/Rightpad.Face.TcnLoadStudy/OnsetStream.cs)。单个 Tail 2S、4K 三槽、CPU 缩图和定位、同帧眼区、单个 CPU TCN、原双眼动作会话，默认两眼各单击一次。窗口软件渲染。启动限 25 秒，首个有效判定后预热 4 秒，正式计时 1,800 秒。支持切换窗口和最小化。锁屏、提前关闭、心跳中断或设备异常均停止，无自动重试。
+- [后台计时](../windows/Rightpad.Face.TcnEndurance/BackgroundClock.cs)使用单调时钟。保留 100 ms 新鲜期限、500 ms 心跳、2.5 秒源无进展和启用期间 2.5 秒无有效推理保护。目标丢失或过期立即释放，停止动作判定，摄像头和定位在原定期限内等本人点「确认当前目标」。要求稳定的当前请求、同一会话版本，旧确认失效。等待期间继续计时和采集资源，不把空档计入有效判定。没有自动确认或延长测量时长。
+- [统计](../windows/Rightpad.Face.TcnEndurance/Statistics.cs)按取景时刻分六段，每段五分钟。只把在测量窗口内完成、仍新鲜且动作会话接收的推理计入有效数。汇总过期、≥100 ms 与 ≥250 ms 空档、最长空档、帧龄 P95/P99、待确认次数和时间。左右眼分别统计窗口内起亮、单击和保护跳过，全程核对漏发、多发、按下和释放，含预热及收尾。未验收准确率或实际按键。
+- 每秒一个资源点，共 1,801 点。统计面板、原握手确认的定位和采集进程，按此顺序记录开始、第 1 分钟及每 5 分钟的私有内存和句柄。记录总量峰值、后半程私有内存变化与每段平均逻辑核当量。任一段有效频率低于每秒 1 次或最长空档达到 2.5 秒提示覆盖不足。后半程私有内存增加至少 64 MiB、句柄净增至少 100、末段处理或有效量比首段低超过 20% 或发生等待时提示复核。短期增长本身不能证明泄漏。
+- [构造脚本](../tools/Test-FaceTcnEndurance.ps1)独立编译构造与真人版本，仅为新包生成采集源码副本，沿用旧长测的 1,850 / 1,870 秒设备上限。构造版只用 r30 构造专用库，真人版只用 r29 只读入口。两版均不带逐帧助手。[启动脚本](../tools/Start-FaceTcnEndurance.ps1)默认只校验包及交回格式。现场单次领取，核对六段计时、采集与定位按原 PID 应答退出、本人主动交回和正常关闭。只有「交给助手并关闭」交回汇总，个人数字及判读留在对话中。
+
+### 长测构造与首轮准备
+
+- r49 人工阻断面板心跳后，模拟动作安全清空，定位正常应答，但收尾状态覆盖了故障提示，[构造未通过](C:/rightpad-artifacts/test-results/20261229-face-portable-r49/evidence/watch.log)。r50 保留中断原因，[提前停止](C:/rightpad-artifacts/test-results/20261229-face-portable-r50/evidence/stop.log)、[面板中断](C:/rightpad-artifacts/test-results/20261229-face-portable-r50/evidence/watch.log)、[虚拟 30 分钟和实际 60 秒插画](C:/rightpad-artifacts/test-results/20261229-face-portable-r50/evidence/verify.log)通过，核对 83 项输入、21 个包文件、8 个步骤、17 份证据和 5 张离屏界面。插画组定位端句柄出现首分钟增长，保留分进程趋势检查。
+- 17:40:44 领取 r50 单次面板。本人点开始后定位和摄像头均已就绪，准备期间多次进入待确认。25 秒内未取得首个可计时的有效判定，返回 `STOP eyes`。没有进入预热或 30 分钟计时，无个人汇总。采集和定位均正常应答，面板和启动器均正常退出，[退出记录](C:/rightpad-artifacts/test-results/20261229-face-portable-r50/evidence/release.log)与交互桌面核对通过。r50 已用，不重开。
+- r51 仅在长测编译分支把取帧等待改为新画面发布后通知，仍取最新一帧。修正本人点击确认时上一帧已消耗部分有效期、下一帧来不及交接的风险。点击绑定当前稳定目标与会话版本，仅在本次点击后新取得的有效帧上提交一次。再丢失、版本变化或点击达到 100 ms 时作废。不自动确认，不改变动作会话或识别算法。构造可复现原来的确认过期，现场证据不足以断定唯一原因。
+- [r51 插画验证](C:/rightpad-artifacts/test-results/20261229-face-portable-r51/evidence/verify.log)先通过确认时序构造和虚拟 30 分钟。随后插画预热过程中上次有效画面到本次判定达到 123.783 ms，保护生效，自动化未模拟确认。整轮覆盖不足，未放行。r52 在[提前停止构造](C:/rightpad-artifacts/test-results/20261229-face-portable-r52/evidence/stop.log)的首次锁定后主动插入一次不可用帧，以构造按钮模拟一次人工确认，已重新进入预热和计时。仅构造分支有此注入，独立的 60 秒插画检查没有人工确认。
+- [r52 实钟插画](C:/rightpad-artifacts/test-results/20261229-face-portable-r52/evidence/verify.log)上次有效画面到本次判定为 101.289 ms，本次处理耗时 46.879 ms。按原 100 ms 期限失效、进入等待。无人工确认，覆盖不足，未领取。r51、r52 均正常释放。
+- r53 仅在本独立长测包的缩图、旋转使用[已有 CPU AVX2 实现](../windows/Rightpad.Face.LoadStudy/PixelKernel.cs)。保持分辨率、方向、颜色通道和舍入规则，仍只取最新画面，没有每秒 40 次限频。构造版启动前检查四幅插画、黑白、交错极值与八幅随机图的缩图和旋转逐字节一致。原第 12.2 步游戏对照仍对应原图像处理实现，不能将本次长测当作其游戏性能复测。
+- [r53 构造结果](C:/rightpad-artifacts/test-results/20261229-face-portable-r53/evidence/verify.log)通过 15 组缩图和旋转逐字节检查、确认时序和过期检查、虚拟 30 分钟 72,000 次 CPU 判定与左右各 900 次单击释放。60 秒实钟插画完成 2,790 次有效判定，帧龄 P95 为 37.6 ms，最长判定空档 48.27 ms，零目标丢失。定位进程句柄从 441 到 548，保留复核提示。[构造模拟确认及提前停止](C:/rightpad-artifacts/test-results/20261229-face-portable-r53/evidence/stop.log)、[面板心跳中断](C:/rightpad-artifacts/test-results/20261229-face-portable-r53/evidence/watch.log)均已验证。两版构建无错误警告，核对 84 项输入、21 个包文件、8 个步骤、[17 项构造证据](C:/rightpad-artifacts/test-results/20261229-face-portable-r53/evidence.json)与五张离屏图。构造数据不代表个人表现。
+
+### 长测现场
+
+17:50:05 经本人另行同意，启动 r53 单次面板。17:53:16 本人点击开始。定位、取景就绪，首个有效判定后预热，17:53:22 正式计时。18:23:22 计时结束，采集与定位均按原 PID 正常应答退出，无强制结束。18:23:24 本人通过「交给助手并关闭」交回汇总，面板和启动器退出码均为 0。[退出记录](C:/rightpad-artifacts/test-results/20261229-face-portable-r53/evidence/release.log)及交互桌面退出复核通过。r50 与 r53 均已使用，不得重开。
+
+**验收范围。** 30 分钟计时、资源统计和收尾完成，连续有效判定覆盖不足。现场先报告 `STATE waiting expired`，后收到 `STATE resumed`。上一张有效画面的期限届满与单帧处理耗时过长要分开判断。等待期间继续采集、定位和统计，TCN 与动作暂停，不能由整段资源平均值推断持续推理开销。具体统计仅留在对话中。若后续排查，优先在无设备构造中区分取帧间隔、各处理环节耗时与确认等待。保留识别参数、过期释放和本人确认，不自动重试。
+
+## 第 12.2 步固定视角对照
+
+**2026-12-29 · 《赛博朋克 2077》固定视角无输出对照已完成。** 首轮 r45 汇总未通过，另获一次授权的 [r48 复测](#授权复测)已收到本人确认和主动交回。第一段关闭识别 60 秒。第二段只读加载当前 TCN 轻闭方案 B，Tail 2S 取景、CPU 推理与双眼内存动作 60 秒。只在本机处理，不保存相机画面、眼图、游戏画面或逐帧个人数据。不得重新示范、训练、换版、接键、修改识别参数或触发保护。F7、Steam Input 和接收器保持原样。本次沿用本人正在测试新手机、能操作电脑的条件，不依赖小米 14 在线，不读接收器快照。
+
+### 现场操作
+
+1. [单次普通权限面板](../windows/Rightpad.Face.TcnGamePair/PairWindow.cs)先显示「申请本次权限并检查」。本人核对 Windows 的 FrameAccess.exe 提示并确认。预检验证追踪停止保护和 120 次隐藏测试窗口提交，面板显示通过后再进入游戏。逐帧助手待机最多 15 分钟，此时不追踪游戏、不开摄像头。
+2. 找一个安全且人车少的实时场景，站定选好视角，暂停后切回面板，点「开始两段，第二段允许取景」。有 3 分钟切回。回到指定游戏前台后另留 30 秒从菜单继续。保持游戏在前台，角色和视角固定约 3 分钟，可以自然眨眼，不要求特定眼部动作。中途切出会停止，仅打开菜单不保证停止。不要代按键或抢焦点。
+3. [控制器](../windows/Rightpad.Face.TcnGamePair/PairRun.cs)每段单独预热 4 秒。第一段结束、临时追踪已停止、提交时间和资源数据有效、目标一致，才进入第二段准备。取得第一个确实被动作会话接受的时序结果，才申请第二段追踪并预热。设备启动、交接和预热不计入 60 秒。
+4. 两段结束后自动停止。本人回面板确认固定场景。进过菜单、移动视角或不确定时不比较。点「交给助手并关闭」才交回汇总，选「仅关闭」不交回。只评价提交间隔、识别处理和资源开销，不据此评定鼠标或视角手感。本人数据只在对话内判读。
+
+### 工程与复核
+
+- [独立工程](../windows/Rightpad.Face.TcnGamePair/Rightpad.Face.TcnGamePair.csproj)分开构建模拟与单次版本。复用第六阶段窗口身份复核、单流、提交配对、事件条件一致与停止确认。仅 [FrameAccess](../windows/Rightpad.Face.GameCheck/FrameAccess.cpp) 及其独立保护需要本次 Windows 授权。[测试窗口](../windows/Rightpad.Face.GameCheck/CheckFrames.cpp)本次指定 WARP 并核对软件适配器，不回退硬件渲染。面板软件渲染，采集使用 CPU 内存，定位和 ONNX Runtime 推理为 CPU。没有采集显卡计数，不能把未测量的 GPU 占用写成零。
+- [第二段](../windows/Rightpad.Face.TcnGamePair/Vision.cs)只用可移植库当前一对模型，校验 onset 用途、父版本与训练场次结构。沿用[第 12.1 步时序流](../windows/Rightpad.Face.TcnLoadStudy/OnsetStream.cs)的起步、过期保护和[第十一阶段动作](T10_EYE_ACTIONS.md#第十一阶段真人无输出体验)。禁止自动确认丢失的目标。默认左右各单击一次，全程仅内存。统计有效数、P95 / P99 帧龄、最大判定空档、≥100 ms 空档数、分侧亮灯和单击。释放按整个会话核对，防止跨越预热边界的按下被误算为漏释放。
+- 资源范围为面板、定位和采集，不含游戏、追踪助手或系统总占用。每段需要 61 个资源点并覆盖约 60 秒。[启动器](../tools/Start-FaceTcnGamePair.ps1)核验包与输入摘要，只在已确认两段完成、原采集及定位进程正常应答退出、面板已关闭时接受本人主动交回的汇总。现场不自动重来，已领取的包不得重开。
+
+- [构造 r44](C:/rightpad-artifacts/test-results/20261229-face-portable-r44/evidence/offline.log)第二段提前结束，定位正常应答退出，缺少首帧诊断，未领取真人包。r45 在构造版补充起步记录、主动失去前台检查和目标需要重新确认时的明确停止。未放宽任何识别或保护参数。[中断检查](C:/rightpad-artifacts/test-results/20261229-face-portable-r45/evidence/interrupt.log)出现过初次锁定前的过期帧，尚未锁定时重新取得稳定目标，随后主动失焦，确认释放、不交回残段。不能从这次记录反推 r44 的唯一原因。
+- [r45 完整演练](C:/rightpad-artifacts/test-results/20261229-face-portable-r45/evidence/offline.log)完成 30 秒准备与两段各 60 秒。构造时间线各 5,999 个间隔，第二段 2,167 次有效 CPU 插画判定，P95 帧龄 43.9 ms，最大空档 55.53 ms。两次定位均正常退出。真人和构造版本各自构建零警告零错误。[准备脚本](../tools/Test-FaceTcnGamePair.ps1)与无设备预检通过，复核 90 项输入、25 个包文件、16 项进程步骤、[28 份证据](C:/rightpad-artifacts/test-results/20261229-face-portable-r45/evidence.json)与八张离屏图。构造数据不能代表本次真人实测。
+
+### 首轮现场与收尾问题
+
+- 2026-12-29 17:04:40 领取 r45。停止保护和 120 次逐帧预检通过。现场先关闭识别再开启识别，分别经过预热、60 秒测量和停止追踪。进入 `closing` 后返回 `STOP closing 0`，未到 `complete`，未进入固定视角确认和主动交回。没有帧率或负载结论。0 是逐帧助手的退出码，不能证明整轮成功。[现场阶段和退出记录](C:/rightpad-artifacts/test-results/20261229-face-portable-r45/evidence/release.log)显示采集与定位正常应答，无强制结束，面板退出码 0。原版本未落盘细分停止码。
+- 原来的检查在每次处理完画面后直接读取 `NeedConfirmation`。[动作会话](../windows/Rightpad.Face.EyeActions/Session.cs)正常暂停时也会清空目标，标记将来恢复需重新确认。尾帧在测量结束时返回就可能误报丢失目标。构造可以复现，现场记录不足以唯一归因。
+- 修正仅影响对照程序的收尾和统计。暂停前已要求确认仍按目标丢失中断，不替本人确认。截止前提交、截止时才完成核对的尾帧不进入测量窗口的帧龄、亮灯和单击计数，仍核对全程每次动作与释放。依旧拒绝覆盖不足、计数不符或未正常释放的结果。收尾失败细分采集、定位、动作、覆盖和计数，仅保留技术停止码，不写个人数据。
+- [r46 边界检查](C:/rightpad-artifacts/test-results/20261229-face-portable-r46/evidence/interrupt.log)使用独立构造模型和受控时钟验证截止前 1 微秒、正好截止、迟 1 微秒、动作提交中跨界、保护先到、主动丢失、过期。七种情况均只释放一次。随后[离屏演练](C:/rightpad-artifacts/test-results/20261229-face-portable-r46/evidence/offline.log)在第二段准备中出现 `Expired`，目标已锁定，需要重新确认，按保护停止，定位正常应答，无有效对照。该包未领取。构造发生器原先每次复制 UHD 图后另等 14 ms。r47 仅构造版改用[第 12.1 步的局部定时器](../windows/Rightpad.Face.TcnLoadStudy/Bench.cs)按 60 Hz 独立发布，错过的时刻直接跳过，等到新画面再取。未改相机通路或 100 ms 新鲜期限。
+- [r47](C:/rightpad-artifacts/test-results/20261229-face-portable-r47/evidence/offline.log)的 357 张取用帧均通过图像检查，仍因 `Expired` 停止。单帧处理时间与上一帧到下一次判定的间隔是两个指标，单帧不过期不能保证连续性。定位正常退出，未领取真人包。静止插画每次发布都在构造锁内逐字节比较整幅 33 MB 图像，r48 在黑色外角交替改变一个蓝色最低位，经过 2×2 缩图仍为零，双眼区域不变。仅构造端记录从上个有效图像时间到下次判定超过或等于 85 ms 的新最大值，便于分辨供帧、等待和计算耗时。
+- [r48 离屏整轮](C:/rightpad-artifacts/test-results/20261229-face-portable-r48/evidence/offline.log)通过，构造提交每段 5,999 个间隔。第二段 2,282 次有效判定，P95 帧龄 42.5 ms，最长判定空档 47.10 ms，未丢目标，正常清空。全程有 1 次推理未纳入动作计数。上一帧到后续判定的最大跨度记录为 98.557 ms，仍保留 100 ms 保护。[七项边界和主动失焦](C:/rightpad-artifacts/test-results/20261229-face-portable-r48/evidence/interrupt.log)均通过。复核 91 项输入、25 个包文件、16 个步骤、[28 项构造证据](C:/rightpad-artifacts/test-results/20261229-face-portable-r48/evidence.json)、8 张离屏界面及无设备交回校验。构造数值不得作为个人性能。
+
+### 授权复测
+
+本人在 r45 结束后同意修正版全部通过后仅再复测一轮。17:23:07 领取新包 r48，独立停止保护和 120 次逐帧预检通过。程序经前台确认和 30 秒准备，先关闭识别 60 秒，再只读加载当前 TCN 轻闭方案 B，使用 Tail 2S 取景、CPU 定位、CPU 时序识别和内存单击 60 秒。两段预热均独立排除。收到 `STAGE complete`，本人确认固定视角，点击「交给助手并关闭」。启动器收到合规汇总、`CLOSED` 并正常退出。
+
+[阶段和退出记录](C:/rightpad-artifacts/test-results/20261229-face-portable-r48/evidence/release.log)显示采集与定位均正常应答，无强制结束，17:26:46 面板已退出。程序已核对逐帧助手退出码 0。随后交互桌面未见本次面板、定位、采集、预检或追踪残留。两次授权均已使用，单次包不得重开。个人性能和判读只在本次对话中。使用游戏提交时间，不能据此推断显示器实际输出、移动和视角手感、识别准确率或长时稳定性。未触发再次取景、备份、训练、版本切换、真实按键或部署。
+
+## 第十二阶段验证准备
+
+**2026-12-29 · 第 12.1 步仅做独立工程与无设备构造验证。** 使用非个人插画和构造双眼数据，分开验证本机开销、动作与保护、帧时间比较。没有访问个人资料或加载本人的 TCN 轻闭方案 B，未取景、训练、启动游戏或追踪、向系统发送动作、切换 F7 或部署。此后真人进度见[固定视角复测](#授权复测)和[长测现场](#长测现场)。
+
+### 第 12.1 步工程边界
+
+- [验证工程](../windows/Rightpad.Face.TcnLoadStudy/Rightpad.Face.TcnLoadStudy.csproj)只编译离线入口。[脚本](../tools/Test-FaceTcnLoadStudy.ps1)使用新的 `20261229-face-portable-rN` 任务和本地离线依赖，`Short` 各测 3 秒，`Full` 各测 60 秒。`Trend` 先执行短测，再用新进程单独测开启 180 秒。沿用构造库限定的任务路径。核对 r30 的构造专用库及其 onset 三个构造文件，复核第十一阶段 r35 共用源码指纹与 CPU 定位环境。拒绝真人、示范和游戏入口。未引入采集设备、追踪器和真实输入后端。
+- [时序流](../windows/Rightpad.Face.TcnLoadStudy/OnsetStream.cs)只开一个 CPU 实例。复用 [r4 判定](../windows/Rightpad.Face.Tcn/State.cs)、[动作时序](../windows/Rightpad.Face.TcnActions/TemporalActions.cs)、[会话](../windows/Rightpad.Face.EyeActions/Session.cs)和[逐次对照](../windows/Rightpad.Face.TcnActionTrial/Comparison.cs)。构造权重只验证工程通路，不能推算本人模型的识别能力或推理成本。
+- [计时器](../windows/Rightpad.Face.LoadStudy/Round.cs)只在 `TCN_ACTIONS` 编译分支排除旧 B 的灯态逻辑。实际开启段要有新鲜、经过推理且被动作系统接收的结果才能刷新 2.5 秒进度期限。定位仍有响应、等待确认、重复画面或迟到结果均不能代替有效判定。保留原 100 ms 新鲜期限、500 ms 心跳和目标丢失后的重新确认要求。
+- [前台与对照](../windows/Rightpad.Face.TcnLoadStudy/Checks.cs)使用虚拟窗口身份、菜单和目标状态。指定目标在前台时继续工作，切走、最小化、换进程或控制失联立即停止并清空模拟贡献。没有探测实际桌面、接收器或手机。[普通体验窗](../windows/Rightpad.Face.TcnActionTrial/Panel.Trial.cs)的失焦暂停不变。
+
+### 本机实钟双段
+
+[构造 r42](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/evidence/pair.log)先关闭、后开启，每段排除 4 秒预热并采集 61 个每秒资源点。关闭段彻底释放后才绘图、启动定位与构造 TCN，切换时间不计入两段。[实钟计量](../windows/Rightpad.Face.TcnLoadStudy/Bench.cs)在本机用 3840×2160 程序插画按 60 Hz 发布，使用最新画面缩图、旋转、CPU 定位、同帧对齐和裁切。只统计验证进程及握手确认的定位子进程。
+
+| 60 秒窗口 | [关闭](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/evidence/off.json) | [开启](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/evidence/on.json) |
+|---|---:|---:|
+| 定位进程 / 时序流 | 均未启动 | 各 1 个 |
+| 有效判定 | 无 | 2,190 次，36.50 次/秒 |
+| 有效帧龄 P95 / P99 | 无 | 44.4 / 45.8 ms |
+| 最长无新判定间隔 | 无 | 37.934 ms |
+| 平均逻辑核当量 | 0.002 | 1.691 |
+| 进程私有内存峰值合计 | 11.60 MiB | 447.46 MiB |
+| 句柄合计首尾 | 271 → 277 | 881 → 984 |
+
+- 3,600 个计划时刻全部发布，取用前被更新画面替代 1,409 帧，截止时尚未完成 1 帧。其余 2,190 帧均在 100 ms 内有效判定，前后半段分别为 35.93、37.07 次/秒。没有 ≥100 ms 的空档。实际帧龄从插画发布前到判定完成，未包含设备延迟或多帧动作确认。插画没有触发亮灯，动作次数由下面的构造双眼序列另验。
+- [资源差值](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/evidence/cost.json)为平均增加 1.689 个逻辑核当量、私有内存峰值增加 435.86 MiB。包括四幅插画、造帧、三槽与定位，不能外推到游戏帧率或本人模型。未采显卡计数，显存增量保持空值。开启段私有内存末值比起点少 9.14 MiB，句柄增加 103，触发后续分进程复查。
+- [构建](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/evidence/compile.log)零警告、零错误。定位正常应答退出，无强制结束。完成时核对 61 项输入、10 个包文件和 [16 份证据](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/proof.json)。
+
+### 三分钟实钟复查
+
+[构造 r43](C:/rightpad-artifacts/test-results/20261229-face-portable-r43/evidence/trend.json)在新进程中单独开启插画链路。每秒统计两进程合计值，每 30 秒分别留一个资源点，不做强制回收。主程序句柄在 0、60、120、180 秒分别为 442、443、447、447，定位进程为 441、548、544、535。增长主要出现在定位端第一分钟，后两分钟没有继续同速增长。
+
+共 181 个资源点，合计私有内存从 435.00 到 449.97 MiB，后半程增加 11.45 MiB。10,800 帧发布，4,009 帧被替代，1 帧到截止时仍在处理。6,790 次有效判定，37.72 次/秒，P95 帧龄 45.0 ms，最长间隔 52.275 ms。没有 ≥100 ms 空档或目标丢失。[短测及复查进程](C:/rightpad-artifacts/test-results/20261229-face-portable-r43/evidence/processes.jsonl)均已退出，[定位正常应答](C:/rightpad-artifacts/test-results/20261229-face-portable-r43/evidence/trend.log)，无强制结束。构造检查重新通过，复核 61 项输入、10 个包文件和 [18 份证据](C:/rightpad-artifacts/test-results/20261229-face-portable-r43/proof.json)。后续真人长测仍需关注主程序私有内存和定位句柄，三分钟的变化不能判定或排除长期泄漏。
+
+### 构造统计
+
+- [游戏帧时间](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/evidence/present.json)用独立的两段构造提交时间做验证。每段预热 4 秒、计时 60 秒。开启段插入两个 60 ms 间隔，平均帧率只变动 −0.17%，P99 仍为 10 ms，1% 低帧从 100 降至 85.71。程序正确提示检查负载。目标、场景、时间口径、流或条件改变，或缺少识别工作时，拒绝比较。本人手感变差优先，未表态不会自动算通过。交回只执行一次。
+- [长时模拟](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/evidence/long.json)将 30 分钟划为六段，时钟按 40 Hz 前进，每段 12,000 帧。实际执行 CPU 构造推理和内存动作，左右各亮灯 900 次、单击 900 次、释放 900 次，零漏发和多发。预热另计。**时钟、7 ms 帧龄和 1,801 个每秒资源点都是构造值**，未用摄像头进行 30 分钟实测。
+- [异常退出](C:/rightpad-artifacts/test-results/20261229-face-portable-r42/evidence/guard.json)覆盖左眼按住和右眼切换同时生效时的 14 项中断或收尾异常。所有场景均释放两个持有者，迟到结果无法重新按下，残缺场次不能作为完整结果。[自动复查](../windows/Rightpad.Face.TcnLoadStudy/Reports.cs)还覆盖资源采样缺失、后半程私有内存增量 ≥64 MiB、句柄增加 ≥100、末段处理或有效数低于首段 80% 和灯与动作不对应。提示复查不表示已经证实有泄漏，也不会自动改参数。
+
+### 复测过程
+
+- r36 的构造时间线漏送预热工作，触发原进度保护。已补齐预热工作并保持统计窗口不变。r37 的插画短测把结果不足和清理失败合在同一报错中。拆分诊断后，[r38](C:/rightpad-artifacts/test-results/20261229-face-portable-r38/evidence/short.log)和 [r39](C:/rightpad-artifacts/test-results/20261229-face-portable-r39/evidence/short.log)记录到首次推理前已过期，清理与释放均正常。未自动确认或延长期限。
+- [r40](C:/rightpad-artifacts/test-results/20261229-face-portable-r40/evidence/short.log)启动诊断显示锁定目标时已有一帧早于确认时间的画面排队。构造验证端先丢弃早于确认时间的旧画面，省去这些帧的缩图、旋转和定位。只在预热首次获取目标的几帧中等待新发布，正式计时仍取最新画面，不追补积压。[r41](C:/rightpad-artifacts/test-results/20261229-face-portable-r41/evidence/short.log)已通过短测。以后在真实取景入口另验首次锁定与起步帧龄。
+
+### 真人验证入口
+
+- [旧双段对照](../windows/Rightpad.Face.GamePair/Vision.cs)与[旧后台长测](../windows/Rightpad.Face.Endurance/Vision.cs)归入第六阶段。当前 TCN 的独立入口及证据见[第 12.2 步](#第-122-步固定视角对照)和[第 12.3 步](#第-123-步-tcn-后台长测)。固定视角不能验收操作手感。
+- [普通体验](../windows/Rightpad.Face.TcnActionTrial/Run.cs)仍限 5 分钟，常规采集上限 360 秒。长时上限只用于独立验证包。个人模型、摄像头、游戏与追踪均按新授权执行，已用单次包不复用。
+
+## 第六阶段原始记录
 
 下文按当时的阶段记录实现、失败及复测，旧权限和启动状态均已失效。
 

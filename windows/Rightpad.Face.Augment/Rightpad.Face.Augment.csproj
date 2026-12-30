@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(AugmentBuild)' == 'Check'">
+    <DefineConstants>$(DefineConstants);AUGMENT_CHECK;TCN_TRIAL</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(AugmentBuild)' == 'Analysis'">
+    <DefineConstants>$(DefineConstants);AUGMENT_ANALYSIS;TCN_TRIAL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Match the framework dependency of Portable without a desktop entry point. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <Reference Include="Rightpad.Face.Portable">
+      <HintPath>$(PortableFolder)/Rightpad.Face.Portable.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <Compile Include="Program.cs" />
+    <Compile Include="Training.cs" />
+    <Compile Include="Study.cs" />
+    <Compile Include="$(AugmentSources)/Teach.cs" Link="Core/Teach.cs" />
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Core/LocalWorker.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Neural.cs" Link="Core/Neural.cs" />
+    <Compile Include="../Rightpad.Face.TcnLibrary/Network.cs" Link="Core/Network.cs" />
+    <Compile Include="../Rightpad.Face.Adapt/Conditions.cs" Link="Core/Conditions.cs" />
+    <Compile Include="../Rightpad.Face.Adapt/Comparison.cs" Link="Core/Comparison.cs" />
+    <Compile Include="Checks.cs" Condition="'$(AugmentBuild)' == 'Check'" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Core/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Core/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Core/Segments.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/Guide.cs" Link="Core/Guide.cs" />
+    <Compile Include="../Rightpad.Face.Tcn/State.cs" Link="Core/State.cs" />
+    <Compile Include="../Rightpad.Face.Archive/Assessment.cs" Link="Core/Assessment.cs" />
+  </ItemGroup>
+</Project>

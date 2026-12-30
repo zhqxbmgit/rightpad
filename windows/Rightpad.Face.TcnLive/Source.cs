@@ -1,13 +1,23 @@
 using System.Diagnostics;
+#if !ARCHIVE_CHECK
 using Rightpad.Face.GameCheck;
+#endif
 using Rightpad.Face.Binocular;
+#if !ARCHIVE_CHECK
 using Rightpad.Face.Camera;
+#endif
 using Rightpad.Face.Demonstration;
+#if !ARCHIVE_CHECK
 using CaptureProgram = Rightpad.Face.Camera.Program;
+#endif
 
 using Rightpad.Face.Tcn;
 
+#if RETAIN_LESSON
+using LocalSession = Rightpad.Face.PersonalFit.CaptureScope;
+#else
 using Rightpad.Face.TcnLibrary;
+#endif
 namespace Rightpad.Face.PersonalFit;
 
 // The r4 acquisition and alignment contract. One instance for one stream.
@@ -39,6 +49,9 @@ internal sealed class LiveSource(bool lighting)
     internal bool Attached { get { lock(gate) return deliver!=null; } }
 #endif
     private CancellationToken token;
+#if RETAIN_LESSON
+    internal CaptureScope? Retention {private get;set;}
+#endif
     private static long Clock()=>LocalSession.NowUs();
     internal bool Empty
     {
@@ -93,7 +106,14 @@ internal sealed class LiveSource(bool lighting)
         {
             site=mesh.Eyes;
             if(ended || token.IsCancellationRequested){pixels.Clear();return false;}
+#if RETAIN_LESSON
+            bool success=alignment.Crop(frame,mesh,Clock(),pixels,out site,out _);
+            if(success && confirmed && deliver!=null && !lighting)
+                Retention?.Observe(frame,site,pixels);
+            return success;
+#else
             return alignment.Crop(frame,mesh,Clock(),pixels,out site,out _);
+#endif
         }
     }
     internal void Receive(Ticket key,Location site,ReadOnlySpan<float> pair)
@@ -161,6 +181,7 @@ internal sealed class LiveSource(bool lighting)
         }
     }
 
+#if !ARCHIVE_CHECK
     internal delegate Task Publish(FrameBridge bridge,CancellationToken stop);
 
 #if !TCN_FIXTURE
@@ -213,4 +234,5 @@ internal sealed class LiveSource(bool lighting)
             }
         });
     }
+#endif
 }

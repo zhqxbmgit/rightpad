@@ -1,6 +1,12 @@
 namespace Rightpad.Receiver;
 
-internal enum MouseButtonSource { Gesture, Mode, Left }
+internal enum MouseButtonSource
+{
+    Gesture, Mode, Left,
+#if FACE_OUTPUT_CHECK
+    Facial,
+#endif
+}
 
 // Each source owns its own button contribution. The
 // shared Virtual HID mouse receives the merged effective state. An edge is only
@@ -11,6 +17,18 @@ internal sealed class MouseButtonMerge(IMouseOutput output)
     private readonly object gate = new();
     private readonly int[] contributions = new int[Enum.GetValues<MouseButtonSource>().Length];
     private int device;        // buttons this router believes the device holds
+
+#if FACE_OUTPUT_CHECK
+    internal bool SetFace(ModeMouseButton button, bool down, Func<bool> current)
+    {
+        lock (gate)
+        {
+            if (down && !current()) return false;
+            Set(MouseButtonSource.Facial, button, down);
+            return true;
+        }
+    }
+#endif
 
     public void Set(MouseButtonSource source, ModeMouseButton button, bool down)
     {

@@ -233,6 +233,13 @@ internal sealed partial class Session : IDisposable, IFaceHolders
                     Fence(frame.Sight==Sight.Unreliable?Cause.Missing:Cause.TargetLost,true);
                     return;
                 }
+#if TCN_ACTIONS
+                // Temporal input has no reliable same-target occlusion signal.
+                if(frame.Sight!=Sight.Visible) { Fence(Cause.Missing,true); return; }
+                if(frame.Prediction is not { } p || !Enum.IsDefined(p)) { Fail(Cause.Prediction); return; }
+                if(target==0) Track(frame.Target);
+                else actions.Receive(plan,version,key,p,now);
+#else
                 if(frame.Sight==Sight.Covered) {
                     if(target==0) { Fence(Cause.Missing,true); return; }
                     actions.Cover(plan,key.ArrivalUs);
@@ -246,6 +253,7 @@ internal sealed partial class Session : IDisposable, IFaceHolders
                 if(admitted) actions.Receive(plan,version,key,evidence,now);
                 else Track(frame.Target);
                 ObserveVisible(key,evidence,admitted,priorChanges);
+#endif
             }
             catch(InvalidDataException) { Fail(Cause.Prediction); }
             catch { Fail(Cause.Worker); throw; }

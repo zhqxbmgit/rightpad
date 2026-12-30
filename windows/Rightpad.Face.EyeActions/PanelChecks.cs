@@ -79,7 +79,7 @@ internal sealed partial class Panel
             Assert(ready() && PresentationSource.FromVisual(live)==null,"Live dispatcher progression");
         }
         live.CheckLayout(1480,830);
-        Click("sample");
+        if(live.buttons.ContainsKey("sample")) Click("sample");
         Click("modeHold");
         var release=live.buttons["release"];
         Click("power");
@@ -109,7 +109,20 @@ internal sealed partial class Panel
             Assert(btn.IsEnabled,"Disabled "+id);
             Fire(btn);
         }
-        void Steps(int n) { for(int i=0;i<n;i++) {time+=30_000;panel.Step();} }
+        void Steps(int n)
+        {
+            for(int i=0;i<n;i++) {
+                long next=time+30_000;
+                // Artificial sessions have no timer thread. Deliver deadlines
+                // between UI refreshes on the same clock as the fake frames.
+                for(long due=State().Due;time<due && due<next;due=State().Due) {
+                    time=due;
+                    panel.session.Tick();
+                }
+                time=next;
+                panel.Step();
+            }
+        }
         void Snap(string label,int w=1480,int h=830)=>panel.CheckLayout(w,h,Path.Combine(folder,label+".png"));
         void Ready() {
             Click("power");
@@ -118,6 +131,30 @@ internal sealed partial class Panel
             Assert(State().Target==1 && State().Phase==Phase.Running,"New session ready");
         }
 
+#if TCN_ACTIONS
+        Snap("13-ready");
+        Assert(State().Plan==Plan.DefaultTaps && State().Phase==Phase.Paused && !State().Any &&
+            panel.SourceLabel.Text=="TCN 构造数据" && panel.DeviceLabel.Text=="无摄像头","TCN simulation identity");
+        Ready();
+        Click("left");
+        Steps(2);
+        Assert(!State().Any && State().Light==None,"No early click");
+        Steps(1);
+        Assert(State().LeftOwner is {Mode:Tap,Key.Key:"A"} && State().Light==Left,"TCN start");
+        Steps(5);
+        Assert(!State().Any && State().Changes==2 && State().Light==Left &&
+            panel.labels[0].Text=="已单击" && panel.Duration.Text=="保持 25 毫秒","Lamp outlasts pulse");
+        Snap("14-lit");
+        Click("rest");
+        Steps(3);
+        Click("right");
+        Steps(4);
+        Assert(State().Changes==4 && State().Last is {Key.Key:"B",Cause:Cause.TapEnd},"Default right click");
+        Click("stop");
+        Click("key0"); Click("clear");
+        Click("key1"); Click("clear");
+        Click("side0");
+#endif
         Snap("01-empty");
         Assert(!Get("enable0").IsEnabled && !Get("power").IsEnabled && !State().Any,"Opt-in only");
         Click("key0");
@@ -234,8 +271,8 @@ internal sealed partial class Panel
         Click("by10");
         Click("fieldTapLength");
         Click("by1");
-        Click("fieldCover");
-        Click("by-100");
+        if(panel.SupportsCover) {Click("fieldCover");Click("by-100");}
+        else Assert(!panel.buttons.ContainsKey("fieldCover"),"No unverified cover");
         Click("fieldMouse");
         Click("by1");
         panel.CheckLayout(780,510);
@@ -249,13 +286,12 @@ internal sealed partial class Panel
         Click("fieldMouse");
         Click("by1");
         Click("defaults");
-        Click("fieldCover");
-        Click("by-100");
+        if(panel.SupportsCover) {Click("fieldCover");Click("by-100");}
         Click("release");
         Assert(panel.timing!=null && State().Phase==Phase.Paused,"Release during draft");
         Click("apply");
         Assert(State().Plan.RightEye is {Mode:Tap,DelayMs:10,TapMs:26} &&
-            State().Plan.Safety is {LossMs:200,MouseSeconds:30},"Applied time and protection");
+            State().Plan.Safety==new FaceSafety(panel.SupportsCover?200:300,30),"Applied time and protection");
         Ready();
         Click("right");
         Steps(6);
@@ -314,6 +350,6 @@ internal sealed partial class Panel
         Click("exit");
         Assert(State() is {Phase:Phase.Closed,Any:false},"Exit releases");
         CheckClock();
-        Console.WriteLine("PASS split panel 12 renders, active holds, reservations, focus, releases and close");
+        Console.WriteLine($"PASS split panel {(panel.SupportsCover?12:14)} renders, active holds, reservations, focus, releases and close");
     }
 }

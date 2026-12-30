@@ -4,7 +4,7 @@
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Border Background="{DynamicResource NavigationBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="22,0">
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel x:Name="DockHeader" Orientation="Horizontal" VerticalAlignment="Center">
         <Path Data="M0,18 L6,0 H12 L6,18 Z M10,18 L16,0 H22 L16,18 Z M20,18 L26,0 H32 L26,18 Z" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
         <TextBlock Text="rightpad" FontSize="25" FontWeight="Bold" Margin="9,0,0,3"/>
       </StackPanel>

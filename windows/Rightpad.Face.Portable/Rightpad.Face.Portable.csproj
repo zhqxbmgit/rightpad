@@ -14,8 +14,18 @@
     <EnableDefaultItems>false</EnableDefaultItems>
     <DefineConstants>$(DefineConstants);TCN_TRIAL</DefineConstants>
   </PropertyGroup>
-  <!-- No interactive, camera, training or receiver entry point. Two fixture writers
+  <!-- No camera, training or receiver entry point. Two fixture writers
        link the unchanged original Vault implementations in separate assemblies. -->
+  <PropertyGroup Condition="'$(PortableBuild)' == 'Manager'">
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <DefineConstants>$(DefineConstants);PORTABLE_MANAGER</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PortableBuild)' == 'Viewer'">
+    <OutputType>WinExe</OutputType>
+    <UseAppHost>true</UseAppHost>
+    <DefineConstants>$(DefineConstants);PORTABLE_VIEWER</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(PortableBuild)' == 'Check' or '$(PortableBuild)' == 'OldB' or '$(PortableBuild)' == 'OldTcn'">
     <OutputType>Exe</OutputType>
     <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
@@ -52,8 +62,15 @@
     <Compile Include="Transfer.cs" />
     <Compile Include="Samples.cs" />
     <Compile Include="Evaluation.cs" />
+    <Compile Include="Backup.cs" />
     <Compile Include="Management.cs" />
+    <Compile Include="CurrentPair.cs" />
+    <Compile Include="GeneratedSource.cs" Condition="'$(PortableBuild)' == 'Check'" />
+    <Compile Include="PersonalSource.cs" Condition="'$(PortableBuild)' != 'Check'" />
+    <Compile Include="LocalProgram.cs" Condition="'$(PortableBuild)' == 'Manager'" />
+    <Compile Include="Viewer.cs" Condition="'$(PortableBuild)' == 'Viewer' or '$(PortableBuild)' == 'Manager'" />
     <Compile Include="Checks.cs" Condition="'$(PortableBuild)' == 'Check'" />
     <Compile Include="Faults.cs" Condition="'$(PortableBuild)' == 'Check'" />
+    <Compile Include="BackupChecks.cs" Condition="'$(PortableBuild)' == 'Check'" />
   </ItemGroup>
 </Project>

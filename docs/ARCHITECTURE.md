@@ -2,7 +2,55 @@
 
 ## 双眼辅助输入与日常接收器的边界
 
-**2026-12-28 晚间。** [个人 TCN 试灯](T10_TCN_LIBRARY.md)和[双眼动作设置](T10_EYE_ACTIONS.md)各自独立。前者只显示双灯，后者只模拟贡献和释放。均未向 F7 的键鼠或手柄输出接线。
+**2026-12-30 · [第 13.20 步正式 F7 本机备份与独立无输出预检](T10_EYE_ACTIONS.md#第-1320-步正式-f7-本机备份与独立无输出预检)。** [仅手机核验的临时候选](../tools/Rightpad.Face.Trial/PhoneEntry.cs)保留既有接收器和共享设备路径，限独立启动与隔离设置，禁止面部出键。原 F7 未改变。[正式备份](../tools/Rightpad.Face.Trial/Snapshot.ps1)在本机单独保留身份和启动依赖。[独立保护预检](../tools/Rightpad.Face.Trial/Preflight.ps1)在真实桌面由两项任务分别核验备份、恢复目标、运行实例和端口，模拟心跳丢失。实际回程逻辑只做模拟验证。没有切换、真实输入、持续布防或正式回滚。
+
+**2026-12-30 · [第 13.19 步临时候选与独立回滚演练](T10_EYE_ACTIONS.md#第-1319-步临时候选与独立回滚演练)。** [无输出候选](../windows/Rightpad.Face.SafetyCheck/Runtime/TrialReceiver.cs)使用内存收发和模拟设备，仅接受构造手机输入。[另行编译的接收器核心](../tools/Rightpad.Face.Trial/Compile.ps1)保留正常收包及原生键盘声明，没有可执行入口，未运行。真实交互桌面的主保护和备用保护由任务计划服务分别启动，模拟控制管道中断、心跳停发、总超时及主保护退出。备用保护确认候选退出后仅对专属构造目录调用原有恢复流程。未备份正式设置、切换 F7 或实际回滚，临时任务已注销。
+
+**2026-12-30 · [第 13.18 步键盘后端与首次试用准备](T10_EYE_ACTIONS.md#第-1318-步键盘后端与首次试用准备)。** 候选收包循环沿用接收器的 [NativeModeKeyboard](../windows/Rightpad.Receiver/NativeModeKeyboard.cs) 封装，隔离构建将原生调用替换为内存设备。单击先检查修饰键、目标键及手机持有，设备返回后还需[窗口回执](../windows/Rightpad.Face.SafetyCheck/Runtime/TrialReadback.cs)、键状态及保护确认。实际窗口适配器已编译，演练入口不挂接。独立保护在交出试用请求前就登记可能的按下，旧键盘未确认时保持隔离。替代进程必须通过新移动和完整普通左键验收，失败转入模拟回滚决策。没有真实设备或 F7 切换。
+
+**2026-12-30 · [第 13.17 步专用空白窗口与交互桌面演练](T10_EYE_ACTIONS.md#第-1317-步专用空白窗口与交互桌面演练)。** [桌面入口](../tools/Test-FaceDesktop.ps1)仅运行通过离屏回归的候选。[专用窗口身份](../windows/Rightpad.Face.SafetyCheck/Runtime/BlankIdentity.cs)与本轮句柄、进程、创建时间、线程、会话和窗口标记绑定。输出端和独立保护分别检查实际交互桌面与前台，失焦或关闭后许可失效。窗口回执和设备仍在内存中。已在实际桌面演练保护进程退出、输出子进程退出或停止响应后恢复模拟手机控制。键盘结果不明时继续隔离。未接真实按键，未切换日常接收器或演练正式回滚。
+
+**2026-12-30 · [第 13.16 步候选接收器的受限键盘路径](T10_EYE_ACTIONS.md#第-1316-步候选接收器的受限键盘路径)。** 隔离编译的 ReceiverRuntime 运行原有收包循环、Mode、普通触摸、手势和手柄合并。收发与设备均在内存中。[单击路径](../windows/Rightpad.Receiver/ModeSession.TrialKeyboard.cs)由接收器准备和持有同一键盘，面部提交在 Mode 锁外执行，按下前启动计时，独立保护核对完整按下和松开。[异常恢复](../windows/Rightpad.Face.SafetyCheck/Runtime/RuntimeLoss.cs)在测试作业中交接已知序号边界，新实例仅处理手机，旧键盘未确认时继续隔离。触控板与 M 可先恢复，B 等待本路有序松开，左手等自己的空闲或有效松开。日常版无此入口，未连接真实设备。
+
+**2026-12-30 · [第 13.14 步最终输出进程失效与双手机恢复](T10_EYE_ACTIONS.md#第-1314-步最终输出进程失效与双手机恢复)。** [隔离输出进程](../windows/Rightpad.Face.SafetyCheck/Recovery/OutputWorker.cs)持有第 13.13 步的合并输出和手机会话。[外部保护](../windows/Rightpad.Face.SafetyCheck/Recovery/OutputRecovery.cs)及[内存设备](../windows/Rightpad.Face.SafetyCheck/Recovery/ExternalDevices.cs)在测试主进程中独立于该输出进程存活。旧写入先失效，再按设备清理。确认旧进程退出后，沿用日常守护的重启判定，仅恢复手机输入，等待各手新的空闲证据。不可用的设备隔离至恢复并清理，其他来源和可用路径保留。本轮没有更改日常进程结构或设备后端，真实驱动和实际交互控制恢复仍需单独验证。
+
+**2026-12-30 · [第 13.13 步接收器异常退出和独立保护](T10_EYE_ACTIONS.md#第-1313-步接收器异常退出和独立保护)。** 隔离工程把[接收控制和独立保护](../windows/Rightpad.Face.SafetyCheck/Protection/ProtectionProcess.cs)放在两个测试子进程中。[模拟输出进程](../windows/Rightpad.Face.SafetyCheck/Protection/ProtectedOutput.cs)保留双手机会话和共用设备的合并状态。保护进程检查控制进程存活、动作证据和实际写入进展。输出端在设备锁内复核许可，独立计时兜底，各设备分开清理，旧工作未结束时禁止重新获得面部权限。设备阻塞时该路释放保持未确认，同一设备上的手机更新仍可能等待。仅有内存验证，依赖输出进程可运行。未改变 F7 进程结构、手机通信或真实设备后端。
+
+**2026-12-30 · [第 13.12 步安全候选](T10_EYE_ACTIONS.md#第-1312-步异常释放和长按-mode-停用面部)。** [接收端监控](../windows/Rightpad.Face.SafetyCheck/GuardedFace.cs)根据本轮许可、动作证据、[右手 Mode 接触](../windows/Rightpad.Receiver/ModeSession.FaceSafety.cs)及首次试用的构造前台状态决定是否接受动作。连续按住 M 10 秒撤销面部权限，保护性断开和到期独立处理。只撤销面部来源，保留手机持有。第 13.11 步验证过两个独立进程、只读绑定同步、重复提示和真人内存模拟。第 13.12 步新增保护仅有构造验证。两者均未接入日常 F7 或真实输出。
+
+**2026-12-30 · [第 13.7 步等待确认时自动复核](T10_EYE_ACTIONS.md#第-137-步等待确认时自动复核)。** [RecheckDesk](../windows/Rightpad.Face.RecheckDesk/Rightpad.Face.RecheckDesk.csproj)在独立构建目录适配 r17。[复核](../windows/Rightpad.Face.RecheckDesk/Recheck.cs)只在短暂失锁后的特定位置疑点中开放，固定失锁前最后可靠参照，重获一致定位后复用单路 CPU 时序判定验证放松。复核预测不进入动作循环，重新锁定清空历史。窗口前后台不参与放行。[时长统计](../windows/Rightpad.Face.RecheckDesk/Coverage.cs)在会话锁内按单调时钟累计，界面只读取汇总。仅通过构造验证，无真实输入链路。
+
+**2026-12-30 · [第 13.5 步持续运行与减少人工确认](T10_EYE_ACTIONS.md#第-135-步持续运行与减少人工确认)。** [独立候选](../windows/Rightpad.Face.ContinuousDesk/Rightpad.Face.ContinuousDesk.csproj)复用第 13.4 步 SingleDesk 的动作设置、双眼面板、单人定位和只读识别入口。[位置参照](../windows/Rightpad.Face.ContinuousDesk/StableReference.cs)只随已锁定且稳定的几何更新，失锁后可疑帧只能丢弃。[运行期限](../windows/Rightpad.Face.ContinuousDesk/DeskLifetime.cs)区分普通持续运行与限时陪同。仅验证构造版，未接真实输出或 F7。
+
+**2026-12-30 · [第 10.11 步单人定位真人无输出体验](T10_EYE_ACTIONS.md#第-1011-步单人定位真人无输出体验)。** [独立体验端](../windows/Rightpad.Face.SingleTrial/Recognition.cs)将第 10.10 步的单人跟踪、位置连续性检查和恢复逻辑接入只读的当前 TCN 轻闭方案 B。复用紧凑动作面板、CPU 推理与现有保护，单独计数定位失败、中断、恢复、亮灯和模拟动作。单次启动、设置仅在内存中，未接入真实输出、日常接收器或常驻程序。
+
+**2026-12-30 · [第 10.10 步单人定位与自动恢复](T10_EYE_ACTIONS.md#第-1010-步单人定位与自动恢复)。** 独立构造端 [SingleRecovery](../windows/Rightpad.Face.SingleRecovery/SingleRecovery.cs) 绑定单个通用 CPU 定位流、现有裁剪与眼区保护、恢复会话和内存动作。单人上限不能判断是否另有一人。原位置连续性条件也用于锁定中的突然换位，确认提示持续显示与候选令牌有效性分别处理。未改真人端或接收器。
+
+**2026-12-30 · [第 10.9 步真人定位专项对照](T10_EYE_ACTIONS.md#第-109-步真人定位专项对照)。** [LocatorPair](../windows/Rightpad.Face.LocatorPair/Rightpad.Face.LocatorPair.csproj)用同一通用 CPU 定位器的两份独立 VIDEO 状态串行处理同帧。仅比较定位，按提示时段汇总，明确交回才传出统计。单次使用已结束。没有个人模型、训练和动作输出依赖。
+
+**2026-12-30 · [第 10.8 步定位版本回溯与最小对照](T10_EYE_ACTIONS.md#第-108-步定位版本回溯与最小对照)。** 独立的 [LocatorStudy](../windows/Rightpad.Face.LocatorStudy/Rightpad.Face.LocatorStudy.csproj) 串行比较同一通用 CPU 定位器的两种人数上限。原始空结果、歧义、几何超界、恢复会话和面板提前停止分开核对。无真人入口，未接入日常输入。
+
+**2026-12-30 · [第 10.7 步 Wide 真人连续性复验](T10_EYE_ACTIONS.md#第-107-步-wide-真人连续性复验)。** [WideReview](../windows/Rightpad.Face.WideReview/Recognition.cs) 为同一个动作会话绑定第 10.6 步的眼区检查。无脸发生在眼角与 TCN 之前。独立[体验计时](../windows/Rightpad.Face.WideReview/Retest.cs)只决定是否进入专项或提前结束。持续确认提示和原安全保护保留。已交回退出，连续性未验收。
+
+**2026-12-30 · [第 10.6 步眨眼定位与识别连续性](T10_EYE_ACTIONS.md#第-106-步眨眼定位与识别连续性)。** [BlinkGuard](../windows/Rightpad.Face.Blink/BlinkGuard.cs) 仅在独立构造端对照使用。原检查之后、提交眼区之前，将短时眼角异常与同一 CPU 定位器返回的额头、鼻梁和脸部两侧作交叉检查。它只能丢弃不可靠的眼区，不能给出眼部判定或重新锁定。继续由原会话负责立即释放、身份歧义处理、限时恢复和自然放松判断。防闪烁面板保留并单独回归。真人效果待验。
+
+**2026-12-30 · [第 10.5 步](T10_EYE_ACTIONS.md#第-105-步-wide-自动恢复与右眼诊断)。** [WideReview](../windows/Rightpad.Face.WideReview/Rightpad.Face.WideReview.csproj) 单次接入临时 Wide、CPU 定位和识别、第 10.4 步恢复会话与原内存动作面板。诊断只读已经产生的结果。真人交回后，独立构造端分开持续的人工提示与短期有效的目标确认请求。请求失效仍拒绝点击。自动恢复条件未放宽，真人连续性未验收。
+
+**2026-12-30 · [第 10.4 步短暂中断自动恢复](T10_EYE_ACTIONS.md#第-104-步短暂中断自动恢复)。** [Continuity](../windows/Rightpad.Face.Continuity/Continuity.cs)在原会话的隔离构建中分开动作释放和重新锁定。先执行原释放与时序重置，只有短时间内重新取得稳定的单一候选、连续位置与自然放松证据后才自动恢复，不能补发。多人或连续性不明需人工确认。原判定、触发和独立计时器保留。仅构造端，未接真人程序或日常输入。
+
+**2026-12-30 · [第 10.3 步 Wide 单次体验](T10_PERSONAL_MODEL_PLAN.md#第-103-步-wide-临时真人体验)。** [WideTrial](../windows/Rightpad.Face.WideTrial/Rightpad.Face.WideTrial.csproj) 在同一独立进程内先完成第 9.1 步单场材料的只读加载、临时训练与离线复核。训练子进程退出后再建 CPU 会话。清空示范与时序状态后，原双眼动作面板接收这一个 CPU 实例，点「开始识别」才取景。现场与教学之间无数据回流，动作仅在内存模拟。没有读取或保存个人模型、读写动作配置及接入日常接收器的流程。
+
+**2026-12-30 · [第 10.2 步离线增强训练](T10_PERSONAL_MODEL_PLAN.md#第-102-步环境增强训练与比较)。** [Augment](../windows/Rightpad.Face.Augment/Rightpad.Face.Augment.csproj) 在训练管道内加上同帧灰度，仅对原 onset 已接纳的前两轮段落构造变化。保持原网络、实时输入和判定。当前版与候选串行进行 CPU 回放，GPU 只用于单个离线训练工作进程。没有真实输入、部署或版本保存入口。
+
+**2026-12-29 · [第 10.1 步单场适应性分析](T10_PERSONAL_MODEL_PLAN.md#第-101-步单场适应性分析)。** [Adapt](../windows/Rightpad.Face.Adapt/Rightpad.Face.Adapt.csproj) 是独立离线进程，分析入口只读打开当前轻闭方案 B 及其引用的首次留存材料。沿用 Portable 的单个 CPU 模型和原动作周期，原始重放与构造变化串行进行。没有摄像头、训练、按键输出或接收器入口。个人汇总只在退出时通过标准输出交回。
+
+**2026-12-29 · 第 13.2 步独立诊断。** [EyeProbe](../windows/Rightpad.Face.EyeProbe/Rightpad.Face.EyeProbe.csproj)在独立编译分支复用原取景和动作会话。每帧只定位一次，原裁剪数据经单个 CPU 时序流判定后，再做[分段统计](T10_EYE_ACTIONS.md#诊断边界)。提示、额外定位点和对照数值均不影响识别、动作或模型。只使用内存中的默认单击，无动作设置和真实输出接口。
+
+**2026-12-29 · 第 13.2 步。** [DeskTrial](T10_EYE_ACTIONS.md#第-132-步独立程序真人体验)接入第 12.6 步的 CPU 取景和定位方式，复用独立动作设置、原时序和内存动作。窗口与取景分别控制。每次开始才只读核验当前轻闭方案 B，停止先释放动作再等待工作进程退出。本人可在同场体验中主动重开独立进程，核对保存的动作设置。统计只留在内存，退出时按本人选择交回或丢弃。F7 与真实输出保持独立。
+
+**2026-12-29 · 第 13.1 步。** [Desk](../windows/Rightpad.Face.Desk/Rightpad.Face.Desk.csproj) 将第七阶段的面板、时序动作、独立计时和统计链接为可重复启动的 WPF 程序。[本机候选与构造版](T10_EYE_ACTIONS.md#两个无摄像头候选)分别编译，仅构造版执行了离屏检查。动作设置独立存放。后台运行只做内存模拟，未加入摄像头或日常输入接口。
+
+**2026-12-29 · 第十一阶段。** [第 9.8 步试灯](T10_PERSONAL_MODEL_PLAN.md#轻闭方案-b-只读重开试灯)仍只显示双灯。[TcnActions](T10_EYE_ACTIONS.md#第十一阶段动作整合)使用构造分数。[TcnActionTrial](T10_EYE_ACTIONS.md#第十一阶段真人无输出体验)在独立单次窗口内接入轻闭方案 B 的 CPU 识别和动作模拟。三者均无 F7、真实键鼠或手柄输出通道。
 
 | 部件 | 已实现的职责 |
 |---|---|
@@ -10,8 +58,14 @@
 | [TcnLibrary](../windows/Rightpad.Face.TcnLibrary/LocalSession.cs) | 训练、只读和管理分开。前两轮交给本机训练端，第三轮独立检查。训练端退出后 CPU 核验。试灯后经本人确认才另存。保存和回传各自决定 |
 | [双网络与版本](../windows/Rightpad.Face.TcnLibrary/Network.cs) | 图像网络和时序网络按版本成对校验。[原机本地库](../windows/Rightpad.Face.TcnLibrary/Vault.cs)保护当前选择和各版本。与[旧 B](T10_PERSONAL_LIBRARY.md)分开，均使用 Windows 当前用户保护 |
 | [r4 时序算法](T10_TEMPORAL.md#范围与结构) | 双眼 CNN 每帧编码一次，TCN 使用含当前帧在内最近 15 个观测的特征、时间差与有效标记，再由动作周期和保护控制亮灭。早期 TcnTrial 只在本场内存训练，可做只读旧 B 对照，不落库 |
+| [Portable 本机资料](../windows/Rightpad.Face.Portable/Rightpad.Face.Portable.csproj) | 原机加密库只读导出。两个模型系列独立选版、核对和回退，示范、评估与备份清单分开。目录可独立加载模型，正常推理不读取历史示范 |
+| [Archive 试灯和示范](../windows/Rightpad.Face.Archive/Rightpad.Face.Archive.csproj) | 一次只进入一种用途。Lamps 只读加载 TCN，沿用原双灯、Session 和动作周期。[OnsetLamps](../windows/Rightpad.Face.Archive/ReadOnlyLamps.cs) 只读默认目录的当前 TCN，核对轻闭方案 B 的用途、上版和训练来源，不打开引用的旧版或示范。Lesson 从原 r4 同帧提取双眼小图，先释放取景，再由本人确认留存和可选检查结果。没有训练或真实按键 |
+| [Ease 离线比较](../windows/Rightpad.Face.Ease/Rightpad.Face.Ease.csproj) | 在获准场次中只读调用 Portable。前两轮用于训练和筛选，选定一个候选后才重放第三轮。复用原 r4 的训练管道、CPU 推理和动作周期。无取景、版本写入、按键输出或日常输入依赖 |
+| [Onset 内存试灯](../windows/Rightpad.Face.Onset/Rightpad.Face.Onset.csproj) | 第 9.6 步只从已授权场次读取两轮教学片段。固定使用轻闭方案 B，训练进程退出并通过 CPU 核验后，才进入原有双灯。本人点击后取景，不加载旧 B、原 TCN 或独立检查画面，不留新眼图、不切换版本。复用小米控制状态的只读检查 |
+| [Keep 另存与启用](../windows/Rightpad.Face.Keep/Rightpad.Face.Keep.csproj) | 第 9.7 步使用同一训练方案。复用 Portable 的成对保存、不可变版本和选版确认。训练后重放既有资料，保存前后逐帧核对。另存与启用分别由本人点击。新进程只用模型验证当前选择、上版引用和 CPU 输出。无摄像头、真实按键或日常输入依赖 |
+| [TcnActions 双眼内存动作](../windows/Rightpad.Face.TcnActions/Rightpad.Face.TcnActions.csproj) | 构造七类分数经原 Classifier 和 Cycle 判定。[动作衔接](../windows/Rightpad.Face.TcnActions/TemporalActions.cs)用 Start 启动动作，按住随 Light 释放。复用原面板、绑定、会话和独立计时器。编译时排除旧 B 判定，无采集、推理、个人库或实际发键依赖 |
 
-**2026-12-29 · 第八阶段。** [独立资料组件](../windows/Rightpad.Face.Portable/Rightpad.Face.Portable.csproj)支持两套原格式只读导出、CPU 重载、按版本回退和按场次留样，已用非个人构造材料验证。[本机资料](T10_PERSONAL_DATA.md)使用仓库和开发产物之外的可移植本机目录，由本人自行备份。历史材料只供获准的离线学习。游戏期间单模型、全链路 CPU，禁止 GPU 计算、并行候选和训练。验证进度以[现行方案](T10_PERSONAL_MODEL_PLAN.md#分阶段交付)为准。
+**2026-12-29 · 第八阶段。** [两套当前模型](T10_PERSONAL_DATA.md#本人两套当前版已导出)均已在原机导出并独立重载。本人另行备份，GitHub 只存项目。[新入口](T10_PERSONAL_DATA.md#工程入口与复核)已完成构造验证，后续第 9.1 步使用 Lesson 入口完成真人示范留存。历史材料只供获准的离线学习。游戏期间单模型、全链路 CPU，禁止 GPU 计算、并行候选和训练。
 
 ## 早期独立工程与验证记录
 

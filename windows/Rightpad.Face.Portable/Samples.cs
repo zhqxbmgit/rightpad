@@ -14,11 +14,15 @@ public sealed record ClipInput(int Group, Omission Excluded, IEnumerable<EyeFram
 
 // Pixel order is always anatomical left, right. Source pixels belong to the caller.
 // The two means/scales retain the pre-rounding moments used by EyeCrop.Sample.
-public sealed class EyeFrame
+public sealed class EyeFrame : IDisposable
 {
     public long RelativeUs { get; }
     public Pixels Encoding { get; }
-    public ReadOnlyMemory<float> Values => values;
+    private bool disposed;
+    public ReadOnlyMemory<float> Values
+    {
+        get{ ObjectDisposedException.ThrowIf(disposed,this); return values; }
+    }
     private readonly float[] values;
     private readonly double[] moments;
     private EyeFrame(long us,Pixels encoding,float[] samples,double[] stats) =>
@@ -56,6 +60,7 @@ public sealed class EyeFrame
 
     public void ToNetwork(Span<float> destination)
     {
+        ObjectDisposedException.ThrowIf(disposed,this);
         Demand(destination.Length==EyeCrop.Pair);
         if (Encoding==Pixels.NormalizedFloat) values.CopyTo(destination);
         else for(int e=0;e<2;e++)
@@ -73,9 +78,17 @@ public sealed class EyeFrame
 
     internal void Write(BinaryWriter writer)
     {
+        ObjectDisposedException.ThrowIf(disposed,this);
         writer.Write(RelativeUs);
         foreach(double m in moments) writer.Write(m);
         writer.Write(MemoryMarshal.AsBytes(values.AsSpan()));
+    }
+
+    public void Dispose()
+    {
+        disposed=true;
+        Array.Clear(values);
+        Array.Clear(moments);
     }
 
     internal static EyeFrame Read(BinaryReader reader,Pixels encoding)
@@ -187,7 +200,8 @@ public sealed partial class LocalStore
         Validate(info,id);
         var clips=info.Clips.Where(c=>c.Count>0);
         Disk.AllFiles(path,clips.Select(c=>ClipFile(c.Group)).Append("lesson.json"));
-        if(full) foreach(var clip in clips) _=ReadClip(path,clip,stop);
+        if(full) foreach(var clip in clips)
+            foreach(var frame in ReadClip(path,clip,stop))frame.Dispose();
         return info;
     }
 

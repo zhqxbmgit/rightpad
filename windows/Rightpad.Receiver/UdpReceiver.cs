@@ -5,6 +5,13 @@ using System.Net.Sockets;
 
 namespace Rightpad.Receiver;
 
+#if FACE_OUTPUT_CHECK
+// Volatile, test supervisor-owned watermarks only. Never transfer held
+// state, permissions, gestures, timers or configuration to a replacement.
+internal sealed record PhoneCheckpoint(ulong? Right = null, uint? Touch = null, uint? Pad = null,
+    ulong? Left = null, uint? LeftSerial = null, bool KeyboardUnconfirmed = false);
+#endif
+
 internal sealed record SenderPresence(ulong? RunId = null, long LastSeenAtTicks = 0,
     bool Connected = false, string? RemoteIp = null)
 {
@@ -20,7 +27,18 @@ internal sealed class UdpReceiver : IDisposable
     public static readonly TimeSpan InputTimeout = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan PresenceTimeout = TimeSpan.FromSeconds(2);
 
-    private readonly UdpClient socket;
+    private readonly UdpClient? socket;
+#if FACE_OUTPUT_CHECK
+    private PhoneCheckpoint? resume;
+    internal PhoneCheckpoint Checkpoint => new(Presence.RunId, Statistics.LastSequence,
+        gamepad?.LastSerial, leftHand?.Sender, leftHand?.LastSerial);
+    internal void ResumePhones(PhoneCheckpoint checkpoint)
+    {
+        resume = checkpoint;
+        gamepad!.ResumePhones(checkpoint);
+        leftHand!.ResumePhones(checkpoint);
+    }
+#endif
     private readonly RawSampleLogger logger;
     private static readonly long PresenceTimeoutTicks = Ticks(PresenceTimeout);
     private readonly long inputTimeoutTicks;
@@ -79,8 +97,15 @@ internal sealed class UdpReceiver : IDisposable
         var inputTimeout = timeout ?? InputTimeout;
         if (inputTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
         inputTimeoutTicks = Ticks(inputTimeout);
+#if FACE_OUTPUT_CHECK
+        if (endpoint.Port != 0 || !endpoint.Address.Equals(IPAddress.Loopback))
+            throw new InvalidOperationException("Memory transport only");
+        socket = null;
+        LocalEndpoint = endpoint;
+#else
         socket = new UdpClient(endpoint);
         LocalEndpoint = (IPEndPoint)socket.Client.LocalEndPoint!;
+#endif
         this.motion = motion;
         cancelReply = controlSend;
         this.motionTrace = motionTrace;
@@ -129,7 +154,7 @@ internal sealed class UdpReceiver : IDisposable
     }
 
     public Task RunAsync(CancellationToken cancellationToken) =>
-        RunAsync(cancellationToken, socket.ReceiveAsync);
+        RunAsync(cancellationToken, (socket ?? throw new InvalidOperationException("Memory input required")).ReceiveAsync);
 
     internal async Task RunAsync(CancellationToken cancellationToken,
         Func<CancellationToken, ValueTask<UdpReceiveResult>> receiveAsync)
@@ -386,6 +411,9 @@ internal sealed class UdpReceiver : IDisposable
                 ("senderRunId", $"{h.SenderRunId:X16}"), ("trigger", h.EventType.ToString()));
             ClearInput("sender_run_change");
             Statistics.ResetSequence();
+#if FACE_OUTPUT_CHECK
+            if (resume?.Right == h.SenderRunId && resume.Touch is uint fence) Statistics.Fence(fence);
+#endif
             latestDown=null;
             lastProfileSequence = null;
             Volatile.Write(ref motionProfile, (int)MotionProfile.Normal);
@@ -520,7 +548,7 @@ internal sealed class UdpReceiver : IDisposable
             if (Mode is not null) Release(Mode.Dispose);
             if (controls is not null) Release(controls.Dispose);
             Release(() => ClearInput(reason));
-            Release(socket.Dispose);
+            if (socket != null) Release(socket.Dispose);
             failure?.Throw();
         }
     }

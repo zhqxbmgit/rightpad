@@ -18,6 +18,7 @@ public sealed class ManagementPanel : Grid, IDisposable
     private long shown;
     private bool disposed;
     private Window? owner;
+    private Task? activeWork;
     private readonly LocalStore.ExportSelection[]? export;
     private readonly (LocalStore.ExportSelection Source,Guid[] Versions)[] jobs=[];
 
@@ -65,6 +66,8 @@ public sealed class ManagementPanel : Grid, IDisposable
 #endif
 
     public event Action? CloseRequested;
+    public event Action? ChooseRequested;
+    public event Action? HomeRequested;
     private void ForgetPress(object? sender,EventArgs args)=>down=null;
     private void Dismiss(){ Dispose(); CloseRequested?.Invoke(); }
     public void Dispose()
@@ -74,6 +77,10 @@ public sealed class ManagementPanel : Grid, IDisposable
         if(owner!=null) owner.Deactivated-=ForgetPress;
         owner=null;
         lifetime.Cancel();
+        // Await just the background file operation, never the UI continuation.
+        // Closing a window must not cut an in-progress publication in half.
+        try { activeWork?.GetAwaiter().GetResult(); }
+        catch(Exception ex) when (LocalStore.Recoverable(ex) || ex is OperationCanceledException) {}
         lifetime.Dispose();
         down=null;
         IsEnabled=false;
@@ -86,9 +93,9 @@ public sealed class ManagementPanel : Grid, IDisposable
         Margin=new Thickness(0,5,0,7),ToolTip=title
     };
     private void Detail(string info)=>content.Children.Add(Text(info,22,Blue));
-    private void Location()
+    private void Location(string? folder=null)
     {
-        var path=Text(store.Root,21,Blue);
+        var path=Text(folder??store.Root,21,Blue);
         path.TextWrapping=TextWrapping.Wrap;
         path.MaxHeight=104;
         content.Children.Add(path);
@@ -123,23 +130,28 @@ public sealed class ManagementPanel : Grid, IDisposable
         content.Children.Add(row);
     }
 
-    private async void Work<T>(Func<CancellationToken,T> operation,Action<T> show)
+    private async void Work<T>(Func<CancellationToken,T> operation,Action<T> show,
+        string title="正在核对本机资料",string? problem=null)
     {
-        Begin("正在核对本机资料","请稍候。摄像头和输入保持关闭。");
+        Begin(title,"请稍候。摄像头和输入保持关闭。");
         Buttons(("停止并关闭",Dismiss));
         var stop=lifetime.Token;
         try
         {
-            var result=await Task.Run(()=>operation(stop),stop);
+            var operationTask=Task.Run(()=>operation(stop),stop);
+            activeWork=operationTask;
+            var result=await operationTask;
             if(!disposed) show(result);
         }
         catch(Exception e) when (LocalStore.Recoverable(e) || e is OperationCanceledException)
         {
             if(disposed)return;
-            Begin("本次操作未完成","请核对目录和文件完整性。不会自动换用其他版本。");
+            Begin("本次操作未完成",problem??"请核对目录和文件完整性。不会自动换用其他版本。");
+            if(problem!=null)Detail("请检查磁盘空间、写入权限和资料完整性。请保留原备份。");
             if(export==null) Buttons(("返回",()=>Home()),("关闭",Dismiss));
             else Buttons(("关闭",Dismiss));
         }
+        finally { activeWork=null; }
     }
     private void ConfirmExport()
     {
@@ -151,19 +163,73 @@ public sealed class ManagementPanel : Grid, IDisposable
             return store.InspectAll(token);
         },x=>
         {
-            Begin("导出副本已写入","请在原机独立重载核对后再自行备份。");
+            Begin("导出副本已写入","请在原机独立重载核对后使用一键备份。");
             Location();
             Detail($"个人 TCN  {x.TcnVersions}  版     旧 B  {x.LegacyVersions}  版");
             Buttons(("关闭",Dismiss));
         })));
     }
 
-    private void Home(string hint="仅保存在电脑上。换电脑时请自行复制整个资料目录。")
+    private void Home(string? hint=null)
     {
-        Begin("个人资料",hint);
+        if(store.IsHome && !store.HasData)
+        {
+            Begin("恢复个人资料","选一份备份，程序会核对并恢复到下面的本机目录。");
+            Location();
+            Detail("选备份的上级目录时，自动使用该目录中最新的一份。");
+            Buttons(("一键恢复",()=>PickCopy(true)),("选择其他目录",()=>ChooseRequested?.Invoke()),("关闭",Dismiss));
+            return;
+        }
+        Begin("个人资料",hint??"一键备份只需选择存放位置。每次新建一份，保留以前的备份。");
         Location();
-        Buttons(("检查与备份",()=>Work(token=>store.CheckBackup(token),Summary)),
-            ("TCN 版本",()=>Versions(Family.Tcn)),("旧 B 版本",()=>Versions(Family.LegacyB)),("关闭",Dismiss));
+        if(store.IsHome)
+        {
+            Detail("恢复会保留本机原资料。选备份的上级目录时，自动使用最新一份。");
+            Buttons(("一键备份",()=>PickCopy(false)),("一键恢复",()=>PickCopy(true)),("检查资料",Check));
+        }
+        else Buttons(("一键备份",()=>PickCopy(false)),("返回本机",()=>HomeRequested?.Invoke()),("检查资料",Check));
+        Buttons(("TCN 版本",()=>Versions(Family.Tcn)),("旧 B 版本",()=>Versions(Family.LegacyB)),
+            ("选择其他目录",()=>ChooseRequested?.Invoke()),("关闭",Dismiss));
+    }
+    private void Check()=>Work(token=>store.CheckBackup(token),Summary);
+    private void PickCopy(bool restore)
+    {
+#if !PORTABLE_TEST
+        if(owner==null || disposed)return;
+        var dialog=new Microsoft.Win32.OpenFolderDialog {
+            Title=restore ? "选择备份目录恢复到本机（选上级目录将使用最新一份）" : "选择备份存放位置（自动新建带日期的文件夹）",
+            Multiselect=false
+        };
+        if(dialog.ShowDialog(owner)==true && !disposed)CopyAt(dialog.FolderName,restore);
+#endif
+    }
+    private void CopyAt(string chosen,bool restore)
+    {
+        if(restore)
+            Work(t=>store.RestoreFrom(chosen,t),r=>Finished(r,true),"正在核对并恢复资料",
+                "请选完整的备份目录。清单不一致、资料缺失或目录占用时无法恢复。");
+        else
+            Work(t=>store.BackupTo(chosen,t),r=>Finished(r,false),"正在备份并核对副本",
+                "请选择本地磁盘或移动硬盘上的独立目录，避开资料、项目和同步目录。");
+    }
+    private void Finished(CopyResult result,bool restore)
+    {
+        Begin(result.Same?"本机与备份一致":restore?"恢复完成":"备份完成",
+            result.Same?"已核对全部资料，无需替换。":restore?"已核对并恢复模型选择、示范和评估。":"已生成清单并核对副本，换机时选择下面的文件夹。");
+        Location(restore?store.Root:result.Folder);
+        if(restore)Detail("所选备份   "+Path.GetFileName(result.Folder));
+        Counts(result.Found);
+        if(result.Previous!=null)
+        {
+            Detail(result.PreviousReady?"恢复前的资料已保留。需要退回时，选择此目录恢复。":"原资料未通过完整核对，已单独保留。请继续使用刚恢复的资料。");
+            Location(result.Previous);
+        }
+        Buttons(("返回首页",()=>Home()),("关闭",Dismiss));
+    }
+    private void Counts(Inventory i)
+    {
+        Detail($"个人 TCN  {i.TcnVersions}  版     旧 B  {i.LegacyVersions}  版     示范  {i.Lessons}  场     评估  {i.Evaluations}  份");
+        Detail($"训练  {i.TrainClips}  段     开发对照  {i.ComparisonClips}  段     独立检查  {i.IndependentClips}  段");
     }
     private void Summary(Audit audit)
     {
@@ -171,36 +237,19 @@ public sealed class ManagementPanel : Grid, IDisposable
         var (title,hint)=audit.Backup switch
         {
             BackupStatus.Matches=>("与备份清单一致","已核对模型、当前选择、示范和评估。"),
-            BackupStatus.Changed=>("与备份清单有差异","资料有变化或复制不完整。请先核对原机，保留原备份。"),
+            BackupStatus.Changed=>("资料与上次清单有差异","若原机资料有更新，一键备份会为新副本生成清单。请保留旧备份。"),
             BackupStatus.Unreadable=>("无法读取备份清单","请核对原机和副本。现有清单会保留。"),
             _=>("已检查现有资料","此处没有备份清单，无法判断是否漏复制了整个目录。")
         };
         Begin(title,hint);
-        Detail($"个人 TCN  {i.TcnVersions}  版     旧 B  {i.LegacyVersions}  版     示范  {i.Lessons}  场     评估  {i.Evaluations}  份");
-        Detail($"训练  {i.TrainClips}  段     开发对照  {i.ComparisonClips}  段     独立检查  {i.IndependentClips}  段");
+        Counts(i);
         if(i.TcnVersions>0 && !i.TcnSelected) Detail("个人 TCN 尚未选择当前版本。");
         if(i.LegacyVersions>0 && !i.LegacySelected) Detail("旧 B 尚未选择当前版本。");
         if(i.MissingReferences>0) Detail($"缺少 {i.MissingReferences} 项关联资料，请核对备份。");
         if(i.Lessons==0) Detail("这里没有示范材料，完整的模型仍可单独加载。");
-        if(i.MissingReferences==0 && audit.Backup is BackupStatus.NoRecord or BackupStatus.Changed)
-            Buttons(("返回",()=>Home()),("准备备份",()=>Prepare(audit)),("关闭",Dismiss));
+        if(i.MissingReferences==0 && audit.Backup!=BackupStatus.Unreadable)
+            Buttons(("返回",()=>Home()),("一键备份",()=>PickCopy(false)),("关闭",Dismiss));
         else Buttons(("返回",()=>Home()),("关闭",Dismiss));
-    }
-    private void Prepare(Audit audit)
-    {
-        Begin("记录这份资料的清单","仅在确认原机资料齐全时操作。已有清单将更新。");
-        Location();
-        Detail("记录后请自行复制整个目录。换机时可自动对照清单。");
-        Buttons(("返回",()=>Summary(audit)),("确认记录",()=>Work(token=>
-        {
-            store.RecordForBackup(audit,true,token);
-            return true;
-        },_=>
-        {
-            Begin("清单已记录","请自行复制整个目录，包括里面的备份清单。");
-            Location();
-            Buttons(("返回",()=>Home()),("关闭",Dismiss));
-        })));
     }
     private void Versions(Family f)=>Work(_=>store.List(f),rows=>ShowVersions(f,rows,0));
     private void ShowVersions(Family f,ModelRow[] rows,int at)
@@ -235,7 +284,9 @@ public sealed class ManagementPanel : Grid, IDisposable
     }
 #if PORTABLE_TEST
     internal void ShowInventory(Audit i)=>Summary(i);
-    internal void PreviewBackup(Audit i)=>Prepare(i);
+    internal void PreviewCopy(CopyResult r,bool restore)=>Finished(r,restore);
+    internal void TestChoice(string folder,bool restore)=>CopyAt(folder,restore);
+    internal bool Busy=>activeWork!=null;
     internal void ShowList(Family f)=>ShowVersions(f,store.List(f),0);
     internal void Preview(LocalStore.Change c)=>ConfirmChange(c);
     internal void PreviewExport()=>ConfirmExport();

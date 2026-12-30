@@ -1,4 +1,6 @@
+#if !RETAIN_LESSON
 using Rightpad.Face.TcnLibrary;
+#endif
 using Rightpad.Face.PersonalFit;
 using Rightpad.Face.Tcn;
 
@@ -9,32 +11,49 @@ internal readonly record struct Report(int Left, int Right, int Frames, int Loss
 
 // UI thread owns navigation. The source owns feed calls and must complete only
 // after its resources have been released. There is no device implementation here.
+#if RETAIN_LESSON
+internal sealed partial class Trial : IDisposable
+#else
 internal sealed class Trial : IDisposable
+#endif
 {
     internal delegate Task Stream(Session lights, CancellationToken stop);
+#if !RETAIN_LESSON
     private readonly Host host = Host.Current;
+#endif
     private readonly CancellationTokenSource stopped = new(), finish = new();
     private readonly Func<long> now;
     private readonly Timer? watchdog;
+#if !RETAIN_LESSON
     private readonly Network network;
+#endif
     private readonly Session lamps;
+#if !RETAIN_LESSON
     private readonly Frozen? candidate;
     private readonly Review? review;
+#endif
     private Task? source;
+#if !RETAIN_LESSON
     private Task<Vault.Version>? write;
     private Vault? vault;
+#endif
     private bool disposed, released;
     private long began, heartbeat;
     private View shown;
     private Report? report;
     internal Step Page { get; private set; }
     internal long Serial { get; private set; }
+#if !RETAIN_LESSON
     internal Vault.Version? Current { get; private set; }
     internal Vault.Version? Saved { get; private set; }
+#endif
     internal string Failure { get; private set; } = "";
+#if !RETAIN_LESSON
     internal bool Loaded => host.Purpose == Use.Lamps;
+#endif
     internal int Left => report?.Left ?? 0;
     internal int Right => report?.Right ?? 0;
+#if !RETAIN_LESSON
     internal bool Clean => released && lamps.Empty && (candidate?.Cleared ?? true) &&
         (source?.IsCompleted ?? true) && (write?.IsCompleted ?? true);
     internal string CheckText => review == null ? "仅加载本机当前版，本次不会训练或修改模型。" :
@@ -64,6 +83,7 @@ internal sealed class Trial : IDisposable
         try { return new Trial(model,null,null,version); }
         catch { model.Dispose(); throw; }
     }
+#endif
 
     private void Watch()
     {
@@ -85,7 +105,11 @@ internal sealed class Trial : IDisposable
         long t = now();
         long delta = t - Interlocked.Read(ref heartbeat);
         long age = t - began;
+#if RETAIN_LESSON
+        return stopped.IsCancellationRequested || !Active || delta < 0 ||
+#else
         return stopped.IsCancellationRequested || host != Host.Current || delta < 0 ||
+#endif
             (Page != Step.Ready && delta >= 500_000) ||
             age < 0 || (Page is Step.Ready or Step.Offer or Step.Confirm && age >= 120_000_000) ||
             (Page is Step.Releasing or Step.Saving && age >= 25_000_000);
@@ -94,7 +118,9 @@ internal sealed class Trial : IDisposable
     private void Cancel()
     {
         stopped.Cancel();
+#if !RETAIN_LESSON
         candidate?.Dispose();
+#endif
         try { finish.Cancel(); } catch (AggregateException) { /* Stop even if a source callback failed. */ }
         lamps.Stop();
     }
@@ -124,12 +150,20 @@ internal sealed class Trial : IDisposable
 
     private void Reap()
     {
+#if RETAIN_LESSON
+        if (source is { IsCompleted:false }) return;
+#else
         if (source is { IsCompleted:false } || write is { IsCompleted:false }) return;
+#endif
         if (source?.IsFaulted == true) _ = source.Exception;
+#if !RETAIN_LESSON
         if (write?.IsFaulted == true) _ = write.Exception;
         if (write?.IsCompletedSuccessfully == true) Saved = write.Result;
+#endif
         ReleaseModel();
+#if !RETAIN_LESSON
         candidate?.Dispose();
+#endif
     }
 
     internal View Refresh(Span<float> display)
@@ -140,12 +174,14 @@ internal sealed class Trial : IDisposable
         try
         {
             if (Page is Step.Stopped or Step.Failed) { Reap(); return default; }
+#if !RETAIN_LESSON
             if (Page == Step.Saving && write!.IsCompleted)
             {
                 Saved = write.GetAwaiter().GetResult();
                 candidate!.Dispose();
                 Move(Step.Done);
             }
+#endif
             if (Page is Step.Preview or Step.Lights)
             {
                 if (source!.IsCompleted) throw new IOException("Early source exit");
@@ -166,11 +202,18 @@ internal sealed class Trial : IDisposable
                 if (stopped.IsCancellationRequested || lamps.Share(lamps.Read()) == null)
                     throw new InvalidDataException("Unsealed trial");
                 var same = lamps.Same;
+#if RETAIN_LESSON
+                report = new(same.Sequence.Left,same.Sequence.Right,same.Frames,same.Losses,0,0);
+                ReleaseModel();
+                if (!lamps.Empty) throw new InvalidDataException("Live history");
+                Move(Step.Done);
+#else
                 report = new(same.Sequence.Left,same.Sequence.Right,same.Frames,same.Losses,
                     review?.CheckClips ?? 0,review?.NewClean ?? 0);
                 ReleaseModel();
                 if (!lamps.Empty) throw new InvalidDataException("Live history");
                 Move(candidate == null ? Step.Done : Step.Offer);
+#endif
             }
         }
         catch { Stop(true); }
@@ -180,15 +223,21 @@ internal sealed class Trial : IDisposable
     internal bool CanClick => now() - began >= 500_000 && !stopped.IsCancellationRequested;
     internal Report? Click(long down, bool alternate, Stream open)
     {
+#if RETAIN_LESSON
+        if (disposed || Serial != down || !Active) return null;
+#else
         if (disposed || Serial != down || host != Host.Current) return null;
+#endif
         if (Expired()) { Stop(); return null; }
         if (!CanClick) return null;
         try
         {
             if (alternate)
             {
+#if !RETAIN_LESSON
                 if (Page == Step.Offer) { candidate!.Dispose(); Move(Step.Done); }
                 else if (Page == Step.Confirm) { vault = null; Current = null; Move(Step.Offer); }
+#endif
                 return null;
             }
             switch (Page)
@@ -206,6 +255,7 @@ internal sealed class Trial : IDisposable
                 case Step.Lights:
                     if (shown.Ready && shown.Stage == Stage.Lighting) lamps.Finish(shown);
                     break;
+#if !RETAIN_LESSON
                 case Step.Offer:
                     vault = new Vault();
                     Current = vault.PreviewSave();
@@ -215,6 +265,7 @@ internal sealed class Trial : IDisposable
                     Move(Step.Saving);
                     write = Task.Run(() => vault!.Save(candidate!,stopped.Token));
                     break;
+#endif
                 case Step.Done when Clean:
                     var result = report;
                     report = null;
@@ -225,9 +276,11 @@ internal sealed class Trial : IDisposable
         return null;
     }
 
+#if !RETAIN_LESSON
 #if TCN_FIXTURE
     internal Network FixtureModel => network;
     internal Frozen? FixtureCandidate => candidate;
+#endif
 #endif
     public void Dispose()
     {
@@ -235,7 +288,9 @@ internal sealed class Trial : IDisposable
         watchdog?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         Stop();
         try { source?.GetAwaiter().GetResult(); } catch { }
+#if !RETAIN_LESSON
         try { write?.GetAwaiter().GetResult(); } catch { }
+#endif
         Reap();
         stopped.Dispose();
         finish.Dispose();

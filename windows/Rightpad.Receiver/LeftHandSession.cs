@@ -21,6 +21,13 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
     private ContactOwner owner;
     private bool contactKnown;
     private long lastSeen;
+#if FACE_OUTPUT_CHECK
+    private PhoneCheckpoint? resume;
+    private bool needIdle;
+    internal ulong? Sender => run;
+    internal uint? LastSerial => run.HasValue ? sequence : null;
+    internal void ResumePhones(PhoneCheckpoint checkpoint) => resume = checkpoint;
+#endif
     public bool Connected => Volatile.Read(ref address) != null;
     private long LeaseDeadline => lastSeen + (long)(Stopwatch.Frequency *
         (owner != ContactOwner.None ? GamepadSessionProcessor.Lease : UdpReceiver.PresenceTimeout).TotalSeconds);
@@ -40,6 +47,14 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         }
         if (incoming != run)
         {
+#if FACE_OUTPUT_CHECK
+            if (resume != null)
+            {
+                if (incoming == resume.Left && resume.LeftSerial is uint floor &&
+                    unchecked((int)(serial - floor)) <= 0) return true;
+                needIdle = true;
+            }
+#endif
             if (phase == Phase.End) { retired.Add(incoming); return true; }
             if (phase is Phase.Held or Phase.Up) return true;
             Retire();
@@ -54,6 +69,18 @@ internal sealed class LeftHandSession(Func<RuntimeSettings> settings, Func<XboxG
         sequence = serial;
         Volatile.Write(ref address, source);
         lastSeen = now;
+#if FACE_OUTPUT_CHECK
+        if (needIdle)
+        {
+            // LeftHandSender emits IDLE after UP and periodically when idle.
+            // Consume late DOWN/HELD without ever opening a MOVE or a tap.
+            if (phase == Phase.End) { Retire(); return true; }
+            contact = finger;
+            contactKnown = true;
+            if (phase is Phase.Idle or Phase.Up) needIdle = false;
+            return true;
+        }
+#endif
         var current = settings();
         if (move.RequiresRelease(current)) Release();
         switch (phase)

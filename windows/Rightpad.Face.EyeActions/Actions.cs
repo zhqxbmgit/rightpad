@@ -2,17 +2,19 @@ namespace Rightpad.Face.EyeActions;
 
 // Called only under the session lock. The only output is a pair of immutable
 // in-memory owners. History is a diagnostic ring, never an output queue.
-internal sealed class Actions
+internal sealed partial class Actions
 {
     private readonly Owner?[] held=new Owner?[2];
     private readonly Change[] history=new Change[64];
+#if !TCN_ACTIONS
     private Signals signals=new();
     private Intent direction;
     private long since;
     private bool consumed, recovering;
+    internal Intent Light=>signals.State.Side;
+#endif
     internal long CoverUntil { get; private set; }
     internal long Count { get; private set; }
-    internal Intent Light=>signals.State.Side;
     internal Owner? LeftOwner=>held[0];
     internal Owner? RightOwner=>held[1];
     internal Change? Recent(long sequence)=>sequence>0 && sequence<=Count && Count-sequence<history.Length
@@ -32,14 +34,10 @@ internal sealed class Actions
         if(LeftOwner==null && RightOwner==null) CoverUntil=0;
     }
 
-    private void ResetGesture()
+    private void ReleaseHoldsExcept(Intent side,VersionTag version,long now,Cause cause)
     {
-        direction=None;
-        since=0;
-        consumed=false;
-        recovering=false;
-        signals.Stop();
-        signals=new();
+        for(int i=0;i<held.Length;i++)
+            if(held[i] is {Mode:Hold} h && h.Eye!=side) Up(i,version,now,cause);
     }
 
     internal void Clear(VersionTag version,long now,Cause cause)
@@ -73,16 +71,6 @@ internal sealed class Actions
         return Cause.None;
     }
 
-    internal void Cover(Plan plan,long capture)
-    {
-        if(!recovering) {
-            ResetGesture();
-            recovering=true;
-        }
-        if(CoverUntil==0 && (LeftOwner!=null || RightOwner!=null))
-            CoverUntil=capture+plan.Safety.LossMs*1000L;
-    }
-
     private void Fire(Plan plan,Intent side,VersionTag version,long now)
     {
         int i=side==Left?0:1;
@@ -101,14 +89,32 @@ internal sealed class Actions
         Record(owner,true,version,now,Cause.Press);
     }
 
+#if !TCN_ACTIONS
+    private void ResetGesture()
+    {
+        direction=None;
+        since=0;
+        consumed=false;
+        recovering=false;
+        signals.Stop();
+        signals=new();
+    }
+
+    internal void Cover(Plan plan,long capture)
+    {
+        if(!recovering) {
+            ResetGesture();
+            recovering=true;
+        }
+        if(CoverUntil==0 && (LeftOwner!=null || RightOwner!=null))
+            CoverUntil=capture+plan.Safety.LossMs*1000L;
+    }
+
     internal void Receive(Plan plan,VersionTag version,Ticket key,Evidence evidence,long now)
     {
         Intent side=evidence switch { Evidence.Left=>Left, Evidence.Right=>Right, _=>None };
         CoverUntil=0;
-        for(int i=0;i<held.Length;i++) {
-            if(held[i] is not {Mode:Hold} h || h.Eye==side) continue;
-            Up(i,version,now,evidence==Evidence.Rest?Cause.Relaxed:Cause.Conflict);
-        }
+        ReleaseHoldsExcept(side,version,now,evidence==Evidence.Rest?Cause.Relaxed:Cause.Conflict);
 
         // During explicitly confirmed cover only the old holder may continue.
         // Recovery cannot establish a new gesture or flip an existing lock.
@@ -132,4 +138,5 @@ internal sealed class Actions
         consumed=true;
         Fire(plan,side,version,now);
     }
+#endif
 }

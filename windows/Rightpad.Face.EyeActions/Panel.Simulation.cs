@@ -13,7 +13,11 @@ internal sealed partial class Panel
     private long number,lastFrame;
     private bool started;
     private const string ConfirmLabel="确认示例目标";
+#if TCN_ACTIONS
+    private bool SupportsCover=>false;
+#else
     private bool SupportsCover=>true;
+#endif
     private bool CanEdit=>rendered.Phase!=Phase.Faulted;
     private bool ResultPanel()=>false;
 
@@ -23,6 +27,9 @@ internal sealed partial class Panel
         clock=artificial??Session.Micros;
         newSession=artificial==null ? ()=>new Session() : ()=>new Session(artificial);
         session=newSession();
+#if TCN_ACTIONS
+        if(!session.Apply(session.Read().Version,Plan.DefaultTaps)) throw new InvalidOperationException();
+#endif
         BuildPanel();
     }
 
@@ -112,6 +119,10 @@ internal sealed partial class Panel
     {
         bool fault=v.Phase==Phase.Faulted, running=v.Phase==Phase.Running;
         RunState.Text=fault?"●  模拟已中止":running?"●  模拟识别中":started?"●  已暂停":"●  未启动";
+#if TCN_ACTIONS
+        SourceLabel.Text="TCN 构造数据";
+        if(running && v.Light!=None) RunState.Text="●  "+Eye(v.Light)+"亮灯";
+#endif
         RunState.Foreground=ColorOf(running?"Mint":fault?"Amber":"Muted");
         noticeText.Text=v.Phase switch {
             Phase.Faulted=>"保护已停止本轮模拟，动作已松开。请先关闭识别。",

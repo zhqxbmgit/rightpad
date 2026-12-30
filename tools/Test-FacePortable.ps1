@@ -38,6 +38,9 @@ foreach ($item in $pins.GetEnumerator()) {
     if ((Get-FileHash -LiteralPath $item.Key).Hash -cne $item.Value) { throw "Unexpected dependency $($item.Key)" }
 }
 [xml]$xml=Get-Content -LiteralPath $spec -Raw -Encoding utf8
+if ($xml.SelectSingleNode("//Compile[@Include='PersonalSource.cs']").Condition -cne "'`$(PortableBuild)' != 'Check'" -or
+    $xml.SelectSingleNode("//Compile[@Include='GeneratedSource.cs']").Condition -cne "'`$(PortableBuild)' == 'Check'" -or
+    $xml.SelectSingleNode("//Compile[@Include='LocalProgram.cs']").Condition -cne "'`$(PortableBuild)' == 'Manager'") { throw 'Fixture source selection changed' }
 $sources=@($xml.SelectNodes('//Compile') | ForEach-Object {
     $src=$_.Include
     if ($src -cnotmatch '^(?:[A-Za-z.]+\.cs|\.\./Rightpad\.Face\.(?:Tcn|Binocular|PersonalFit|Library|TcnLibrary)/[A-Za-z.]+\.cs)$') {throw 'Unexpected source'}
@@ -92,7 +95,7 @@ function Invoke-PortableStep([string]$Step,[string]$Tool,[string[]]$Arguments,[i
     } finally { $child.Dispose() }
 }
 
-$branches=[ordered]@{Library='';OldB='check';OldTcn='OldTcn';Check='Verify'}
+$branches=[ordered]@{OldB='check';OldTcn='OldTcn';Check='Verify'}
 foreach ($kind in $branches.Keys) {
     Invoke-PortableStep "compile-$kind" $dotnet @('build',$spec,'-c','Release','-m:1','-nr:false','--disable-build-servers',
         '-p:EnableSourceControlManagerQueries=false','-p:EnableSourceLink=false',
@@ -106,6 +109,18 @@ foreach ($kind in $branches.Keys) {
         'Microsoft.ML.OnnxRuntime.dll','onnxruntime.dll','onnxruntime_providers_shared.dll','System.Numerics.Tensors.dll') {
         [IO.File]::Copy("$bin\$leaf","$dest\$leaf",$false)
     }
+    if($kind -eq 'Check'){
+        $bytes=[IO.File]::ReadAllBytes("$dest\$name.dll")
+        foreach($encoding in [Text.Encoding]::ASCII,[Text.Encoding]::Unicode){
+            foreach ($offset in 0,1) {
+                $text=$encoding.GetString($bytes,$offset,$bytes.Length-$offset)
+                if ($text -match 'Rightpad\.EyeModels|Rightpad\.EyeTcn|Rightpad\.Eyes\.1\|local|LocalApplicationData|rightpad-personal|personal-local|--write-current') {
+                    throw 'Constructed verification code contains a personal access path'
+                }
+            }
+        }
+        Write-Output 'Verified that the generated reader contains no personal source, output or live command'
+    }
     Invoke-PortableStep "reject-$kind" $dotnet @("$dest\$name.dll",'--live') 64
 }
 Invoke-PortableStep graphs $python @('-I','-B','-S',$py)
@@ -114,24 +129,27 @@ foreach($kind in 'OldB','OldTcn') {
 }
 $originals=@(Get-FileHash -LiteralPath "$scratch\generated-vault\models.rpe","$scratch\generated-tcn\tcn.rpt")
 $originals | ConvertTo-Json | Set-Content -LiteralPath "$evidence\generated-originals.json" -Encoding utf8
-foreach($stage in 'export','verify','relocated','faults','final') {
+foreach($stage in 'export','verify','relocated','faults','pair-preflight','pair-write','pair-compare','pair-restore','final') {
     # The new process must work without either generated DPAPI source or the
     # first portable copy. Only the two separate restored trees are available.
     $locks=[System.Collections.Generic.List[System.IO.FileStream]]::new()
     try {
-        if ($stage -eq 'relocated') {
+        if ($stage -in 'relocated','pair-restore') {
+            $initial=if($stage -eq 'relocated'){'portable'}else{'first backup\face'}
             $blocked=@("$scratch\generated-vault\models.rpe","$scratch\generated-tcn\tcn.rpt") +
-                @(Get-ChildItem -LiteralPath "$scratch\copies\portable" -File -Recurse | Select-Object -ExpandProperty FullName)
+                @(Get-ChildItem -LiteralPath "$scratch\copies\$initial" -File -Recurse | Select-Object -ExpandProperty FullName)
             foreach ($path in $blocked) {
                 Assert-GuidedPath $path
                 $locks.Add([IO.File]::Open($path,'Open','Read','None'))
             }
-            if($locks.Count -lt 40){throw 'Expected the complete constructed source'}
+            if(($stage -eq 'relocated' -and $locks.Count -lt 40) -or
+               ($stage -eq 'pair-restore' -and $locks.Count -ne 9)){throw 'Expected the complete constructed source'}
         }
         Invoke-PortableStep $stage $dotnet @("$folder\candidate\Verify\$name.dll","--$stage")
         if($locks.Count) {
+            $proof=if($stage -eq 'relocated'){'locked-restore'}else{'locked-pair'}
             [ordered]@{ExclusiveLocks=$locks.Count;OriginalVaults=2;InitialCopy=$locks.Count-2;ColdRestore='Passed'} |
-                ConvertTo-Json | Set-Content -LiteralPath "$evidence\locked-restore.json" -Encoding utf8
+                ConvertTo-Json | Set-Content -LiteralPath "$evidence\$proof.json" -Encoding utf8
         }
     } finally { foreach($stream in $locks) { $stream.Dispose() } }
     Assert-GuidedInputs $originals

@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>true</UseAppHost>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <NuGetAudit>false</NuGetAudit>
+    <DefineConstants>$(DefineConstants);TCN_ACTIONS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DeskBuild)' == 'Check'">
+    <DefineConstants>$(DefineConstants);DESK_CHECK</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DeskBuild)' == 'Local'">
+    <DefineConstants>$(DefineConstants);DESK_LOCAL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Rightpad.Face.Portable">
+      <HintPath>$(PortableFolder)/Rightpad.Face.Portable.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <ProjectReference Include="../Rightpad.Face.Core/Rightpad.Face.Core.csproj" />
+    <Compile Include="../Rightpad.Face.Tcn/State.cs" Link="Shared/State.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Shared/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Shared/Segments.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Shared/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Manager/DeadlineWake.cs" Link="Shared/DeadlineWake.cs" />
+    <Compile Include="../Rightpad.Face.Validation/KeyDirectory.cs" Link="Shared/KeyDirectory.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Bindings.cs" Link="Shared/Bindings.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Actions.cs" Link="Shared/Actions.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Session.cs" Link="Shared/Session.cs" />
+    <Compile Include="../Rightpad.Face.TcnActions/TemporalActions.cs" Link="Shared/TemporalActions.cs" />
+    <Compile Include="../Rightpad.Face.TcnActionTrial/Comparison.cs" Link="Shared/Comparison.cs" />
+    <Page Include="../Rightpad.Face.EyeActions/Panel.xaml" Link="Panel.xaml" />
+    <Compile Include="../Rightpad.Face.EyeActions/Panel.cs" Link="Panel.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Panel.Layout.cs" Link="Panel.Layout.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Panel.Editor.cs" Link="Panel.Editor.cs" />
+    <Compile Include="../Rightpad.Face.TcnGamePair/Desktop.cs" Link="Shared/Desktop.cs" />
+    <Compile Include="Program.cs" />
+    <Compile Include="ActionSettings.cs" />
+    <Compile Include="Simulation.cs" />
+    <Compile Include="Panel.Desk.cs" />
+    <Compile Include="Checks.cs" Condition="'$(DeskBuild)' == 'Check'" />
+  </ItemGroup>
+</Project>

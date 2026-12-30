@@ -20,10 +20,24 @@
   <Target Name="PublishRecoveryHost" AfterTargets="Publish" Condition="'$(UseAppHost)' == 'true'">
     <Copy SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(PublishDir)Rightpad.Recovery.exe" SkipUnchangedFiles="true" />
   </Target>
-  <Target Name="BuildVirtualHidBridge" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' And '$(RightpadReuseNative)' != 'true'">
+  <!-- Only the offline face fixture can request this build. No receiver executable or native payload. -->
+  <PropertyGroup Condition="'$(RightpadFaceSimulation)' == 'true'">
+    <OutputType>Library</OutputType>
+    <StartupObject></StartupObject>
+    <ApplicationManifest></ApplicationManifest>
+    <UseAppHost>false</UseAppHost>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <DefineConstants>$(DefineConstants);FACE_OUTPUT_CHECK</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RightpadFaceSimulation)' == 'true'">
+    <InternalsVisibleTo Include="Rightpad.Face.OutputCheck" />
+    <InternalsVisibleTo Include="Rightpad.Face.JointReceiver" />
+    <InternalsVisibleTo Include="Rightpad.Face.SafetyCheck" />
+  </ItemGroup>
+  <Target Name="BuildVirtualHidBridge" BeforeTargets="PrepareForBuild" Condition="'$(RightpadFaceSimulation)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(RightpadReuseNative)' != 'true'">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\BuildVirtualHid.ps1&quot; -Configuration $(Configuration) -ArtifactRoot &quot;$(RightpadArtifactsRoot)&quot; -Scope &quot;$(RightpadArtifactScope)&quot;" />
   </Target>
-  <ItemGroup>
+  <ItemGroup Condition="'$(RightpadFaceSimulation)' != 'true'">
     <Content Include="$(RightpadNativeOutput)\Rightpad.VirtualHid.dll" Link="Rightpad.VirtualHid.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(RightpadNativeOutput)\libvirtualhid-LICENSE.txt" Link="libvirtualhid-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(RightpadNativeOutput)\lizardbyte-common-LICENSE.txt" Link="lizardbyte-common-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

@@ -9,7 +9,7 @@ using Rightpad.Face.Binocular;
 using Rightpad.Face.Manager;
 using Rightpad.Face.Demonstration;
 
-#if !GAME_PAIR
+#if !GAME_PAIR || TCN_GAME_FIXTURE
 // Only the in-memory contracts required by UhdSlots and VideoRotation.
 // No capture program, discovery, device adapter or receiver dependency.
 namespace Rightpad.Face.Camera

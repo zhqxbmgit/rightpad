@@ -1,0 +1,96 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>Rightpad.Face.EyeActions.Program</StartupObject>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>true</UseAppHost>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <NuGetAudit>false</NuGetAudit>
+    <DefineConstants>$(DefineConstants);TCN_ACTIONS;GAME_PAIR;TCN_ENDURANCE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DeskBuild)' == 'Check'">
+    <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);DESK_CHECK;TCN_GAME_FIXTURE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DeskBuild)' == 'Local'">
+    <DefineConstants>$(DefineConstants);DESK_LIVE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Rightpad.Face.Portable">
+      <HintPath>$(PortableFolder)/Rightpad.Face.Portable.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <ProjectReference Include="../Rightpad.Face.Core/Rightpad.Face.Core.csproj" />
+    <Compile Include="../Rightpad.Face.Tcn/State.cs" Link="Shared/State.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Shared/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Shared/Segments.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Shared/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Manager/DeadlineWake.cs" Link="Shared/DeadlineWake.cs" />
+    <Compile Include="../Rightpad.Face.Validation/KeyDirectory.cs" Link="Shared/KeyDirectory.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Bindings.cs" Link="Shared/Bindings.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Actions.cs" Link="Shared/Actions.cs" />
+    <Compile Include="$(DeskSources)/Session.cs" Link="Shared/Session.cs" />
+    <Compile Include="$(DeskSources)/TemporalActions.cs" Link="Shared/TemporalActions.cs" />
+    <Compile Include="../Rightpad.Face.TcnActionTrial/Comparison.cs" Link="Shared/Comparison.cs" />
+    <Page Include="../Rightpad.Face.EyeActions/Panel.xaml" Link="Panel.xaml" />
+    <Compile Include="$(DeskSources)/Panel.cs" Link="Panel.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Panel.Layout.cs" Link="Panel.Layout.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Panel.Editor.cs" Link="Panel.Editor.cs" />
+    <Compile Include="../Rightpad.Face.TcnGamePair/Desktop.cs" Link="Shared/Desktop.cs" />
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Manager/LocalWorker.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/FrameBridge.cs" Link="Demonstration/FrameBridge.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/Locator.cs" Link="Demonstration/Locator.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/EyeAlignment.cs" Link="Demonstration/EyeAlignment.cs" />
+    <Compile Include="../Rightpad.Face.Natural/UhdSlots.cs" Link="Natural/UhdSlots.cs" />
+    <Compile Include="../Rightpad.Face.Camera/VideoRotation.cs" Link="Camera/VideoRotation.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs" Link="ExposureStudy/Bridge.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Readings.cs" Link="ExposureStudy/Readings.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/ExposureReader.cs" Link="ExposureStudy/ExposureReader.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/PixelKernel.cs" Link="LoadStudy/PixelKernel.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/FixtureBoundary.cs" Link="LoadStudy/FixtureBoundary.cs" />
+    <Compile Include="$(DeskSources)/Tracking.cs" Link="Shared/Tracking.cs" />
+    <Compile Include="$(DeskSources)/Continuity.cs" Link="Shared/Continuity.cs" />
+    <Compile Include="$(DeskSources)/BlinkGuard.cs" Link="Shared/BlinkGuard.cs" />
+    <Compile Include="$(DeskSources)/SingleRecovery.cs" Link="Shared/SingleRecovery.cs" />
+    <Compile Include="$(DeskSources)/OnsetModel.cs" Link="Shared/OnsetModel.cs" />
+    <Compile Include="$(DeskSources)/Program.cs" Link="Program.cs" />
+    <Compile Include="../Rightpad.Face.Desk/ActionSettings.cs" Link="Shared/ActionSettings.cs" />
+    <Compile Include="$(DeskSources)/Recognition.cs" Link="Shared/Recognition.cs" />
+    <Compile Include="../Rightpad.Face.DeskTrial/PhaseCounts.cs" Link="Shared/PhaseCounts.cs" />
+    <Compile Include="../Rightpad.Face.ContinuousDesk/StableReference.cs" Link="StableReference.cs" />
+    <Compile Include="$(DeskSources)/DeskLifetime.cs" Link="DeskLifetime.cs" />
+    <Compile Include="../Rightpad.Face.RecheckDesk/Recheck.cs" Link="Recheck.cs" />
+    <Compile Include="../Rightpad.Face.RecheckDesk/Coverage.cs" Link="Coverage.cs" />
+    <Compile Include="$(DeskSources)/Panel.Desk.cs" Link="Panel.Desk.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DeskBuild)' == 'Check'">
+    <Compile Include="$(DeskSources)/ContinuousChecks.cs" Link="Regression/ContinuousChecks.cs" />
+    <Compile Include="../Rightpad.Face.RecheckDesk/RecheckCases.cs" Link="RecheckCases.cs" />
+    <Compile Include="$(DeskSources)/Checks.cs" Link="Checks.cs" />
+    <Compile Include="../Rightpad.Face.TcnActions/Checks.cs" Link="Regression/ActionChecks.cs" />
+    <Compile Include="../Rightpad.Face.Continuity/Scenarios.cs" Link="Regression/Scenarios.cs" />
+    <Compile Include="../Rightpad.Face.Blink/BlinkCases.cs" Link="Regression/BlinkCases.cs" />
+    <Compile Include="../Rightpad.Face.Blink/BlinkStream.cs" Link="Regression/BlinkStream.cs" />
+    <Compile Include="../Rightpad.Face.SingleRecovery/SingleChecks.cs" Link="Regression/SingleChecks.cs" />
+    <Compile Include="$(DeskSources)/Illustrated.cs" Link="Regression/Illustrated.cs" />
+    <Compile Include="../Rightpad.Face.TcnLoadStudy/Bench.cs" Link="TcnLoadStudy/Pace.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/DrawnFace.cs" Link="Demonstration/DrawnFace.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DeskBuild)' == 'Local'">
+    <Compile Include="../Rightpad.Face.SingleDesk/TailDevice.cs" Link="TailDevice.cs" />
+    <Compile Include="$(DeskSources)/Capture.cs" Link="Camera/Program.cs" />
+    <Compile Include="../Rightpad.Face.Camera/Finder.cs" Link="Camera/Finder.cs" />
+  </ItemGroup>
+</Project>

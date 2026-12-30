@@ -7,9 +7,9 @@
 | 任务 | 先读 | 需要深入时 |
 |---|---|---|
 | 个人双眼识别与后续改善 | [现行方案和已完成阶段](T10_PERSONAL_MODEL_PLAN.md) | [自然轻闭与长期学习](T10_PERSONAL_MODEL_PLAN.md#模型选择与训练) · [本人如何操作](T10_PERSONAL_MODEL_PLAN.md#本人操作与样本标记) · [验收与停止条件](T10_PERSONAL_MODEL_PLAN.md#验收与停止条件) |
-| TCN 试灯、保存、重载与回退 | [当前本机版](T10_TCN_LIBRARY.md) | [r4 算法和早期内存试灯](T10_TEMPORAL.md) · [现有版本保护](T10_TCN_LIBRARY.md#版本保护) · [旧 B 独立库](T10_PERSONAL_LIBRARY.md#本人资料与版本) |
-| 个人资料与换机 | [原机限制与本机备份方案](T10_PERSONAL_DATA.md) | [第八阶段构造验证](T10_PERSONAL_DATA.md#第八阶段构造验证)通过，异机待实测。个人模型和学习材料由本人保管，GitHub 仅存项目 |
-| 左右眼动作设置与游戏验收 | [第七阶段动作设置与模拟](T10_EYE_ACTIONS.md) | [第六阶段旧 B 游戏对照](T10_LOAD_STUDY.md#真实游戏双段对照) · [旧 B 长时验证](T10_LOAD_STUDY.md#长时间后台真人验证) · [TCN 待验项目](VERIFICATION.md#个人双眼识别) |
+| TCN 试灯、保存、重载与回退 | [当前轻闭方案 B 与上版](T10_PERSONAL_DATA.md#轻闭方案当前版) | [r4 算法和早期内存试灯](T10_TEMPORAL.md) · [原机加密版本库](T10_TCN_LIBRARY.md#版本保护) · [旧 B 独立库](T10_PERSONAL_LIBRARY.md#本人资料与版本) |
+| 个人资料与换机 | [本人备份和换机恢复](T10_PERSONAL_DATA.md#原机导出和换机恢复) | [两套个人当前版已导出](T10_PERSONAL_DATA.md#本人两套当前版已导出) · [直接试灯与留存示范](T10_PERSONAL_DATA.md#直接试灯与留存示范) · [第八阶段复核](T10_PERSONAL_DATA.md#工程入口与复核)。异机待实测，GitHub 只存项目 |
+| 左右眼动作设置与游戏验收 | [第七阶段动作设置与第十一阶段 TCN 整合](T10_EYE_ACTIONS.md) | [第六阶段旧 B 游戏对照](T10_LOAD_STUDY.md#真实游戏双段对照) · [旧 B 长时验证](T10_LOAD_STUDY.md#长时间后台真人验证) · [TCN 待验项目](VERIFICATION.md#个人双眼识别) |
 | 查旧识别方案和相机试验 | [本人示范、旧 B 和历次研究](HISTORY.md#面部识别历史记录) | [历次交接与证据](NEW_CHAT_HANDOFF.md#面部输入历次交接) |
 | 新会话接手 | [交接首页](NEW_CHAT_HANDOFF.md#当前接手状态) 读到「新对话提示词」 | [新 AI 接手指南](AI_ONBOARDING.md) · [工程规则](../AGENTS.md) · [长期协作](USER_PREFERENCES_AND_WORKFLOW.md) · [项目状态](PROJECT_STATE.md) |
 | 设置按键、双击、MOVE、菜单、驾驶、攀爬 | [接收器界面](RECEIVER_UI.md) | [输入状态与释放](INPUT_STATE_TRANSITIONS.md) · [右手 B 和 FN](SCREEN_CONTROLS.md) |

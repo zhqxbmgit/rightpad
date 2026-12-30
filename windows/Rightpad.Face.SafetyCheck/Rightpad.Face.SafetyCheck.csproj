@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Rightpad.Face.Output.SafetyProgram</StartupObject>
+    <SafetySources>$(RightpadArtifactsRoot)/builds/windows/$(RightpadArtifactScope)/SafetySources</SafetySources>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>$(DefineConstants);TCN_ACTIONS</DefineConstants>
+    <DeskSources>$(RightpadArtifactsRoot)/builds/windows/20261230-face-portable-r20/DeskSources</DeskSources>
+  </PropertyGroup>
+  <Target Name="IsolatedOnly" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RightpadFaceSimulation)' != 'true'" Text="Run tools/Test-FaceSafety.ps1 in a fresh isolated task." />
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="../Rightpad.Receiver/Rightpad.Receiver.csproj" Condition="'$(RightpadFaceSimulation)' == 'true'" />
+    <ProjectReference Include="../Rightpad.Face.Core/Rightpad.Face.Core.csproj" />
+    <Compile Include="../Rightpad.Face.Manager/DeadlineWake.cs;../Rightpad.Face.Manager/LocalWorker.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs;../Rightpad.Face.Binocular/Segments.cs;../Rightpad.Face.Binocular/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/EyeAlignment.cs;../Rightpad.Face.Tcn/State.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Actions.cs;../Rightpad.Face.EyeActions/Bindings.cs" />
+    <Compile Include="../Rightpad.Face.TcnActionTrial/Comparison.cs;../Rightpad.Face.RecheckDesk/Recheck.cs" />
+    <Compile Include="../Rightpad.Face.DeskTrial/PhaseCounts.cs;../Rightpad.Face.ContinuousDesk/StableReference.cs" />
+    <Compile Include="../Rightpad.Face.RecheckDesk/Coverage.cs" />
+    <Compile Include="$(RightpadArtifactsRoot)/builds/windows/20261230-face-output-r8/OutputSession.cs" />
+    <Compile Include="$(DeskSources)/TemporalActions.cs;$(DeskSources)/Continuity.cs;$(DeskSources)/BlinkGuard.cs" />
+    <Compile Include="../Rightpad.Face.OutputCheck/*.cs"
+             Exclude="../Rightpad.Face.OutputCheck/FaceEndpoint.cs;../Rightpad.Face.OutputCheck/SimulatedDesk.cs" />
+    <Compile Include="$(SafetySources)/FaceEndpoint.cs;$(SafetySources)/SimulatedDesk.cs" />
+  </ItemGroup>
+</Project>

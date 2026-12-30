@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <NuGetAudit>false</NuGetAudit>
+    <DefineConstants>$(DefineConstants);TCN_ACTIONS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Rightpad.Face.Portable">
+      <HintPath>$(PortableFolder)/Rightpad.Face.Portable.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.32.0]" />
+    <ProjectReference Include="../Rightpad.Face.Core/Rightpad.Face.Core.csproj" />
+    <Compile Include="../Rightpad.Face.Tcn/State.cs" Link="Tcn/State.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/EyeCrop.cs" Link="Binocular/EyeCrop.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Segments.cs" Link="Binocular/Segments.cs" />
+    <Compile Include="../Rightpad.Face.Binocular/Contract.cs" Link="Binocular/Contract.cs" />
+    <Compile Include="../Rightpad.Face.Manager/DeadlineWake.cs" Link="Manager/DeadlineWake.cs" />
+    <Compile Include="../Rightpad.Face.Manager/LocalWorker.cs" Link="Manager/LocalWorker.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Bindings.cs" Link="EyeActions/Bindings.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Actions.cs" Link="EyeActions/Actions.cs" />
+    <Compile Include="../Rightpad.Face.EyeActions/Session.cs" Link="EyeActions/Session.cs" />
+    <Compile Include="../Rightpad.Face.TcnActions/TemporalActions.cs" Link="TcnActions/TemporalActions.cs" />
+    <Compile Include="../Rightpad.Face.TcnActionTrial/Comparison.cs" Link="TcnActionTrial/Comparison.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/FrameBridge.cs" Link="Demonstration/FrameBridge.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/Locator.cs" Link="Demonstration/Locator.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/EyeAlignment.cs" Link="Demonstration/EyeAlignment.cs" />
+    <Compile Include="../Rightpad.Face.Demonstration/DrawnFace.cs" Link="Demonstration/DrawnFace.cs" />
+    <Compile Include="../Rightpad.Face.Natural/UhdSlots.cs" Link="Natural/UhdSlots.cs" />
+    <Compile Include="../Rightpad.Face.Camera/VideoRotation.cs" Link="Camera/VideoRotation.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Bridge.cs" Link="ExposureStudy/Bridge.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/Readings.cs" Link="ExposureStudy/Readings.cs" />
+    <Compile Include="../Rightpad.Face.ExposureStudy/ExposureReader.cs" Link="ExposureStudy/ExposureReader.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/Round.cs" Link="LoadStudy/Round.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/Study.cs" Link="LoadStudy/Study.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/GameFrames.cs" Link="LoadStudy/GameFrames.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/Metrics.cs" Link="LoadStudy/Metrics.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/Resources.cs" Link="LoadStudy/Resources.cs" />
+    <Compile Include="../Rightpad.Face.LoadStudy/FixtureBoundary.cs" Link="LoadStudy/FixtureBoundary.cs" />
+    <Compile Include="Host.cs" />
+    <Compile Include="Checks.cs" />
+    <Compile Include="OnsetStream.cs" />
+    <Compile Include="Bench.cs" />
+    <Compile Include="Reports.cs" />
+  </ItemGroup>
+</Project>

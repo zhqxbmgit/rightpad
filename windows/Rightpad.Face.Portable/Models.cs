@@ -51,6 +51,31 @@ public sealed class CpuReplay : IDisposable
         signals = new();
     }
 
+    // The original r4 Session already owns the lamp cycle. Give it only
+    // observations from the current TCN, without running a second cycle.
+    public sealed class TcnStream : IDisposable
+    {
+        private readonly CpuReplay owner;
+        private bool disposed;
+        internal TcnStream(LocalStore source)=>owner=source.OpenCurrent(Family.Tcn);
+        public ModelInfo Info=>owner.Info;
+        public bool Empty=>owner.network!.Cpu.Empty;
+        public void Reset()=>owner.Reset();
+        public (int Phase,double None,double Left,double Right,double Relax) Observe(ReadOnlySpan<float> pair,long us)
+        {
+            ObjectDisposedException.ThrowIf(disposed,this);
+            var p=owner.network!.Cpu.Predict(pair,us);
+            var b=p.Baseline;
+            return ((int)p.Phase,b.None,b.Left,b.Right,b.Relax);
+        }
+        public void Dispose()
+        {
+            if(disposed)return;
+            disposed=true;
+            owner.Dispose();
+        }
+    }
+
     public LampStep Replay(ReadOnlySpan<float> pair, long microseconds)
     {
         try
@@ -133,6 +158,7 @@ public sealed partial class LocalStore
     }
 
     public CpuReplay OpenVersion(Family f, Guid id) => ReadModel(Name(Models(f),id),f,id);
+    public CpuReplay.TcnStream OpenTcnStream()=>new(this);
 
     public ModelRow[] List(Family f)
     {

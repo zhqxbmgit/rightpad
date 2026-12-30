@@ -320,6 +320,9 @@ internal sealed partial class SettingsViewModel : ObservableModel
         bool drivingChanged = settings.Driving != draftSettings.Driving;
         bool modeChanged = settings.ModeControl != draftSettings.ModeControl;
         draftSettings = settings;
+#if FACE_OUTPUT_CHECK
+        Changed(nameof(DraftSettings));
+#endif
         if (!split && !AxesEqual) SetSplit(true);
         if (drivingChanged) Changed(nameof(DrivingRangeError));
         if (modeChanged && layoutError is not null)

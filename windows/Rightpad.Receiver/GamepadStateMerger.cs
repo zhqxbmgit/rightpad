@@ -1,12 +1,21 @@
 namespace Rightpad.Receiver;
 
-internal enum GamepadSource { Right, Left, LeftBinding, Mode, Driving }
+internal enum GamepadSource
+{
+    Right, Left, LeftBinding, Mode, Driving,
+#if FACE_OUTPUT_CHECK
+    Facial,
+#endif
+}
 
 // One instance per receiver run. The caller holds GamepadGate across update and HID submission.
 internal sealed class GamepadStateMerger
 {
     private XboxGamepadState right, left, leftBinding, mode;
     private short? drivingAxis;
+#if FACE_OUTPUT_CHECK
+    private XboxGamepadState facial;
+#endif
 
     public XboxGamepadState Update(GamepadSource source, XboxGamepadState state, short? axis = null)
     {
@@ -17,18 +26,31 @@ internal sealed class GamepadStateMerger
             case GamepadSource.LeftBinding: leftBinding = state; break;
             case GamepadSource.Mode: mode = state; break;
             case GamepadSource.Driving: drivingAxis = axis; break;
+#if FACE_OUTPUT_CHECK
+            case GamepadSource.Facial:
+                if (state.LeftThumbX != 0 || state.LeftThumbY != 0 || state.RightThumbX != 0 || state.RightThumbY != 0)
+                    throw new ArgumentException("Face buttons cannot steer.");
+                facial = state;
+                break;
+#endif
             default: throw new ArgumentOutOfRangeException(nameof(source));
         }
 
         // Priority is independent of arrival order. Zero holds the wheel centered,
         // while null relinquishes X and reveals the current underlying stick.
         var merged = Merge(Merge(Merge(right, left), leftBinding), mode);
+#if FACE_OUTPUT_CHECK
+        merged = Merge(merged, facial);
+#endif
         return drivingAxis is short x ? merged with { LeftThumbX = x } : merged;
     }
 
     public void Clear()
     {
         right = left = leftBinding = mode = default;
+#if FACE_OUTPUT_CHECK
+        facial = default;
+#endif
         drivingAxis = null;
     }
 

@@ -20,6 +20,13 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
     Func<IModeKeyboard>? modeKeyboardFactory = null, int feedbackPort = HapticFeedbackCodec.Port,
     Func<FnLayerSound>? fnSoundFactory = null, Func<long,ViewFrame>? viewSample = null)
 {
+#if FACE_OUTPUT_CHECK
+    // Offline receiver build only. The datagram loop, timing and all output
+    // routing stay intact, including actual Mode and left-hand ownership.
+    internal Func<CancellationToken, ValueTask<System.Net.Sockets.UdpReceiveResult>>? MemoryReceive { get; init; }
+    internal PhoneCheckpoint? ResumePhones { get; init; }
+    internal PhoneCheckpoint Checkpoint => current!.Receiver!.Checkpoint;
+#endif
     internal static readonly TimeSpan MouseStartupRetryInterval = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan MouseStartupRetryWindow = TimeSpan.FromSeconds(120);
     internal const int MouseStartupMaxRecoveryAttempts = 60;
@@ -147,6 +154,9 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 bool changed = merged != run.LastMerged;
                 if (changed) Volatile.Write(ref run.PadStamp, -1);
                 bool ok = run.Gamepad.SetState(merged);
+#if FACE_OUTPUT_CHECK
+                if (!ok) throw new IOException("手柄状态提交未确认");
+#endif
                 run.LastMerged = merged;
                 if (changed) run.PadRevision++;
                 Volatile.Write(ref run.PadStamp, ok && merged.Buttons == 0 ? run.PadRevision : -1);
@@ -369,6 +379,12 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
 
     public async Task StartAsync()
     {
+#if FACE_OUTPUT_CHECK
+        if (MemoryReceive == null || feedbackPort != 0 || endpoint is not { Port: 0 } || !endpoint.Address.Equals(IPAddress.Loopback) ||
+            discoveryEndpoint != null || mouseFactory == null || modeKeyboardFactory == null ||
+            gamepadFactory == null || leftMoveCursor == null || fnSoundFactory != null || viewSample != null)
+            throw new InvalidOperationException("Offline receiver requires memory devices and transport.");
+#endif
         await lifecycle.WaitAsync().ConfigureAwait(false);
         try { await StartLockedAsync().ConfigureAwait(false); }
         finally { lifecycle.Release(); }
@@ -598,7 +614,11 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 () => buttonMerge.Set(MouseButtonSource.Gesture, ModeMouseButton.Left, false),
                 output.WriteLine, run.Cancellation.Cancel, initial.ClickHoldMs);
             // Hold belongs to the request, which can occur after the packet's motion output.
+#if FACE_OUTPUT_CHECK
+            haptics = new(output, feedbackPort, static (_,_,_) => ValueTask.CompletedTask);
+#else
             haptics = new(output, feedbackPort);
+#endif
             Action<TouchPacket>? submitMouseClick = null;
             if (buttons is not null)
             {
@@ -630,7 +650,12 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 mouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Mode,button,down),
                 leftMouse:buttonMerge is null ? null : (button,down)=>buttonMerge.Set(MouseButtonSource.Left,button,down),
                 submitMouseClick:submitMouseClick,submittedDisplacement:motion.SubmittedDisplacement,fnSound:fnSoundFactory?.Invoke(),
-                steeringAxis:x=>SetMergedGamepadState(run, default,GamepadSource.Driving,x));
+                steeringAxis:x=>SetMergedGamepadState(run, default,GamepadSource.Driving,x))
+#if FACE_OUTPUT_CHECK
+                { TrialOnly = true, PhonesOnly = ResumePhones != null,
+                    KeyboardUnconfirmed = ResumePhones?.KeyboardUnconfirmed == true }
+#endif
+                ;
             receiver = new UdpReceiver(endpoint ?? new(IPAddress.Any, UdpReceiver.Port), output,
                 motion: motion, detailedLogging: !rawMouse, gesture: gesture, settings: settings,
                 controlSend: haptics.TryEnqueueConfig,
@@ -644,6 +669,9 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                     flightRecorder?.Event(message.StartsWith("gamepad_lease_expired", StringComparison.Ordinal)
                         ? "gamepad_lease_expired" : "gamepad_transport", ("runtimeRunId", run.Id), ("detail", message));
                 }) : null);
+#if FACE_OUTPUT_CHECK
+            if (ResumePhones != null) receiver.ResumePhones(ResumePhones);
+#endif
             Volatile.Write(ref run.Receiver, receiver);
             haptics.SetStatusSource(() =>
             {
@@ -666,7 +694,11 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
             Volatile.Write(ref run.State, (int)ReceiverState.Running);
             if (recoverGamepad) run.GamepadStartupRetry = Task.Run(() => RecoverStartupGamepadAsync(run));
             run.Started.TrySetResult(true);
+#if FACE_OUTPUT_CHECK
+            var touchTask = receiver.RunAsync(run.Cancellation.Token, MemoryReceive!);
+#else
             var touchTask = receiver.RunAsync(run.Cancellation.Token);
+#endif
             if (run.Discovery is null) await touchTask.ConfigureAwait(false);
             else
             {
@@ -745,6 +777,10 @@ internal sealed class ReceiverRuntime(RuntimeSettingsStore settings, TextWriter 
                 output.WriteLine($"mouse_stats: backend={mouse.BackendName} successfulEvents={stats.MoveSuccesses} failedCalls={stats.MoveFailures}");
                 output.WriteLine($"button_stats: leftDownSuccess={stats.LeftDownSuccesses} leftUpSuccess={stats.LeftUpSuccesses} leftButtonFailures={stats.ButtonFailures}");
             }
+#if FACE_OUTPUT_CHECK
+            // Do not recycle an output owner until a late return and its cleanup finish.
+            if (mode != null) await mode.TrialIdle.ConfigureAwait(false);
+#endif
             Volatile.Write(ref run.State, (int)(run.Error is null ? ReceiverState.Stopped : ReceiverState.Error));
             flightRecorder?.Event("runtime_stop", ("runtimeRunId", run.Id), ("error", Volatile.Read(ref run.Error)));
             run.Started.TrySetResult(false);

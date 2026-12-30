@@ -133,32 +133,6 @@ public sealed partial class LocalStore
         }
     }
 
-#if PORTABLE_TEST
-    internal static LocalStore Generated(string path)
-    {
-        var full = Local(path);
-        Demand(Under(full,Path.Combine(Scratch,"copies")), "Fixture workspace only");
-        NoLinks(full);
-        return new(full);
-    }
-#else
-    // These roots must be supplied by the host, not by the imported document.
-    // No auto-discovery or access to either protected library on construction.
-    public static LocalStore Open(string path, string projectRoot, string artifactRoot)
-    {
-        var full = Local(path);
-        Outside(full,projectRoot,artifactRoot,@"C:\rightpad",@"C:\rightpad-artifacts");
-        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        Outside(full,Path.Combine(local,"Rightpad.EyeTcn"),Path.Combine(local,"Rightpad.EyeModels"));
-        foreach(var key in new[]{"OneDrive","OneDriveConsumer","OneDriveCommercial"})
-            if(Environment.GetEnvironmentVariable(key) is {Length:>0} sync) Outside(full,sync);
-        Demand(new DriveInfo(full[..3]).DriveType == DriveType.Fixed, "Use a local disk");
-        NoLinks(full);
-        for (var p = new DirectoryInfo(full); p != null; p=p.Parent)
-            Demand(!Path.Exists(Path.Combine(p.FullName,".git")), "Repository directory");
-        return new(full);
-    }
-#endif
     internal static string Key(Guid id) => id != Guid.Empty ? id.ToString("N") :
         throw new InvalidDataException("Empty identity");
 

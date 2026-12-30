@@ -1,6 +1,6 @@
 # 个人双眼多轮示范与本机模型
 
-**旧 B 单帧库仍独立保留。** 下文只描述原 Library 的示范、校验与本机加密存储。后续[三版比较](T10_PERSONAL_COMPARE.md)中本人确认保存 B，[自动选图对照](T10_PERSONAL_AUTOFIT.md)已重载。现用时序算法见[独立 TCN 库](T10_TCN_LIBRARY.md)。两套库的[可移植导出与恢复](T10_PERSONAL_DATA.md)已通过独立构造验证，原包与证据不动。
+**旧 B 单帧库仍独立保留。** 下文只描述原 Library 的示范、校验与本机加密存储。后续[三版比较](T10_PERSONAL_COMPARE.md)中本人确认保存 B，[自动选图对照](T10_PERSONAL_AUTOFIT.md)已重载。现用时序算法见[独立 TCN 库](T10_TCN_LIBRARY.md)。2026-12-29 [两套当前版已分别导出并独立重载](T10_PERSONAL_DATA.md#本人两套当前版已导出)，原加密库均未改动。
 
 ## 第二场已结束
 

@@ -23,6 +23,16 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
     private bool failed, stopped;
     private bool inputModal, awaitingNeutral, climbLayer;
     private bool? screenContactFn;
+#if FACE_OUTPUT_CHECK
+    private PhoneCheckpoint? resume;
+    private bool needRelease;
+    internal uint? LastSerial { get { lock (gate) return sequence; } }
+    internal void ResumePhones(PhoneCheckpoint checkpoint)
+    {
+        resume = checkpoint;
+        needRelease = true;
+    }
+#endif
     internal void SetClimbLayer(bool active)
     {
         lock (gate)
@@ -61,6 +71,13 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
                 Neutral("presence_change");
             }
             if (newRun) {sequence = null;awaitingNeutral=false;}
+#if FACE_OUTPUT_CHECK
+            if (newRun && resume != null)
+            {
+                sequence = presence.RunId == resume.Right ? resume.Pad : null;
+                needRelease = true;
+            }
+#endif
             // Disconnect/reconnect of the same run retains its watermark: late duplicates cannot re-press.
             authority = presence;
         }
@@ -81,6 +98,16 @@ internal sealed class GamepadSessionProcessor(Func<XboxGamepadState, bool> submi
             }
             sequence = packet.Sequence;
             refreshedAt = now;
+#if FACE_OUTPUT_CHECK
+            // A 100ms Android refresh and a new held B have the same shape.
+            // A heartbeat or silence cannot prove release. Consume serials
+            // until a real ordered neutral, independently of touch and Mode.
+            if (needRelease)
+            {
+                if (packet.State == XboxGamepadState.Neutral) needRelease = false;
+                return true;
+            }
+#endif
             // Consume serials while modal. A refresh of a pre-menu held B/X state
             // cannot revive it after closing; require a new neutral boundary first.
             if(inputModal || awaitingNeutral) {

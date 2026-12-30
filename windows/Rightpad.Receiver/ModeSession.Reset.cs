@@ -43,6 +43,10 @@ internal sealed partial class ModeSession
 
     private void Reset(ResetReason reason)
     {
+#if FACE_OUTPUT_CHECK
+        // Losing the independent stop control revokes this trial as well.
+        faceStop?.Stop(FaceStopReason.ModeUnavailable);
+#endif
         EndClimb();
         if (climbMode && !reason.KeepClimbMode)
         {
